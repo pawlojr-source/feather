@@ -26,6 +26,13 @@ jobs:
           mkdir upload
           mv packages/* upload/
 
+      - name: Upload IPA artifact
+        uses: actions/upload-artifact@v4
+        with:
+          name: Feather-ipa
+          path: upload/*
+          if-no-files-found: error
+
       - name: Extract Version
         id: get_version
         run: |
@@ -33,6 +40,7 @@ jobs:
           echo "VERSION=${VERSION}" >> $GITHUB_ENV
 
       - name: Create Release
+        continue-on-error: true
         uses: softprops/action-gh-release@v2
         with:
           name: Feather v${{ env.VERSION }}
@@ -43,4 +51,4 @@ jobs:
           fail_on_unmatched_files: true
           draft: true
         env:
-          GITHUB_TOKEN: ${{ env.GITHUB_TOKEN }}
+          GITHUB_TOKEN: ${{ secrets.GITHUB_TOKEN }}
