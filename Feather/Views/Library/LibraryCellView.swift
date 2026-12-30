@@ -14,6 +14,7 @@ struct LibraryCellView: View {
 	@Environment(\.horizontalSizeClass) private var horizontalSizeClass
 	@Environment(\.editMode) private var editMode
 	@ObservedObject private var updateManager = UpdateManager.shared
+	@ObservedObject private var installTracker = InstalledAppTracker.shared
 	@State private var _signedUpdateConfirmation: AppUpdate?
 	@State private var _isSignedUpdateConfirmationPresented = false
 
@@ -23,6 +24,12 @@ struct LibraryCellView: View {
 	
 	var certRevoked: Bool {
 		Storage.shared.getCertificate(from: app)?.revoked == true
+	}
+	
+	/// Only show the time left when it's about to run out
+	private var _certNeedsAttention: Bool {
+		guard let expiration = Storage.shared.getCertificate(from: app)?.expiration else { return false }
+		return certRevoked || expiration.timeIntervalSinceNow < 7 * 86400
 	}
 	
 	var app: AppInfoPresentable
@@ -216,9 +223,9 @@ extension LibraryCellView {
 						_isSignedUpdateConfirmationPresented = true
 					} label: {
 						FRExpirationPillView(
-							title: .localized("Install"),
+							title: .localized("Update"),
 							revoked: certRevoked,
-							expiration: certInfo
+							expiration: nil
 						)
 					}
 				} else {
@@ -236,11 +243,17 @@ extension LibraryCellView {
 				Button {
 					selectedInstallAppPresenting = AnyApp(base: app)
 				} label: {
-					FRExpirationPillView(
-						title: .localized("Install"),
-						revoked: certRevoked,
-						expiration: certInfo
-					)
+					if _certNeedsAttention {
+						FRExpirationPillView(
+							title: .localized("Install"),
+							revoked: certRevoked,
+							expiration: certInfo
+						)
+					} else {
+						FRInstallStatusPillView(
+							installed: installTracker.isInstalled(uuid: app.uuid)
+						)
+					}
 				}
 			} else {
 				Button {

@@ -23,3 +23,4 @@ workflows:
           codesign -d --entitlements :- "$APP" 2>/dev/null || true
     artifacts:
       - packages/*.ipa
+      - packages/*.crt

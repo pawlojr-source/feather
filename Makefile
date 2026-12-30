@@ -3,7 +3,6 @@ SCHEME := Feather
 PLATFORMS := iphoneos maccatalyst
 
 TMP := $(TMPDIR)/$(NAME)
-CERT_JSON_URL := https://backloop.dev/pack.json
 
 .PHONY: all clean deps $(PLATFORMS)
 
@@ -18,10 +17,9 @@ deps:
 	rm -rf deps || true
 	mkdir -p deps
 
-	curl -fsSL "$(CERT_JSON_URL)" -o cert.json
-	jq -r '.cert' cert.json > deps/server.crt
-	jq -r '.key1, .key2' cert.json > deps/server.pem
-	jq -r '.info.domains.commonName' cert.json > deps/commonName.txt
+	rm -rf local-cert
+	bash scripts/make-local-cert.sh local-cert
+	cp local-cert/server.crt local-cert/server.pem local-cert/commonName.txt deps/
 
 
 $(PLATFORMS): deps
@@ -49,9 +47,10 @@ $(PLATFORMS): deps
 	cp deps/* _build/Payload/Feather.app/ || true
 
 	mkdir -p packages
+	cp local-cert/QuillRoot.crt packages/
 
 	@if [ "$@" = "iphoneos" ]; then \
-		ditto -c -k --sequesterRsrc --keepParent _build/Payload "packages/Feather.ipa"; \
+		ditto -c -k --sequesterRsrc --keepParent _build/Payload "packages/Quill.ipa"; \
 	else \
-		ditto -c -k --sequesterRsrc --keepParent _build/Payload/Feather.app "packages/Feather_Catalyst.zip"; \
+		ditto -c -k --sequesterRsrc --keepParent _build/Payload/Feather.app "packages/Quill_Catalyst.zip"; \
 	fi

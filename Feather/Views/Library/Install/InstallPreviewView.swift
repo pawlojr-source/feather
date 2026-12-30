@@ -81,6 +81,7 @@ struct InstallPreviewView: View {
 				
 				switch newStatus {
 				case .completed, .broken(_):
+					InstalledAppTracker.shared.refresh()
 					progressTask?.cancel()
 					progressTask = nil
 					#if !targetEnvironment(macCatalyst)
@@ -100,6 +101,7 @@ struct InstallPreviewView: View {
 		#endif
 		
 		.onDisappear {
+			InstalledAppTracker.shared.refresh()
 			progressTask?.cancel()
 			progressTask = nil
 			

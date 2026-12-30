@@ -19,36 +19,16 @@ jobs:
         run: |
           sudo xcode-select -s /Applications/Xcode_26.3.0.app
 
-      - name: Compile Feather
+      - name: Compile Quill
         run: | 
           agvtool new-version -all $(git rev-parse HEAD)
-          make
+          make iphoneos
           mkdir upload
           mv packages/* upload/
 
       - name: Upload IPA artifact
         uses: actions/upload-artifact@v4
         with:
-          name: Feather-ipa
+          name: Quill-ipa
           path: upload/*
           if-no-files-found: error
-
-      - name: Extract Version
-        id: get_version
-        run: |
-          VERSION=$(/usr/libexec/PlistBuddy -c "Print CFBundleShortVersionString" _build/Payload/*.app/Info.plist)
-          echo "VERSION=${VERSION}" >> $GITHUB_ENV
-
-      - name: Create Release
-        continue-on-error: true
-        uses: softprops/action-gh-release@v2
-        with:
-          name: Feather v${{ env.VERSION }}
-          tag_name: v${{ env.VERSION }}
-          files: |
-            upload/*
-          generate_release_notes: true
-          fail_on_unmatched_files: true
-          draft: true
-        env:
-          GITHUB_TOKEN: ${{ secrets.GITHUB_TOKEN }}

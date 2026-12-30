@@ -206,6 +206,8 @@ extension SigningHandler {
 			infoDictionary.removeObject(forKey: "UISupportedDevices")
 		}
 		
+		InstalledAppTracker.addMarker(to: infoDictionary, uuid: _uuid)
+		
 		// MARK: Prominant values
 		
 		if let customIdentifier = options.appIdentifier {
