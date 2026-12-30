@@ -25,6 +25,8 @@ jobs:
           xcodebuild -version | grep -q "Xcode 27"
 
       - name: Compile Quill
+        env:
+          TMPDIR: ${{ runner.temp }} # not set on macCI, and the Makefile needs it
         run: |
           agvtool new-version -all $(git rev-parse HEAD)
           make iphoneos
