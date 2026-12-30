@@ -34,11 +34,10 @@ extension Certificate {
 enum ProfileMatcher {
 	/// The index of the certificate that fits a bundle ID best.
 	///
-	/// The closest App ID wins, then the preferred certificate, then the one that lasts longest.
+	/// The closest App ID wins, then the one that lasts longest.
 	static func bestIndex(
 		in certificates: [CertificatePair],
-		for bundleID: String,
-		preferred: Int
+		for bundleID: String
 	) -> Int? {
 		let candidates = certificates.enumerated().compactMap { index, pair -> (index: Int, length: Int, end: Date)? in
 			guard
@@ -56,7 +55,6 @@ enum ProfileMatcher {
 		
 		return candidates.max { a, b in
 			if a.length != b.length { return a.length < b.length }
-			if (a.index == preferred) != (b.index == preferred) { return b.index == preferred }
 			return a.end < b.end
 		}?.index
 	}

@@ -153,8 +153,7 @@ final class AppUpdater: ObservableObject {
 		}
 		return ProfileMatcher.bestIndex(
 			in: certificates,
-			for: identifier,
-			preferred: UserDefaults.standard.integer(forKey: "feather.selectedCert")
+			for: identifier
 		).map { certificates[$0] }
 	}
 	

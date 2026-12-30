@@ -400,8 +400,6 @@ final class DeveloperAccount: ObservableObject {
 		try content.write(to: profile)
 		defer { try? FileManager.default.removeItem(at: profile) }
 		
-		let hadCertificates = !Storage.shared.getAllCertificates().isEmpty
-		
 		try await withCheckedThrowingContinuation { (continuation: CheckedContinuation<Void, Error>) in
 			FR.handleCertificateFiles(
 				p12URL: certificate.p12URL,
@@ -414,12 +412,6 @@ final class DeveloperAccount: ObservableObject {
 					continuation.resume()
 				}
 			}
-		}
-		
-		// certificates are chosen by position and new ones go first, so keep the same one chosen
-		if hadCertificates {
-			let key = "feather.selectedCert"
-			UserDefaults.standard.set(UserDefaults.standard.integer(forKey: key) + 1, forKey: key)
 		}
 	}
 }

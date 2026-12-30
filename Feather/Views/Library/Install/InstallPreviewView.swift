@@ -14,7 +14,6 @@ import OSLog
 struct InstallPreviewView: View {
 	@Environment(\.dismiss) var dismiss
 
-	@AppStorage("Feather.useShareSheetForArchiving") private var _useShareSheet: Bool = false
 	@AppStorage("Feather.installationMethod") private var _installationMethod: Int = 0
 	@AppStorage("Feather.serverMethod") private var _serverMethod: Int = 0
 	@State private var _isWebviewPresenting = false
@@ -23,6 +22,8 @@ struct InstallPreviewView: View {
 	@State private var _isStalledPresenting = false
 	@State private var _problems = ""
 	@State private var _isProblemsPresenting = false
+	@State private var _needsSetup = false
+	@State private var _isSetupPresenting = false
 	
 	var app: AppInfoPresentable
 	@StateObject var viewModel: InstallerStatusViewModel
@@ -184,7 +185,20 @@ struct InstallPreviewView: View {
 	private func _problemsAlert() -> some View {
 		Color.clear
 			.frame(width: 0, height: 0)
+			.sheet(isPresented: $_isSetupPresenting, onDismiss: { dismiss() }) {
+				NBNavigationView(.localized("Installation"), displayMode: .inline) {
+					InstallationView()
+						.toolbar {
+							NBToolbarButton(role: .close)
+						}
+				}
+			}
 			.alert(String.localized("This Might Not Install"), isPresented: $_isProblemsPresenting) {
+				if _needsSetup {
+					Button(String.localized("Finish Setup")) {
+						_isSetupPresenting = true
+					}
+				}
 				Button(String.localized("Install Anyway")) {
 					_package()
 				}
@@ -225,7 +239,7 @@ struct InstallPreviewView: View {
 		let appURL = Storage.shared.getAppDirectory(for: app)
 		let usesFullyLocal = _installationMethod == 0 && _serverMethod == 0
 		Task { @MainActor in
-			let problems = await Task.detached {
+			let (problems, needsSetup) = await Task.detached {
 				InstallCheck.problems(appURL: appURL, usesFullyLocal: usesFullyLocal)
 			}.value
 			
@@ -235,6 +249,7 @@ struct InstallPreviewView: View {
 			}
 			// the sheet has to finish opening before it can show an alert
 			try? await Task.sleep(nanoseconds: 600_000_000)
+			_needsSetup = needsSetup
 			_problems = problems.joined(separator: "\n\n")
 			_isProblemsPresenting = true
 		}
@@ -246,7 +261,7 @@ struct InstallPreviewView: View {
 				let handler = await ArchiveHandler(app: app, viewModel: viewModel)
 				try await handler.move()
 				
-				let packageUrl = try await handler.archive()
+				let packageUrl = try await handler.archive(compressed: isSharing)
 				
 				if await !isSharing {
 					if await _installationMethod == 0 {
@@ -270,18 +285,12 @@ struct InstallPreviewView: View {
 						try await handler.install(at: packageUrl, suspend: app.identifier == Bundle.main.bundleIdentifier!)
 					}
 				} else {
-					let package = try await handler.moveToArchive(packageUrl, shouldOpen: !_useShareSheet)
+					let package = try await handler.moveToArchive(packageUrl)
 					
-					if await !_useShareSheet {
-						await MainActor.run {
-							dismiss()
-						}
-					} else {
+					await MainActor.run {
+						dismiss()
 						if let package {
-							await MainActor.run {
-								dismiss()
-								UIActivityViewController.show(activityItems: [package])
-							}
+							UIActivityViewController.show(activityItems: [package])
 						}
 					}
 				}

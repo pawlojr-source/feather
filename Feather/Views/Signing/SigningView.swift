@@ -71,8 +71,7 @@ struct SigningView: View {
 	
 	init(app: AppInfoPresentable) {
 		self.app = app
-		let storedCert = UserDefaults.standard.integer(forKey: "feather.selectedCert")
-		__temporaryCertificate = State(initialValue: storedCert)
+		__temporaryCertificate = State(initialValue: 0)
 	}
 		
 	// MARK: Body
@@ -288,7 +287,7 @@ extension SigningView {
 			_account.isLinked,
 			_temporaryOptions.signingOption == .default,
 			let identifier = _temporaryOptions.appIdentifier ?? app.identifier,
-			ProfileMatcher.bestIndex(in: Array(certificates), for: identifier, preferred: 0) == nil
+			ProfileMatcher.bestIndex(in: Array(certificates), for: identifier) == nil
 		else {
 			return nil
 		}
@@ -412,8 +411,7 @@ extension SigningView {
 			let identifier,
 			let index = ProfileMatcher.bestIndex(
 				in: Array(certificates),
-				for: identifier,
-				preferred: UserDefaults.standard.integer(forKey: "feather.selectedCert")
+				for: identifier
 			)
 		else {
 			return

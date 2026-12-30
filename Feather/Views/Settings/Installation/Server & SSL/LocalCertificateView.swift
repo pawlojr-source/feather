@@ -10,32 +10,39 @@ import NimbleViews
 /// Sections for making, trusting and testing the Fully Local certificate.
 struct LocalCertificateView: View {
 	@Environment(\.scenePhase) private var _scenePhase
-	@AppStorage(LocalCertificate.addressKey) private var _address: String = LocalCertificate.defaultAddress
 	
 	@State private var _status: LocalCertificate.Status?
 	@State private var _isWorking = false
 	@State private var _isReplacePresenting = false
 	@ObservedObject private var _setup = LocalSetup.shared
-	@State private var _report: LocalHTTPSCheck.Report?
-	@State private var _isReportPresenting = false
+	@State private var _isExpanded = false
 	
 	private var _hasCertificate: Bool {
 		guard let _status else { return false }
 		return _status != .missing
 	}
 	
-	private var _needsTrust: Bool {
-		_status == .untrusted && !LocalCertificate.isCustom
+	private var _isReady: Bool {
+		if case .some(.ready) = _status { return true }
+		return false
+	}
+	
+	private var _canInstall: Bool {
+		_setup.isShortcutDone && _isGenerated
+	}
+	
+	/// There's a certificate that can still be used
+	private var _isGenerated: Bool {
+		_isReady || _status == .untrusted
 	}
 	
 	// MARK: Body
 	var body: some View {
 		Group {
-			_certificateSection
-			if _needsTrust {
-				_checklistSection
+			if !LocalCertificate.isCustom {
+				_setupSection
 			}
-			_addressSection
+			_statusSection
 		}
 		.onAppear(perform: _refresh)
 		.onChange(of: _scenePhase) { phase in
@@ -48,62 +55,71 @@ struct LocalCertificateView: View {
 		}
 	}
 	
-	private var _certificateSection: some View {
+	/// Each step unlocks the next. They fold away once iOS trusts the certificate.
+	private var _setupSection: some View {
 		Section {
-			_statusRow
-			
-			Button(
-				_hasCertificate ? String.localized("Replace Certificate") : String.localized("Generate Certificate"),
-				systemImage: "wand.and.stars"
-			) {
-				if _hasCertificate {
-					_isReplacePresenting = true
-				} else {
-					_generate()
-				}
-			}
-			.disabled(_isWorking)
-			.alert(String.localized("Replace Certificate?"), isPresented: $_isReplacePresenting) {
-				Button(String.localized("Replace"), role: .destructive) {
-					_generate()
-				}
-				Button(String.localized("Cancel"), role: .cancel) {}
-			} message: {
-				Text(String.localized("You'll need to trust the new one in Settings. You can then remove the old one there."))
-			}
-			
-			Button(String.localized("Test Connection"), systemImage: "checkmark.shield") {
-				_testConnection()
-			}
-			.disabled(_isWorking || !_hasCertificate)
-			.alert(String.localized("Test Connection"), isPresented: $_isReportPresenting, presenting: _report) { report in
-				if let address = report.address {
-					Button(String.localized("Copy Address for Safari")) {
-						UIPasteboard.general.string = address
+			if _isReady {
+				Button {
+					withAnimation {
+						_isExpanded.toggle()
+					}
+				} label: {
+					HStack {
+						Label {
+							Text(verbatim: .localized("All Steps Done"))
+								.foregroundColor(.primary)
+						} icon: {
+							Image(systemName: "checkmark.circle.fill")
+								.foregroundColor(.green)
+						}
+						Spacer()
+						Image(systemName: _isExpanded ? "chevron.up" : "chevron.down")
+							.font(.footnote)
+							.foregroundColor(.secondary)
 					}
 				}
-				if let url = report.logURL {
-					Button(String.localized("Share Log")) {
-						UIActivityViewController.show(activityItems: [url])
-					}
-				}
-				Button(String.localized("OK"), role: .cancel) {}
-			} message: { report in
-				Text(verbatim: report.text)
 			}
-		} footer: {
-			Text(String.localized("The certificate is made on this device and its key never leaves it. It only works for the address below. Install logs are saved in Quill's folder in Files."))
+			if !_isReady || _isExpanded {
+				_shortcutStep
+				_generateStep
+				_profileStep
+				_trustStep
+			}
+		} header: {
+			Text(verbatim: .localized("Setup"))
 		}
 	}
 	
-	/// Only shown until iOS trusts the certificate. Each step unlocks the next.
-	private var _checklistSection: some View {
+	private var _generateStep: some View {
+		LocalSetupRow(
+			number: 2,
+			title: .localized("Generate Certificate"),
+			state: _isGenerated ? .done : _setup.isShortcutDone ? .current : .locked,
+			isWorking: _isWorking,
+			detail: .localized("Quill makes a certificate on this device. Its key never leaves it.")
+		) {
+			_generate()
+		}
+	}
+	
+	private var _statusSection: some View {
 		Section {
-			_shortcutStep
-			_profileStep
-			_trustStep
-		} header: {
-			Text(verbatim: .localized("Finish Setup"))
+			_statusRow
+			
+			if _hasCertificate {
+				Button(String.localized("Regenerate Certificate"), systemImage: "arrow.clockwise") {
+					_isReplacePresenting = true
+				}
+				.disabled(_isWorking)
+				.alert(String.localized("Regenerate Certificate?"), isPresented: $_isReplacePresenting) {
+					Button(String.localized("Regenerate"), role: .destructive) {
+						_generate()
+					}
+					Button(String.localized("Cancel"), role: .cancel) {}
+				} message: {
+					Text(String.localized("You'll need to install and trust the new profile. You can then remove the old one in Settings."))
+				}
+			}
 		}
 	}
 	
@@ -112,7 +128,7 @@ struct LocalCertificateView: View {
 		LocalSetupRow(
 			number: 1,
 			title: .localized("Add Shortcut"),
-			state: _setup.isShortcutDone ? .done : .current,
+			state: _isReady || _setup.isShortcutDone ? .done : .current,
 			isWorking: _setup.isCheckingShortcut,
 			detail: _setup.didShortcutFail
 				? .localized("Quill couldn't run it. Make sure it's in Shortcuts and named Quill Settings.")
@@ -121,7 +137,7 @@ struct LocalCertificateView: View {
 			_setup.addShortcut()
 		}
 		
-		if !_setup.isShortcutDone {
+		if !_isReady, !_setup.isShortcutDone {
 			HStack {
 				Button(String.localized("I Already Have It")) {
 					_setup.checkShortcut()
@@ -140,9 +156,9 @@ struct LocalCertificateView: View {
 	@ViewBuilder
 	private var _profileStep: some View {
 		LocalSetupRow(
-			number: 2,
+			number: 3,
 			title: .localized("Install Profile"),
-			state: !_setup.isShortcutDone ? .locked : _setup.isProfileDone ? .done : .current,
+			state: _isReady ? .done : !_canInstall ? .locked : _setup.isProfileDone ? .done : .current,
 			isWorking: false,
 			detail: _setup.didDownload
 				? .localized("In Settings, tap Quill Fully Local, then Install in the top corner. It's under General, VPN & Device Management.")
@@ -157,7 +173,7 @@ struct LocalCertificateView: View {
 		}
 		
 		// iOS can't always tell if it's there, so there's a way back
-		if _setup.isShortcutDone, !_setup.isProfileDetected, _setup.didDownload || _setup.didVisitProfiles {
+		if !_isReady, _canInstall, !_setup.isProfileDetected, _setup.didDownload || _setup.didVisitProfiles {
 			Button(String.localized("Download Again")) {
 				_setup.startOver()
 				_openInSafari()
@@ -169,9 +185,9 @@ struct LocalCertificateView: View {
 	
 	private var _trustStep: some View {
 		LocalSetupRow(
-			number: 3,
+			number: 4,
 			title: .localized("Trust Profile"),
-			state: _setup.isShortcutDone && _setup.isProfileDone ? .current : .locked,
+			state: _isReady ? .done : _canInstall && _setup.isProfileDone ? .current : .locked,
 			isWorking: false,
 			detail: .localized("In Settings, turn on Quill Fully Local. It's under General, About, Certificate Trust Settings.")
 		) {
@@ -189,51 +205,41 @@ struct LocalCertificateView: View {
 		}
 	}
 	
-	private var _addressSection: some View {
-		Section {
-			TextField(LocalCertificate.defaultAddress, text: $_address)
-				.textInputAutocapitalization(.never)
-				.autocorrectionDisabled()
-				.keyboardType(.URL)
-			
-			if _address != LocalCertificate.defaultAddress {
-				Button(String.localized("Use Default Address"), systemImage: "arrow.uturn.backward") {
-					_address = LocalCertificate.defaultAddress
+	private var _statusRow: some View {
+		let (title, detail, icon, color): (String, String?, String, Color) = {
+			switch _status {
+			case .none:
+				return (.localized("Checking"), nil, "hourglass", .secondary)
+			case .some(.missing):
+				return (.localized("Not Set Up"), nil, "circle.dashed", .secondary)
+			case .some(.unreadable):
+				return (.localized("Certificate Can't Be Read"), nil, "xmark.octagon.fill", .red)
+			case .some(.expired(let date)):
+				return (.localized("Expired"), .localized("Certificate ended %@", arguments: _format(date)), "xmark.octagon.fill", .red)
+			case .some(.untrusted):
+				return (.localized("Not Trusted Yet"), nil, "exclamationmark.triangle.fill", .orange)
+			case .some(.ready(let date)):
+				return (.localized("Ready"), .localized("Certificate valid until %@", arguments: _format(date)), "checkmark.seal.fill", .green)
+			}
+		}()
+		
+		return Label {
+			VStack(alignment: .leading, spacing: 2) {
+				Text(verbatim: "\(String.localized("Quill Status")): \(title)")
+				if let detail {
+					Text(verbatim: detail)
+						.font(.footnote)
+						.foregroundColor(.secondary)
 				}
 			}
-		} header: {
-			Text(String.localized("Address"))
-		} footer: {
-			Text(String.localized("iOS shows this when it asks to install an app. It must be a web address that points to 127.0.0.1. Replace the certificate after changing it."))
-		}
-	}
-	
-	@ViewBuilder
-	private var _statusRow: some View {
-		switch _status {
-		case .none:
-			Label(String.localized("Checking"), systemImage: "hourglass")
-				.foregroundColor(.secondary)
-		case .some(.missing):
-			Label(String.localized("Not set up"), systemImage: "circle.dashed")
-				.foregroundColor(.secondary)
-		case .some(.unreadable):
-			Label(String.localized("Certificate can't be read"), systemImage: "xmark.octagon.fill")
-				.foregroundColor(.red)
-		case .some(.expired(let date)):
-			Label("\(String.localized("Expired")) \(_format(date))", systemImage: "xmark.octagon.fill")
-				.foregroundColor(.red)
-		case .some(.untrusted):
-			Label(String.localized("Not trusted yet"), systemImage: "exclamationmark.triangle.fill")
-				.foregroundColor(.orange)
-		case .some(.ready(let date)):
-			Label("\(String.localized("Ready until")) \(_format(date))", systemImage: "checkmark.seal.fill")
-				.foregroundColor(.green)
+		} icon: {
+			Image(systemName: icon)
+				.foregroundColor(color)
 		}
 	}
 	
 	private func _format(_ date: Date) -> String {
-		date.formatted(date: .abbreviated, time: .omitted)
+		date.formatted(date: .long, time: .omitted)
 	}
 }
 
@@ -250,7 +256,7 @@ extension LocalCertificateView {
 	}
 	
 	private func _generate() {
-		let address = _address
+		let address = LocalCertificate.defaultAddress
 		_isWorking = true
 		Task { @MainActor in
 			let failure = await Task.detached { () -> String? in
@@ -285,16 +291,6 @@ extension LocalCertificateView {
 			} else {
 				UIActivityViewController.show(activityItems: [LocalCertificate.rootURL])
 			}
-		}
-	}
-	
-	private func _testConnection() {
-		_isWorking = true
-		Task { @MainActor in
-			_report = await LocalHTTPSCheck.run()
-			_isWorking = false
-			_isReportPresenting = true
-			_refresh()
 		}
 	}
 }

@@ -50,6 +50,15 @@
 				<key>UIPrerenderedIcon</key>
 				<false/>
 			</dict>
+			<key>QuillGreen</key>
+			<dict>
+				<key>CFBundleIconFiles</key>
+				<array>
+					<string>QuillGreen</string>
+				</array>
+				<key>UIPrerenderedIcon</key>
+				<false/>
+			</dict>
 			<key>V0</key>
 			<dict>
 				<key>CFBundleIconFiles</key>

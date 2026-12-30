@@ -37,8 +37,11 @@ struct AppIconView: View {
 	
 	// dont translate
 	var sections: [String: [AltIcon]] = [
-		"Main": [
-			AltIcon(displayName: "Feather", author: "Samara", key: nil),
+		"Quill": [
+			AltIcon(displayName: "Orange", author: "Default", key: nil),
+			AltIcon(displayName: "Light Green", author: "Quill", key: "QuillGreen")
+		],
+		"Feather": [
 			AltIcon(displayName: "Feather (macOS)", author: "Samara", key: "V2Mac"),
 			AltIcon(displayName: "Feather v1", author: "Samara", key: "V1"),
 			AltIcon(displayName: "Feather v1 (macOS)", author: "Samara", key: "V1Mac"),
@@ -53,7 +56,7 @@ struct AppIconView: View {
 	// MARK: Body
 	var body: some View {
 		NBList(.localized("App Icon")) {
-			ForEach(sections.keys.sorted(), id: \.self) { section in
+			ForEach(["Quill", "Feather", "Wingio"], id: \.self) { section in
 				if let icons = sections[section] {
 					NBSection(section) {
 						ForEach(icons) { icon in

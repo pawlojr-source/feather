@@ -38,6 +38,8 @@ struct AppearanceView: View {
 		)
 	}
 	
+	@State private var _currentIcon: String? = UIApplication.shared.alternateIconName
+	
 	// MARK: Body
 	var body: some View {
 		NBList(.localized("Appearance")) {
@@ -48,6 +50,12 @@ struct AppearanceView: View {
 					}
 				}
 				.pickerStyle(.segmented)
+			}
+			
+			Section {
+				NavigationLink(destination: AppIconView(currentIcon: $_currentIcon)) {
+					Label(.localized("App Icon"), systemImage: "app.badge")
+				}
 			}
 			
 			NBSection(.localized("Theme")) {

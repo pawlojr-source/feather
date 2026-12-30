@@ -10,7 +10,7 @@ import NimbleViews
 
 // MARK: - View
 struct CertificatesView: View {
-	@AppStorage("feather.selectedCert") private var _storedSelectedCert: Int = 0
+	@AppStorage(ExpiryReminders.enabledKey) private var _expiryReminders: Bool = false
 	
 	@State private var _isAddingPresenting = false
 	@State private var _isRenamingPresenting = false
@@ -29,9 +29,6 @@ struct CertificatesView: View {
 	
 	//
 	private var _bindingSelectedCert: Binding<Int>?
-	private var _selectedCertBinding: Binding<Int> {
-		_bindingSelectedCert ?? $_storedSelectedCert
-	}
 	
 	init(selectedCert: Binding<Int>? = nil) {
 		self._bindingSelectedCert = selectedCert
@@ -40,6 +37,9 @@ struct CertificatesView: View {
 	// MARK: Body
 	var body: some View {
 		NBGrid {
+			if _bindingSelectedCert == nil, !_certificates.isEmpty {
+				_remindersToggle
+			}
 			ForEach(Array(_certificates.enumerated()), id: \.element.uuid) { index, cert in
 				_cellButton(for: cert, at: index)
 			}
@@ -99,6 +99,32 @@ struct CertificatesView: View {
 
 // MARK: - View extension
 extension CertificatesView {
+	private var _remindersToggle: some View {
+		Toggle(String.localized("Expiry Reminders"), systemImage: "bell", isOn: $_expiryReminders)
+			.onChange(of: _expiryReminders) { isOn in
+				_updateReminders(isOn)
+			}
+			.padding()
+			.background(
+				RoundedRectangle(cornerRadius: 20)
+					.fill(Color(uiColor: .quaternarySystemFill))
+			)
+	}
+	
+	private func _updateReminders(_ isOn: Bool) {
+		Task { @MainActor in
+			if isOn, !(await ExpiryReminders.requestPermission()) {
+				_expiryReminders = false
+				UIAlertController.showAlertWithOk(
+					title: String.localized("Notifications Are Off"),
+					message: String.localized("Allow notifications for Quill in the Settings app, then turn this on again.")
+				)
+				return
+			}
+			ExpiryReminders.refresh()
+		}
+	}
+	
 	@ViewBuilder
 	private func _cellButton(for cert: CertificatePair, at index: Int) -> some View {
 		let cornerRadius = {
@@ -110,7 +136,11 @@ extension CertificatesView {
 		}()
 		
 		Button {
-			_selectedCertBinding.wrappedValue = index
+			if let _bindingSelectedCert {
+				_bindingSelectedCert.wrappedValue = index
+			} else {
+				_isSelectedInfoPresenting = cert
+			}
 		} label: {
 			CertificatesCellView(
 				cert: cert
@@ -123,7 +153,7 @@ extension CertificatesView {
 			.overlay(
 				RoundedRectangle(cornerRadius: cornerRadius)
 					.strokeBorder(
-						_selectedCertBinding.wrappedValue == index ? Color.accentColor : Color.clear,
+						_bindingSelectedCert?.wrappedValue == index ? Color.accentColor : Color.clear,
 						lineWidth: 2
 					)
 			)

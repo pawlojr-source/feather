@@ -8,28 +8,31 @@ import Foundation
 /// Looks for things that would make iOS refuse an app, before the install starts.
 enum InstallCheck {
 	/// Plain descriptions of anything wrong. Don't call this on the main thread.
-	static func problems(appURL: URL?, usesFullyLocal: Bool) -> [String] {
+	static func problems(appURL: URL?, usesFullyLocal: Bool) -> (problems: [String], needsSetup: Bool) {
 		var problems: [String] = []
+		var needsSetup = false
 		
 		if usesFullyLocal {
 			switch LocalCertificate.status() {
+			case .missing:
+				problems.append(.localized("Fully Local isn't set up yet."))
 			case .untrusted:
-				problems.append(.localized("The Fully Local certificate isn't trusted yet. Finish setting it up in Settings, Installation."))
+				problems.append(.localized("The Fully Local certificate isn't trusted yet."))
 			case .expired:
-				problems.append(.localized("The Fully Local certificate has expired. Replace it in Settings, Installation."))
+				problems.append(.localized("The Fully Local certificate has expired."))
 			case .unreadable:
-				problems.append(.localized("The Fully Local certificate can't be read. Replace it in Settings, Installation."))
-			case .missing, .ready:
-				// a missing certificate has its own message
+				problems.append(.localized("The Fully Local certificate can't be read."))
+			case .ready:
 				break
 			}
+			needsSetup = !problems.isEmpty
 		}
 		
 		guard
 			let appURL,
 			let info = NSDictionary(contentsOf: appURL.appendingPathComponent("Info.plist"))
 		else {
-			return problems
+			return (problems, needsSetup)
 		}
 		
 		if let minimum = info["MinimumOSVersion"] as? String, !_isSupported(minimum) {
@@ -39,7 +42,7 @@ enum InstallCheck {
 		let profileURL = appURL.appendingPathComponent("embedded.mobileprovision")
 		guard FileManager.default.fileExists(atPath: profileURL.path) else {
 			problems.append(.localized("This app isn't signed. Sign it first."))
-			return problems
+			return (problems, needsSetup)
 		}
 		
 		if let profile = CertificateReader(profileURL).decoded {
@@ -54,7 +57,7 @@ enum InstallCheck {
 			}
 		}
 		
-		return problems
+		return (problems, needsSetup)
 	}
 	
 	private static func _isSupported(_ version: String) -> Bool {

@@ -44,7 +44,8 @@ final class ArchiveHandler: NSObject {
 		_payloadUrl = payloadUrl
 	}
 	
-	func archive() async throws -> URL {
+	/// Installs stay on this device, so only exports are worth making smaller
+	func archive(compressed: Bool) async throws -> URL {
 		return try await Task.detached(priority: .background) { [self] in
 			guard let payloadUrl = await self._payloadUrl else {
 				throw SigningFileHandlerError.appNotFound
@@ -57,7 +58,7 @@ final class ArchiveHandler: NSObject {
 				paths: [payloadUrl],
 				zipFilePath: zipUrl,
 				password: nil,
-				compression: ZipCompression.allCases[ArchiveHandler.getCompressionLevel()],
+				compression: compressed ? .DefaultCompression : .NoCompression,
 				progress: { progress in
 					Task { @MainActor in
 						self.viewModel.packageProgress = progress
@@ -86,8 +87,5 @@ final class ArchiveHandler: NSObject {
 		
 		return dest
 	}
-	
-	static func getCompressionLevel() -> Int {
-		UserDefaults.standard.integer(forKey: "Feather.compressionLevel")
-	}
+
 }
