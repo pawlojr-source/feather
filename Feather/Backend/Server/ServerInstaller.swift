@@ -55,7 +55,7 @@ class ServerInstaller: Identifiable, ObservableObject {
 		guard getServerMethod() != 1 else { return }
 		do {
 			guard let tls = try Self.tls() else {
-				log.startupFailed("certificate files are missing")
+				log.startupFailed(Self.noCertificate)
 				return
 			}
 			let front = LocalTLSServer(port: port, backendPort: backendPort, tls: tls, log: log)

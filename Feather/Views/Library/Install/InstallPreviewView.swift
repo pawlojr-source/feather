@@ -63,6 +63,10 @@ struct InstallPreviewView: View {
 			if _installationMethod == 0 {
 				if case .ready = newStatus {
 					installer.beginLog()
+					if _serverMethod == 0, ServerInstaller.getUrl("server", ext: "crt") == nil {
+						_isStalledPresenting = true
+						return
+					}
 					_watchForStall()
 					if _serverMethod == 0 {
 						UIApplication.shared.open(URL(string: installer.iTunesLink)!)

@@ -54,15 +54,18 @@ final class CertificateFileHandler: NSObject {
 	
 	func addToDatabase() async throws {
 		
-		Storage.shared.addCertificate(
-			uuid: _uuid,
-			password: _keyPassword,
-			nickname: _certNickname,
-			ppq: _certPair?.PPQCheck ?? false,
-			expiration: _certPair?.ExpirationDate ?? Date(),
-			isDefault: _isDefault
-		) { _ in
-			Logger.misc.info("[\(self._uuid)] Added to database")
+		// the database behind the certificate list may only be used on the main thread
+		await MainActor.run {
+			Storage.shared.addCertificate(
+				uuid: _uuid,
+				password: _keyPassword,
+				nickname: _certNickname,
+				ppq: _certPair?.PPQCheck ?? false,
+				expiration: _certPair?.ExpirationDate ?? Date(),
+				isDefault: _isDefault
+			) { _ in
+				Logger.misc.info("[\(self._uuid)] Added to database")
+			}
 		}
 	}
 	

@@ -71,40 +71,25 @@ extension ServerInstaller {
 	}
 	
 	static func readCommonName() -> String? {
-		guard let url = Self.getUrl("commonName", ext: "txt") else {
-			return nil
-		}
-		
-		return try? String(contentsOf: url, encoding: .utf8)
-			.trimmingCharacters(in: .whitespacesAndNewlines)
+		LocalCertificate.address
 	}
+
 }
 
 extension ServerInstaller {
-	/// 0 is the limited certificate (A), 1 is the plain one (B)
-	static var testCertificate: Int {
-		UserDefaults.standard.integer(forKey: "Quill.testCertificate")
-	}
+	static let noCertificate = "Fully Local isn't set up yet. Go to Settings, Installation and tap Generate Certificate."
 	
 	/// Describes the files in use, without any key material
 	static func certificateDetails() -> [String] {
-		var lines = ["Certificate: \(testCertificate == 1 ? "B" : "A")"]
-		
-		for (name, ext) in [("server", "crt"), ("server", "pem"), ("commonName", "txt")] {
-			guard let url = getUrl(name, ext: ext) else {
-				lines.append("\(name).\(ext): missing")
-				continue
-			}
-			let isCustom = url.path.hasPrefix(URL.documentsDirectory.path)
-			lines.append("\(name).\(ext): \(isCustom ? "from Files" : "built in")")
+		guard let url = getUrl("server", ext: "crt") else {
+			return ["Certificate: none"]
 		}
 		
-		lines.append("Address: \(readCommonName() ?? "unreadable")")
-		
-		if
-			let url = getUrl("server", ext: "crt"),
-			let certificate = try? NIOSSLCertificate.fromPEMFile(url.path).first
-		{
+		var lines = [
+			"Certificate: \(LocalCertificate.isCustom ? "from Files" : "made on this device")",
+			"Address: \(readCommonName() ?? "unreadable")"
+		]
+		if let certificate = try? NIOSSLCertificate.fromPEMFile(url.path).first {
 			let end = Date(timeIntervalSince1970: Double(certificate.notValidAfter))
 			lines.append("Expires: \(end.formatted(date: .abbreviated, time: .omitted))")
 		}
@@ -112,21 +97,7 @@ extension ServerInstaller {
 	}
 	
 	static func getUrl(_ name: String, ext: String) -> URL? {
-		let fileManager = FileManager.default
-		
-		let documentsURL = URL.documentsDirectory.appendingPathComponent("\(name).\(ext)")
-		let bundledName = (name == "server" && testCertificate == 1) ? "serverB" : name
-		let bundlesURL = Bundle.main.url(forResource: bundledName, withExtension: ext)
-		
-		if fileManager.fileExists(atPath: documentsURL.path) {
-			return documentsURL
-		}
-		
-		if let bundlesURL, fileManager.fileExists(atPath: bundlesURL.path) {
-			return bundlesURL
-		}
-		
-		return nil
+		LocalCertificate.url(for: "\(name).\(ext)")
 	}
 	
 	static func getLocalAddress() -> String? {

@@ -1,13 +1,14 @@
 name: Build Quill (Xcode 27)
 
-# Tries Quill with Xcode 27 on a paid macCI runner. The timeout limits the cost.
+# Main Quill build, on a paid macCI runner. The timeout limits the cost.
+# Saved work is only kept from the default branch.
 on:
   workflow_dispatch:
 
 jobs:
   build:
-    runs-on: macci
-    timeout-minutes: 30
+    runs-on: macci-cache
+    timeout-minutes: 20
     steps:
       - name: Checkout
         uses: actions/checkout@v3
@@ -29,7 +30,7 @@ jobs:
           TMPDIR: ${{ runner.temp }} # not set on macCI, and the Makefile needs it
         run: |
           agvtool new-version -all $(git rev-parse HEAD)
-          make iphoneos
+          make iphoneos DERIVED_DATA=
           mkdir upload
           mv packages/* upload/
 

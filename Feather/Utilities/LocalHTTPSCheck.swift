@@ -39,7 +39,7 @@ enum LocalHTTPSCheck {
 		log.begin(title: "Test Connection", isSecure: true, details: details)
 		
 		guard let host = ServerInstaller.readCommonName(), !host.isEmpty else {
-			return _failed("couldn't read the address.", details, log)
+			return _failed(ServerInstaller.noCertificate, details, log)
 		}
 		
 		let port = Int.random(in: 4000...8000)
@@ -53,7 +53,7 @@ enum LocalHTTPSCheck {
 		let front: LocalTLSServer
 		do {
 			guard let tls = try ServerInstaller.tls() else {
-				return _failed("certificate files are missing.", details, log)
+				return _failed(ServerInstaller.noCertificate, details, log)
 			}
 			front = LocalTLSServer(port: port, backendPort: backendPort, tls: tls, log: log)
 			app = try await Application.make(ServerInstaller.env)
@@ -86,6 +86,7 @@ enum LocalHTTPSCheck {
 		
 		let result = await _request(url, expected: token)
 		log.note(result)
+		log.conclude(result)
 		
 		Task { @MainActor in
 			try? await Task.sleep(nanoseconds: 120_000_000_000)
