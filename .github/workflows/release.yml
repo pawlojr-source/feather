@@ -1,4 +1,4 @@
-name: Build Quill
+name: Build Quill (GitHub Mac, free but slow to start)
 
 on:
   push:

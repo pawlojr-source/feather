@@ -1,4 +1,4 @@
-name: Build Quill (Xcode 27)
+name: Build Quill (macCI)
 
 # Main Quill build, on a paid macCI runner. The timeout limits the cost.
 # Saved work is only kept from the default branch.
@@ -37,6 +37,6 @@ jobs:
       - name: Upload IPA artifact
         uses: actions/upload-artifact@v4
         with:
-          name: Quill-xcode27-ipa
+          name: Quill-ipa
           path: upload/*
           if-no-files-found: error
