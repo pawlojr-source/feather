@@ -22,8 +22,16 @@ class CertificateReader: NSObject {
 		guard let file = file else { return nil }
 		
 		do {
-			let fileData = try Data(contentsOf: file)
-			
+			return Self.decode(try Data(contentsOf: file))
+		} catch {
+			Logger.misc.error("Error reading certificate: \(error.localizedDescription)")
+			return nil
+		}
+	}
+	
+	/// Reads a provisioning profile that's already in memory
+	static func decode(_ fileData: Data) -> Certificate? {
+		do {
 			guard let xmlRange = fileData.range(of: Data("<?xml".utf8)) else {
 				Logger.misc.error("XML start not found")
 				return nil

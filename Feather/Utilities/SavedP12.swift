@@ -14,15 +14,20 @@ struct SavedP12: Identifiable {
 	let password: String
 	let name: String
 	
-	/// Every different .p12 in storage, newest first.
+	/// Every different .p12 Quill has, newest first, then any added for the developer account.
+	@MainActor
 	static func all() -> [SavedP12] {
 		var seen: Set<String> = []
 		var result: [SavedP12] = []
 		
-		for pair in Storage.shared.getAllCertificates() {
+		var files = Storage.shared.getAllCertificates().compactMap { pair -> (url: URL, password: String, name: String?)? in
+			Storage.shared.getFile(.certificate, from: pair).map { (url: $0, password: pair.password ?? "", name: pair.nickname) }
+		}
+		files += DeveloperAccount.shared.p12Files.map { (url: $0.url, password: $0.password, name: nil as String?) }
+		
+		for file in files {
 			guard
-				let url = Storage.shared.getFile(.certificate, from: pair),
-				let data = try? Data(contentsOf: url)
+				let data = try? Data(contentsOf: file.url)
 			else {
 				continue
 			}
@@ -30,15 +35,14 @@ struct SavedP12: Identifiable {
 			let id = SHA256.hash(data: data).map { String(format: "%02x", $0) }.joined()
 			guard seen.insert(id).inserted else { continue }
 			
-			let password = pair.password ?? ""
-			let summary = certificate(at: url, password: password)
+			let summary = certificate(at: file.url, password: file.password)
 				.flatMap { SecCertificateCopySubjectSummary($0) as String? }
 			
 			result.append(SavedP12(
 				id: id,
-				url: url,
-				password: password,
-				name: summary ?? pair.nickname ?? url.lastPathComponent
+				url: file.url,
+				password: file.password,
+				name: summary ?? file.name ?? file.url.lastPathComponent
 			))
 		}
 		

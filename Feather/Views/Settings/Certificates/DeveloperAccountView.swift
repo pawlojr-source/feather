@@ -22,6 +22,7 @@ struct DeveloperAccountView: View {
 	@State private var _isWorking = false
 	@State private var _isImporting = false
 	@State private var _isCreatingCertificate = false
+	@State private var _isImportingP12 = false
 	@State private var _isUnlinkPresenting = false
 	
 	// MARK: Body
@@ -54,6 +55,11 @@ struct DeveloperAccountView: View {
 				}
 			)
 			.ignoresSafeArea()
+		}
+		.sheet(isPresented: $_isImportingP12) {
+			ImportP12View {
+				Task { await _loadCertificate() }
+			}
 		}
 		.sheet(isPresented: $_isCreatingCertificate) {
 			CreateCertificateView {
@@ -126,6 +132,9 @@ struct DeveloperAccountView: View {
 					.foregroundColor(.secondary)
 			}
 			
+			Button(String.localized("Import .p12"), systemImage: "square.and.arrow.down") {
+				_isImportingP12 = true
+			}
 			Button(
 				_certificate == nil ? String.localized("Create Certificate") : String.localized("Create New Certificate"),
 				systemImage: "plus"
@@ -141,7 +150,7 @@ struct DeveloperAccountView: View {
 		} header: {
 			Text(verbatim: .localized("Certificate"))
 		} footer: {
-			Text(verbatim: .localized("Quill makes profiles with a .p12 you've imported if it belongs to this account. If none do, create one here."))
+			Text(verbatim: .localized("Quill uses any .p12 you've added that belongs to this account. If you have the one your profiles were made with, import it here. Otherwise, create one."))
 		}
 	}
 	
@@ -157,7 +166,7 @@ struct DeveloperAccountView: View {
 				.autocorrectionDisabled()
 				.keyboardType(.URL)
 			Button(
-				_wildcard.map { String.localized("Create Profile for %@", arguments: $0) } ?? String.localized("Create Profile"),
+				_wildcard.map { String.localized("Add Profile for %@", arguments: $0) } ?? String.localized("Add Profile"),
 				systemImage: "doc.badge.plus"
 			) {
 				if let _wildcard {
@@ -168,7 +177,7 @@ struct DeveloperAccountView: View {
 		} header: {
 			Text(verbatim: .localized("Profile"))
 		} footer: {
-			Text(verbatim: .localized("Quill also offers this on the signing screen when no certificate covers an app. Profiles include every iPhone and iPad registered on the account."))
+			Text(verbatim: .localized("Quill uses a matching profile from your account if there is one. When you sign an app that nothing covers, it does this by itself and asks before making a new one. New profiles include every iPhone and iPad registered on the account."))
 		}
 	}
 	
@@ -224,12 +233,17 @@ extension DeveloperAccountView {
 	}
 	
 	private func _createProfile(_ wildcard: String) {
-		_run(failure: .localized("Couldn't Create the Profile")) {
-			try await _account.createProfile(for: wildcard)
+		_run(failure: .localized("Couldn't Add the Profile")) {
+			let isFound = try await _account.addExistingProfile(for: "\(wildcard.dropLast())app", pattern: wildcard)
+			if !isFound {
+				try await _account.createProfile(for: wildcard)
+			}
 			_prefix = ""
 			UIAlertController.showAlertWithOk(
-				title: String.localized("Profile Created"),
-				message: String.localized("The profile for %@ is in your certificates.", arguments: wildcard)
+				title: isFound ? String.localized("Profile Found") : String.localized("Profile Created"),
+				message: isFound
+					? String.localized("Your account already had a profile for %@. It's in your certificates.", arguments: wildcard)
+					: String.localized("The profile for %@ is in your certificates.", arguments: wildcard)
 			)
 		}
 	}

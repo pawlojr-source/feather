@@ -84,7 +84,7 @@ final class AppUpdater: ObservableObject {
 		_sign(imported, uuid: importedUUID, for: job)
 	}
 	
-	private func _sign(_ imported: Imported, uuid: String, for job: Job) {
+	private func _sign(_ imported: Imported, uuid: String, for job: Job, didSearch: Bool = false) {
 		guard
 			let memory = SigningMemory.load(for: job.identifier, signed: job.isSigned),
 			memory.options.signingOption == .default
@@ -103,6 +103,19 @@ final class AppUpdater: ObservableObject {
 			let identifier = options.appIdentifier ?? imported.identifier,
 			let certificate = _certificate(for: identifier, remembered: memory.certificateUUID)
 		else {
+			if
+				!didSearch,
+				DeveloperAccount.shared.isLinked,
+				let identifier = options.appIdentifier ?? imported.identifier
+			{
+				// there may be a profile for it on the developer account
+				Task { @MainActor in
+					_ = try? await DeveloperAccount.shared.addExistingProfile(for: identifier)
+					self._sign(imported, uuid: uuid, for: job, didSearch: true)
+				}
+				return
+			}
+			
 			_alert(job, .localized("None of your certificates cover this app, or they've expired. Pick one to finish the update."))
 			_askToSign(uuid, for: job)
 			return
