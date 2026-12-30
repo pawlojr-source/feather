@@ -17,6 +17,8 @@ struct CertificatesView: View {
 	@State private var _isSelectedInfoPresenting: CertificatePair?
 	@State private var _certToRename: CertificatePair?
 	@State private var _newNickname: String = ""
+	@ObservedObject private var _account = DeveloperAccount.shared
+	@State private var _isRenewing = false
 
 	// MARK: Fetch
 	@FetchRequest(
@@ -69,6 +71,12 @@ struct CertificatesView: View {
 				) {
 					_isAddingPresenting = true
 				}
+			}
+		}
+		.disabled(_isRenewing)
+		.overlay {
+			if _isRenewing {
+				ProgressView()
 			}
 		}
 		.sheet(item: $_isSelectedInfoPresenting) { cert in
@@ -133,6 +141,35 @@ extension CertificatesView {
 		.buttonStyle(.plain)
 	}
 	
+	private func _confirmRenewal(of cert: CertificatePair) {
+		UIAlertController.showAlertWithCancel(
+			title: String.localized("Renew Profile?"),
+			message: String.localized("Quill will make a new profile on your developer account and add it here. The current one stays until you delete it."),
+			actions: [
+				UIAlertAction(title: String.localized("Renew"), style: .default) { _ in
+					_renew(cert)
+				}
+			]
+		)
+	}
+	
+	private func _renew(_ cert: CertificatePair) {
+		_isRenewing = true
+		Task { @MainActor in
+			do {
+				try await _account.renew(cert)
+				_isRenewing = false
+			} catch {
+				_isRenewing = false
+				UIAlertController.showAlertWithOk(
+					title: String.localized("Couldn't Renew"),
+					message: error.localizedDescription,
+					copyable: true
+				)
+			}
+		}
+	}
+	
 	@ViewBuilder
 	private func _actions(for cert: CertificatePair) -> some View {
 		Button(.localized("Delete"), systemImage: "trash", role: .destructive) {
@@ -149,6 +186,15 @@ extension CertificatesView {
 			_newNickname = cert.nickname ?? ""
 			_certToRename = cert
 			_isRenamingPresenting = true
+		}
+		if
+			_account.isLinked,
+			_bindingSelectedCert == nil,
+			Storage.shared.getProvisionFileDecoded(for: cert)?.appIDPattern?.hasSuffix("*") == true
+		{
+			Button(String.localized("Renew Profile"), systemImage: "arrow.clockwise") {
+				_confirmRenewal(of: cert)
+			}
 		}
 		Divider()
 		Button(.localized("Check Revokage"), systemImage: "person.text.rectangle") {

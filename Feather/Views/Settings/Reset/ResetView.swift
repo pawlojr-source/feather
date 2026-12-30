@@ -201,6 +201,9 @@ extension ResetView {
 		deleteSignedApps()
 		deleteImportedApps()
 		resetCertificates(resetAll: true)
+		MainActor.assumeIsolated {
+			DeveloperAccount.shared.unlink()
+		}
 		resetUserDefaults()
 	}
 }

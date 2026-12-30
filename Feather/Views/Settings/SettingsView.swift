@@ -64,6 +64,9 @@ struct SettingsView: View {
 					NavigationLink(destination: CertificatesView()) {
 						Label(.localized("Certificates"), systemImage: "checkmark.seal")
 					}
+					NavigationLink(destination: DeveloperAccountView()) {
+						Label(String.localized("Developer Account"), systemImage: "person.badge.key")
+					}
 					Toggle(String.localized("Expiry Reminders"), systemImage: "bell", isOn: $_expiryReminders)
 						.onChange(of: _expiryReminders) { isOn in
 							_updateReminders(isOn)

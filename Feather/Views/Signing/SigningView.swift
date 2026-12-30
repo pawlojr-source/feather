@@ -19,6 +19,9 @@ struct SigningView: View {
 	/// Set once a certificate is picked by hand, so it isn't changed afterwards
 	@State private var _didChooseCertificate = false
 	@State private var _isPrepared = false
+	@ObservedObject private var _account = DeveloperAccount.shared
+	@State private var _isCreatingProfile = false
+	@State private var _isCreatingCertificate = false
 	@State private var _isAltPickerPresenting = false
 	@State private var _isFilePickerPresenting = false
 	@State private var _isImagePickerPresenting = false
@@ -142,6 +145,9 @@ struct SigningView: View {
 		.onChange(of: _temporaryOptions.appIdentifier) { identifier in
 			_selectMatchingCertificate(for: identifier ?? app.identifier)
 		}
+		.onChange(of: certificates.count) { _ in
+			_selectMatchingCertificate(for: _temporaryOptions.appIdentifier ?? app.identifier)
+		}
 		.onAppear {
 			guard !_isPrepared else { return }
 			_isPrepared = true
@@ -241,11 +247,51 @@ extension SigningView {
 					Label(problem, systemImage: "exclamationmark.triangle.fill")
 						.font(.footnote)
 						.foregroundColor(.orange)
+					_createProfileButton()
 				}
 			} else {
 				Text(.localized("No Certificate"))
 					.font(.footnote)
 					.foregroundColor(.disabled())
+				_createProfileButton()
+			}
+		}
+	}
+	
+	/// The wildcard to offer, if no certificate covers the app and an account is linked
+	private var _missingWildcard: String? {
+		guard
+			_account.isLinked,
+			let identifier = _temporaryOptions.appIdentifier ?? app.identifier,
+			ProfileMatcher.bestIndex(in: Array(certificates), for: identifier, preferred: 0) == nil
+		else {
+			return nil
+		}
+		return DeveloperAccount.wildcard(for: identifier)
+	}
+	
+	@ViewBuilder
+	private func _createProfileButton() -> some View {
+		if let wildcard = _missingWildcard {
+			Button {
+				_confirmProfile(for: wildcard)
+			} label: {
+				HStack {
+					Label(
+						String.localized("Create Profile for %@", arguments: wildcard),
+						systemImage: "plus.circle"
+					)
+					if _isCreatingProfile {
+						Spacer()
+						ProgressView()
+					}
+				}
+			}
+			.disabled(_isCreatingProfile)
+			.sheet(isPresented: $_isCreatingCertificate) {
+				CreateCertificateView {
+					_createProfile(for: wildcard)
+				}
 			}
 		}
 	}
@@ -336,6 +382,40 @@ extension SigningView {
 			_didChooseCertificate = true
 		} else {
 			_selectMatchingCertificate(for: identifier)
+		}
+	}
+	
+	private func _confirmProfile(for wildcard: String) {
+		UIAlertController.showAlertWithCancel(
+			title: String.localized("Create a Profile for %@?", arguments: wildcard),
+			message: String.localized("Quill will add it to your Apple developer account. It covers every app whose identifier starts the same way."),
+			actions: [
+				UIAlertAction(title: String.localized("Create"), style: .default) { _ in
+					_createProfile(for: wildcard)
+				}
+			]
+		)
+	}
+	
+	private func _createProfile(for wildcard: String) {
+		_isCreatingProfile = true
+		Task { @MainActor in
+			do {
+				// the new one is picked once it shows up in the list
+				_didChooseCertificate = false
+				try await _account.createProfile(for: wildcard)
+				_isCreatingProfile = false
+			} catch DeveloperAccount.Failure.noCertificate {
+				_isCreatingProfile = false
+				_isCreatingCertificate = true
+			} catch {
+				_isCreatingProfile = false
+				UIAlertController.showAlertWithOk(
+					title: String.localized("Couldn't Create the Profile"),
+					message: error.localizedDescription,
+					copyable: true
+				)
+			}
 		}
 	}
 	

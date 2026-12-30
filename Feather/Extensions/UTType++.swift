@@ -13,6 +13,7 @@ extension UTType {
 	static var ipa: UTType = .init(filenameExtension: "ipa")!
 	static var tipa: UTType = .init(filenameExtension: "tipa")!
 	static var entitlements: UTType = .init(filenameExtension: "entitlements", conformingTo: .data)!
+	static var p8: UTType = .init(filenameExtension: "p8", conformingTo: .data)!
 	static var p12: UTType = .init(filenameExtension: "p12", conformingTo: .data)!
 	static var mobileProvision: UTType = .init(filenameExtension: "mobileprovision", conformingTo: .data)!
 }

@@ -1,0 +1,264 @@
+//
+//  DeveloperAccountView.swift
+//  Quill
+//
+
+import SwiftUI
+import NimbleViews
+
+// MARK: - View
+struct DeveloperAccountView: View {
+	@ObservedObject private var _account = DeveloperAccount.shared
+	
+	@State private var _keyID = ""
+	@State private var _issuerID = ""
+	@State private var _privateKey: String?
+	@State private var _keyFileName: String?
+	
+	@State private var _certificate: DeveloperAccount.Certificate?
+	@State private var _certificateMessage: String?
+	@State private var _prefix = ""
+	
+	@State private var _isWorking = false
+	@State private var _isImporting = false
+	@State private var _isCreatingCertificate = false
+	@State private var _isUnlinkPresenting = false
+	
+	// MARK: Body
+	var body: some View {
+		NBList(.localized("Developer Account")) {
+			if _account.isLinked {
+				_certificateSection
+				_profileSection
+				_unlinkSection
+			} else {
+				_stepsSection
+				_keySection
+			}
+		}
+		.disabled(_isWorking)
+		.overlay {
+			if _isWorking {
+				ProgressView()
+			}
+		}
+		.task(id: _account.isLinked) {
+			await _loadCertificate()
+		}
+		.sheet(isPresented: $_isImporting) {
+			FileImporterRepresentableView(
+				allowedContentTypes: [.p8],
+				onDocumentsPicked: { urls in
+					guard let url = urls.first else { return }
+					_readKey(url)
+				}
+			)
+			.ignoresSafeArea()
+		}
+		.sheet(isPresented: $_isCreatingCertificate) {
+			CreateCertificateView {
+				Task { await _loadCertificate() }
+			}
+		}
+	}
+	
+	// MARK: Linking
+	
+	private var _stepsSection: some View {
+		Section {
+			Button(String.localized("Open App Store Connect"), systemImage: "safari") {
+				UIApplication.shared.open(URL(string: "https://appstoreconnect.apple.com/access/integrations/api")!)
+			}
+		} footer: {
+			Text(verbatim: .localized("This needs a paid Apple developer account.\n\n1. Sign in, then go to Users and Access, Integrations, App Store Connect API.\n2. Under Team Keys, add a key with Admin access.\n3. Download it. Apple only lets you do that once.\n4. Import it below and copy the two IDs from the same page."))
+		}
+	}
+	
+	private var _keySection: some View {
+		Section {
+			Button {
+				_isImporting = true
+			} label: {
+				HStack {
+					Text(verbatim: .localized("Import Key File"))
+					Spacer()
+					if let _keyFileName {
+						Text(verbatim: _keyFileName)
+							.foregroundColor(.secondary)
+							.lineLimit(1)
+							.truncationMode(.middle)
+					}
+				}
+			}
+			TextField(String.localized("Key ID"), text: $_keyID)
+				.textInputAutocapitalization(.characters)
+				.autocorrectionDisabled()
+			TextField(String.localized("Issuer ID"), text: $_issuerID)
+				.textInputAutocapitalization(.never)
+				.autocorrectionDisabled()
+			Button(String.localized("Link Account"), systemImage: "link") {
+				_link()
+			}
+			.disabled(_privateKey == nil || _trimmed(_keyID).isEmpty || _trimmed(_issuerID).isEmpty)
+		} footer: {
+			Text(verbatim: .localized("The key is kept on this device and only used to talk to Apple. Quill adds certificates, identifiers and profiles when you ask it to, and never removes anything from your account."))
+		}
+	}
+	
+	// MARK: Linked
+	
+	private var _certificateSection: some View {
+		Section {
+			if let _certificate {
+				Label {
+					VStack(alignment: .leading, spacing: 2) {
+						Text(verbatim: _certificate.name)
+						Text(verbatim: "\(String.localized("Until")) \(_certificate.expiration.formatted(date: .abbreviated, time: .omitted))")
+							.font(.footnote)
+							.foregroundColor(.secondary)
+					}
+				} icon: {
+					Image(systemName: "checkmark.seal.fill")
+						.foregroundColor(.green)
+				}
+			} else {
+				Text(verbatim: _certificateMessage ?? .localized("Checking"))
+					.foregroundColor(.secondary)
+			}
+			
+			Button(
+				_certificate == nil ? String.localized("Create Certificate") : String.localized("Create New Certificate"),
+				systemImage: "plus"
+			) {
+				_isCreatingCertificate = true
+			}
+			
+			if let url = _account.createdP12 {
+				Button(String.localized("Share .p12 Made by Quill"), systemImage: "square.and.arrow.up") {
+					UIActivityViewController.show(activityItems: [url])
+				}
+			}
+		} header: {
+			Text(verbatim: .localized("Certificate"))
+		} footer: {
+			Text(verbatim: .localized("Quill makes profiles with a .p12 you've imported if it belongs to this account. If none do, create one here."))
+		}
+	}
+	
+	private var _wildcard: String? {
+		let text = _trimmed(_prefix)
+		return DeveloperAccount.wildcard(for: text.contains(".") ? text : "\(text).*")
+	}
+	
+	private var _profileSection: some View {
+		Section {
+			TextField(String.localized("Identifier, such as com.example.app"), text: $_prefix)
+				.textInputAutocapitalization(.never)
+				.autocorrectionDisabled()
+				.keyboardType(.URL)
+			Button(
+				_wildcard.map { String.localized("Create Profile for %@", arguments: $0) } ?? String.localized("Create Profile"),
+				systemImage: "doc.badge.plus"
+			) {
+				if let _wildcard {
+					_createProfile(_wildcard)
+				}
+			}
+			.disabled(_wildcard == nil || _certificate == nil)
+		} header: {
+			Text(verbatim: .localized("Profile"))
+		} footer: {
+			Text(verbatim: .localized("Quill also offers this on the signing screen when no certificate covers an app. Profiles include every iPhone and iPad registered on the account."))
+		}
+	}
+	
+	private var _unlinkSection: some View {
+		Section {
+			Button(String.localized("Unlink Account"), role: .destructive) {
+				_isUnlinkPresenting = true
+			}
+			.alert(String.localized("Unlink Account?"), isPresented: $_isUnlinkPresenting) {
+				Button(String.localized("Unlink"), role: .destructive) {
+					_account.unlink()
+				}
+				Button(String.localized("Cancel"), role: .cancel) {}
+			} message: {
+				Text(verbatim: .localized("Quill forgets the key. Your certificates and profiles stay. To turn the key off for good, revoke it on App Store Connect."))
+			}
+		}
+	}
+}
+
+// MARK: - Extension: Actions
+extension DeveloperAccountView {
+	private func _trimmed(_ text: String) -> String {
+		text.trimmingCharacters(in: .whitespacesAndNewlines)
+	}
+	
+	private func _readKey(_ url: URL) {
+		defer { try? FileManager.default.removeItem(at: url) }
+		_privateKey = try? String(contentsOf: url, encoding: .utf8)
+		_keyFileName = url.lastPathComponent
+		
+		// Apple names the file after the key
+		let name = url.deletingPathExtension().lastPathComponent
+		if _keyID.isEmpty, name.hasPrefix("AuthKey_") {
+			_keyID = String(name.dropFirst("AuthKey_".count))
+		}
+	}
+	
+	private func _link() {
+		guard let _privateKey else { return }
+		let credentials = DeveloperAPI.Credentials(
+			keyID: _trimmed(_keyID),
+			issuerID: _trimmed(_issuerID),
+			privateKey: _privateKey
+		)
+		_run(failure: .localized("Couldn't Link the Account")) {
+			try await _account.link(credentials)
+			self._privateKey = nil
+			_keyFileName = nil
+			_keyID = ""
+			_issuerID = ""
+		}
+	}
+	
+	private func _createProfile(_ wildcard: String) {
+		_run(failure: .localized("Couldn't Create the Profile")) {
+			try await _account.createProfile(for: wildcard)
+			_prefix = ""
+			UIAlertController.showAlertWithOk(
+				title: String.localized("Profile Created"),
+				message: String.localized("The profile for %@ is in your certificates.", arguments: wildcard)
+			)
+		}
+	}
+	
+	private func _run(failure title: String, _ action: @escaping @MainActor () async throws -> Void) {
+		_isWorking = true
+		Task { @MainActor in
+			defer { _isWorking = false }
+			do {
+				try await action()
+			} catch {
+				UIAlertController.showAlertWithOk(
+					title: title,
+					message: error.localizedDescription,
+					copyable: true
+				)
+			}
+		}
+	}
+	
+	@MainActor
+	private func _loadCertificate() async {
+		_certificate = nil
+		_certificateMessage = nil
+		guard _account.isLinked else { return }
+		do {
+			_certificate = try await _account.certificate()
+		} catch {
+			_certificateMessage = error.localizedDescription
+		}
+	}
+}

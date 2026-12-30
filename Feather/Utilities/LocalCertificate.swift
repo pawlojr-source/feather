@@ -329,7 +329,7 @@ enum LocalCertificate {
 // MARK: - DER
 
 /// Just enough of the DER format to write a certificate.
-private enum DER {
+enum DER {
 	static let null = Data([0x05, 0x00])
 	
 	static func tag(_ tag: UInt8, _ content: Data) -> Data {
