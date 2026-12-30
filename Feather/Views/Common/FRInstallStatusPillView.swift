@@ -10,7 +10,7 @@ struct FRInstallStatusPillView: View {
 	let installed: Bool
 	
 	var body: some View {
-		Text(installed ? String.localized("Installed") : String.localized("Not Installed"))
+		Text(installed ? String.localized("Open") : String.localized("Install"))
 			.lineLimit(1)
 			.font(.headline.bold())
 			.foregroundStyle(.white)

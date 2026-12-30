@@ -20,6 +20,7 @@ deps:
 	rm -rf local-cert
 	bash scripts/make-local-cert.sh local-cert
 	cp local-cert/server.crt local-cert/server.pem local-cert/commonName.txt deps/
+	chmod 644 deps/*
 
 
 $(PLATFORMS): deps

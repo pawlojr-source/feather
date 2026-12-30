@@ -27,7 +27,7 @@ extension ServerInstaller {
 		app.threadPool = .init(numberOfThreads: 1)
 		
 		if getServerMethod() != 1 {
-			if let tls = try tls() {
+			if let tls = try Self.tls() {
 				app.http.server.configuration.tlsConfiguration = tls
 			}
 		}
@@ -51,11 +51,11 @@ extension ServerInstaller {
 				? (Self.getLocalAddress() ?? localhost)
 				: localhost
 		} else {
-			return readCommonName() ?? localhost
+			return Self.readCommonName() ?? localhost
 		}
 	}
 	
-	func tls() throws -> TLSConfiguration? {
+	static func tls() throws -> TLSConfiguration? {
 		guard
 			let crt = Self.getUrl("server", ext: "crt"),
 			let pem = Self.getUrl("server", ext: "pem")
@@ -73,7 +73,7 @@ extension ServerInstaller {
 		)
 	}
 	
-	func readCommonName() -> String? {
+	static func readCommonName() -> String? {
 		guard let url = Self.getUrl("commonName", ext: "txt") else {
 			return nil
 		}

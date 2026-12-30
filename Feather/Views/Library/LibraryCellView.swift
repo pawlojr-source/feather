@@ -240,8 +240,14 @@ extension LibraryCellView {
 					}
 				}
 			} else if app.isSigned {
+				let isInstalled = installTracker.isInstalled(uuid: app.uuid)
+				
 				Button {
-					selectedInstallAppPresenting = AnyApp(base: app)
+					if isInstalled, !_certNeedsAttention, let id = app.identifier {
+						UIApplication.openApp(with: id)
+					} else {
+						selectedInstallAppPresenting = AnyApp(base: app)
+					}
 				} label: {
 					if _certNeedsAttention {
 						FRExpirationPillView(
@@ -250,9 +256,7 @@ extension LibraryCellView {
 							expiration: certInfo
 						)
 					} else {
-						FRInstallStatusPillView(
-							installed: installTracker.isInstalled(uuid: app.uuid)
-						)
+						FRInstallStatusPillView(installed: isInstalled)
 					}
 				}
 			} else {
