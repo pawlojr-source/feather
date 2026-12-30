@@ -17,9 +17,12 @@ deps:
 	rm -rf deps || true
 	mkdir -p deps
 
-	rm -rf local-cert
-	bash scripts/make-local-cert.sh local-cert
+	rm -rf local-cert local-cert-b
+	bash scripts/make-local-cert.sh local-cert A
+	bash scripts/make-local-cert.sh local-cert-b B
 	cp local-cert/server.crt local-cert/server.pem local-cert/commonName.txt deps/
+	cp local-cert-b/server.crt deps/serverB.crt
+	cp local-cert-b/server.pem deps/serverB.pem
 	chmod 644 deps/*
 
 
@@ -48,7 +51,8 @@ $(PLATFORMS): deps
 	cp deps/* _build/Payload/Feather.app/ || true
 
 	mkdir -p packages
-	cp local-cert/QuillRoot.crt packages/
+	cp local-cert/QuillRoot.crt packages/QuillRootA.crt
+	cp local-cert-b/QuillRoot.crt packages/QuillRootB.crt
 
 	@if [ "$@" = "iphoneos" ]; then \
 		ditto -c -k --sequesterRsrc --keepParent _build/Payload "packages/Quill.ipa"; \

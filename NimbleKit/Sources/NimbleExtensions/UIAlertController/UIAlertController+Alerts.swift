@@ -49,6 +49,7 @@ extension UIAlertController {
 		_ popoverFromView: UIView? = nil,
 		title: String?,
 		message: String?,
+		copyable: Bool = false,
 		style: UIAlertController.Style = .alert,
 		isCancel: Bool = false,
 		action: (() -> Void)? = nil
@@ -64,6 +65,15 @@ extension UIAlertController {
 				}
 			}
 		)
+		
+		if copyable, let message {
+			actions.append(
+				UIAlertAction(title: "Copy", style: .default) { _ in
+					UIPasteboard.general.string = message
+					action?()
+				}
+			)
+		}
 		
 		actions.append(alertAction)
 		

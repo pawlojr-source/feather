@@ -26,16 +26,13 @@ extension ServerInstaller {
 		let app = Application(Self.env)
 		app.threadPool = .init(numberOfThreads: 1)
 		
-		if getServerMethod() != 1 {
-			if let tls = try Self.tls() {
-				app.http.server.configuration.tlsConfiguration = tls
-			}
-		}
-		
-		app.http.server.configuration.hostname = sni()
 		app.http.server.configuration.tcpNoDelay = true
-		app.http.server.configuration.address = .hostname("0.0.0.0", port: port)
-		app.http.server.configuration.port = port
+		if getServerMethod() == 1 {
+			app.http.server.configuration.address = .hostname("0.0.0.0", port: port)
+		} else {
+			// only LocalTLSServer talks to this one
+			app.http.server.configuration.address = .hostname("127.0.0.1", port: backendPort)
+		}
 		app.routes.defaultMaxBodySize = "128mb"
 		app.routes.caseInsensitive = false
 		
@@ -84,11 +81,42 @@ extension ServerInstaller {
 }
 
 extension ServerInstaller {
+	/// 0 is the limited certificate (A), 1 is the plain one (B)
+	static var testCertificate: Int {
+		UserDefaults.standard.integer(forKey: "Quill.testCertificate")
+	}
+	
+	/// Describes the files in use, without any key material
+	static func certificateDetails() -> [String] {
+		var lines = ["Certificate: \(testCertificate == 1 ? "B" : "A")"]
+		
+		for (name, ext) in [("server", "crt"), ("server", "pem"), ("commonName", "txt")] {
+			guard let url = getUrl(name, ext: ext) else {
+				lines.append("\(name).\(ext): missing")
+				continue
+			}
+			let isCustom = url.path.hasPrefix(URL.documentsDirectory.path)
+			lines.append("\(name).\(ext): \(isCustom ? "from Files" : "built in")")
+		}
+		
+		lines.append("Address: \(readCommonName() ?? "unreadable")")
+		
+		if
+			let url = getUrl("server", ext: "crt"),
+			let certificate = try? NIOSSLCertificate.fromPEMFile(url.path).first
+		{
+			let end = Date(timeIntervalSince1970: Double(certificate.notValidAfter))
+			lines.append("Expires: \(end.formatted(date: .abbreviated, time: .omitted))")
+		}
+		return lines
+	}
+	
 	static func getUrl(_ name: String, ext: String) -> URL? {
 		let fileManager = FileManager.default
 		
 		let documentsURL = URL.documentsDirectory.appendingPathComponent("\(name).\(ext)")
-		let bundlesURL = Bundle.main.url(forResource: name, withExtension: ext)
+		let bundledName = (name == "server" && testCertificate == 1) ? "serverB" : name
+		let bundlesURL = Bundle.main.url(forResource: bundledName, withExtension: ext)
 		
 		if fileManager.fileExists(atPath: documentsURL.path) {
 			return documentsURL

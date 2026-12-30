@@ -18,6 +18,7 @@ struct LibraryView: View {
 	@State private var _selectedSigningAppPresenting: AnyApp?
 	@State private var _selectedInstallAppPresenting: AnyApp?
 	@State private var _isImportingPresenting = false
+	@State private var _isAwaitingImport = false
 	@State private var _isDownloadingPresenting = false
 	@State private var _alertDownloadString: String = "" // for _isDownloadingPresenting
 	@State private var _updateCheckRotation = 0.0
@@ -202,6 +203,7 @@ struct LibraryView: View {
 					allowsMultipleSelection: true,
 					onDocumentsPicked: { urls in
 						guard !urls.isEmpty else { return }
+						_isAwaitingImport = urls.count == 1
 						
 						for url in urls {
 							let id = "FeatherManualDownload_\(UUID().uuidString)"
@@ -224,6 +226,7 @@ struct LibraryView: View {
 					}
 				}
 			}
+			.modifier(SignNowPrompt(isAwaitingImport: $_isAwaitingImport, onSign: _signLatestImport))
 			.onReceive(NotificationCenter.default.publisher(for: Notification.Name("Feather.installApp"))) { _ in
 				if let latest = _signedApps.first {
 					_selectedInstallAppPresenting = AnyApp(base: latest)
@@ -243,6 +246,12 @@ struct LibraryView: View {
 
 // MARK: - Extension: View
 extension LibraryView {
+	private func _signLatestImport() {
+		if let latest = _importedApps.first {
+			_selectedSigningAppPresenting = AnyApp(base: latest)
+		}
+	}
+	
 	@ViewBuilder
 	private func _importActions() -> some View {
 		Button(.localized("Import from Files"), systemImage: "folder") {

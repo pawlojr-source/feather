@@ -19,6 +19,8 @@ struct InstallPreviewView: View {
 	@AppStorage("Feather.serverMethod") private var _serverMethod: Int = 0
 	@State private var _isWebviewPresenting = false
 	@State private var progressTask: Task<Void, Never>?
+	@State private var _stallTask: Task<Void, Never>?
+	@State private var _isStalledPresenting = false
 	
 	var app: AppInfoPresentable
 	@StateObject var viewModel: InstallerStatusViewModel
@@ -46,6 +48,7 @@ struct InstallPreviewView: View {
 		
 		ZStack {
 			InstallProgressView(app: app, viewModel: viewModel)
+			_stallAlert()
 			_status()
 			_button()
 		}
@@ -59,6 +62,8 @@ struct InstallPreviewView: View {
 		.onReceive(viewModel.$status) { newStatus in
 			if _installationMethod == 0 {
 				if case .ready = newStatus {
+					installer.beginLog()
+					_watchForStall()
 					if _serverMethod == 0 {
 						UIApplication.shared.open(URL(string: installer.iTunesLink)!)
 					} else if _serverMethod == 1 {
@@ -82,6 +87,9 @@ struct InstallPreviewView: View {
 				switch newStatus {
 				case .completed, .broken(_):
 					InstalledAppTracker.shared.refresh()
+					if case .completed = newStatus {
+						installer.log.installed()
+					}
 					progressTask?.cancel()
 					progressTask = nil
 					#if !targetEnvironment(macCatalyst)
@@ -102,6 +110,7 @@ struct InstallPreviewView: View {
 		
 		.onDisappear {
 			InstalledAppTracker.shared.refresh()
+			_stallTask?.cancel()
 			progressTask?.cancel()
 			progressTask = nil
 			
@@ -135,6 +144,40 @@ struct InstallPreviewView: View {
 		}
 		.frame(maxWidth: .infinity, maxHeight: .infinity, alignment: .bottomTrailing)
 		.animation(.easeInOut(duration: 0.3), value: viewModel.isCompleted)
+	}
+	
+	private func _stallAlert() -> some View {
+		Color.clear
+			.frame(width: 0, height: 0)
+			.alert(.localized("Install Hasn't Started"), isPresented: $_isStalledPresenting) {
+				if let url = installer.log.fileURL {
+					Button(.localized("Share Log")) {
+						UIActivityViewController.show(activityItems: [url])
+					}
+				}
+				if _serverMethod == 0 {
+					Button(.localized("Switch to Semi Local")) {
+						_serverMethod = 1
+						dismiss()
+					}
+				}
+				Button(.localized("OK"), role: .cancel) {}
+			} message: {
+				Text(installer.log.verdict)
+			}
+	}
+	
+	/// Offers help if iOS never comes back for the app
+	private func _watchForStall() {
+		_stallTask?.cancel()
+		_stallTask = Task { @MainActor in
+			try? await Task.sleep(nanoseconds: 20_000_000_000)
+			guard !Task.isCancelled else { return }
+			if case .ready = viewModel.status {
+				_isWebviewPresenting = false
+				_isStalledPresenting = true
+			}
+		}
 	}
 	
 	private func _install() {
@@ -197,6 +240,7 @@ struct InstallPreviewView: View {
 					UIAlertController.showAlertWithOk(
 						title: .localized("Install"),
 						message: String(describing: error),
+						copyable: true,
 						action: {
 							HeartbeatManager.shared.start(true)
 							dismiss()

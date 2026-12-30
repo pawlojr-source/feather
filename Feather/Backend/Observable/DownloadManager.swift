@@ -180,6 +180,8 @@ extension DownloadManager: URLSessionDownloadDelegate {
 			if err != nil {
 				let generator = UINotificationFeedbackGenerator()
 				generator.notificationOccurred(.error)
+			} else {
+				NotificationCenter.default.post(name: Notification.Name("Quill.didImportApp"), object: nil)
 			}
 			
 			DispatchQueue.main.async {

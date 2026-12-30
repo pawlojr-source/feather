@@ -18,11 +18,32 @@ struct CertificatesAddView: View {
 	@State private var _p12Password: String = ""
 	@State private var _certificateName: String = ""
 	
+	@State private var _savedP12s: [SavedP12] = []
+	@State private var _selectedP12ID: String = ""
+	@State private var _matches: Bool?
+	
 	@State private var _isImportingP12Presenting = false
 	@State private var _isImportingMobileProvisionPresenting = false
 	
 	var saveButtonDisabled: Bool {
-		_p12URL == nil || _provisionURL == nil
+		_activeP12 == nil || _provisionURL == nil || _matches == false
+	}
+	
+	private var _savedP12: SavedP12? {
+		_savedP12s.first { $0.id == _selectedP12ID }
+	}
+	
+	/// Changes whenever the match needs checking again
+	private var _matchKey: String {
+		[_selectedP12ID, _provisionURL?.path ?? "", _p12URL?.path ?? "", _p12Password].joined(separator: "|")
+	}
+	
+	/// The saved .p12 if one is selected, otherwise the imported one
+	private var _activeP12: (url: URL, password: String)? {
+		if let saved = _savedP12 {
+			return (saved.url, saved.password)
+		}
+		return _p12URL.map { ($0, _p12Password) }
 	}
 	
 	// MARK: Body
@@ -30,17 +51,38 @@ struct CertificatesAddView: View {
 		NBNavigationView(.localized("New Certificate"), displayMode: .inline) {
 			Form {
 				NBSection(.localized("Files")) {
-					_importButton(.localized("Import Certificate File"), file: _p12URL) {
-						_isImportingP12Presenting = true
+					if !_savedP12s.isEmpty {
+						Picker(.localized("Certificate File"), selection: $_selectedP12ID) {
+							ForEach(_savedP12s) { saved in
+								Text(verbatim: saved.name).tag(saved.id)
+							}
+							Text(.localized("Import a Different File")).tag("")
+						}
+					}
+					if _savedP12 == nil {
+						_importButton(.localized("Import Certificate File"), file: _p12URL) {
+							_isImportingP12Presenting = true
+						}
 					}
 					_importButton(.localized("Import Provisioning File"), file: _provisionURL) {
 						_isImportingMobileProvisionPresenting = true
 					}
+					if let matches = _matches {
+						Label(
+							matches
+								? String.localized("Matches your certificate")
+								: String.localized("This profile was made for a different certificate"),
+							systemImage: matches ? "checkmark.circle.fill" : "xmark.octagon.fill"
+						)
+						.foregroundColor(matches ? Color.green : Color.red)
+					}
 				}
-				NBSection(.localized("Password")) {
-					SecureField(.localized("Enter Password"), text: $_p12Password)
-				} footer: {
-					Text(.localized("Enter the password associated with the private key. Leave it blank if theres no password required."))
+				if _savedP12 == nil {
+					NBSection(.localized("Password")) {
+						SecureField(.localized("Enter Password"), text: $_p12Password)
+					} footer: {
+						Text(.localized("Enter the password associated with the private key. Leave it blank if theres no password required."))
+					}
 				}
 				
 				Section {
@@ -59,6 +101,12 @@ struct CertificatesAddView: View {
 					_saveCertificate()
 				}
 			}
+			.onAppear {
+				guard _savedP12s.isEmpty else { return }
+				_savedP12s = SavedP12.all()
+				_selectedP12ID = _savedP12s.first?.id ?? ""
+			}
+			.onChange(of: _matchKey) { _ in _checkMatch() }
 			.sheet(isPresented: $_isImportingP12Presenting) {
 				FileImporterRepresentableView(
 					allowedContentTypes: [.p12],
@@ -91,22 +139,43 @@ extension CertificatesAddView {
 		file: URL?,
 		action: @escaping () -> Void
 	) -> some View {
-		Button(title) {
+		Button {
 			action()
+		} label: {
+			HStack {
+				Text(title)
+				Spacer()
+				if let file {
+					Text(verbatim: file.lastPathComponent)
+						.foregroundColor(.secondary)
+						.lineLimit(1)
+						.truncationMode(.middle)
+				}
+			}
 		}
-		.foregroundColor(file == nil ? .accentColor : .disabled())
-		.disabled(file != nil)
 		.animation(.easeInOut(duration: 0.3), value: file != nil)
 	}
 }
 
 // MARK: - Extension: View (import)
 extension CertificatesAddView {
+	private func _checkMatch() {
+		guard
+			let p12 = _activeP12,
+			let provisionURL = _provisionURL,
+			let profile = CertificateReader(provisionURL).decoded
+		else {
+			_matches = nil
+			return
+		}
+		_matches = SavedP12.matches(p12: p12.url, password: p12.password, profile: profile)
+	}
+	
 	private func _saveCertificate() {
 		guard
-			let p12URL = _p12URL,
+			let p12 = _activeP12,
 			let provisionURL = _provisionURL,
-			FR.checkPasswordForCertificate(for: p12URL, with: _p12Password, using: provisionURL)
+			FR.checkPasswordForCertificate(for: p12.url, with: p12.password, using: provisionURL)
 		else {
 			UIAlertController.showAlertWithOk(
 				title: .localized("Bad Password"),
@@ -116,9 +185,9 @@ extension CertificatesAddView {
 		}
 		
 		FR.handleCertificateFiles(
-			p12URL: p12URL,
+			p12URL: p12.url,
 			provisionURL: provisionURL,
-			p12Password: _p12Password,
+			p12Password: p12.password,
 			certificateName: _certificateName
 		) { _ in
 			dismiss()

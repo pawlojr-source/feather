@@ -92,7 +92,7 @@ struct FeatherApp: App {
 					p12Password: password
 				) { error in
 					if let error = error {
-						UIAlertController.showAlertWithOk(title: .localized("Error"), message: error.localizedDescription)
+						UIAlertController.showAlertWithOk(title: .localized("Error"), message: error.localizedDescription, copyable: true)
 					} else {
 						generator.notificationOccurred(.success)
 					}
