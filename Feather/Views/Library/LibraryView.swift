@@ -13,6 +13,7 @@ import NimbleViews
 struct LibraryView: View {
 	@StateObject var downloadManager = DownloadManager.shared
 	@StateObject var updateManager = UpdateManager.shared
+	@ObservedObject private var _installTracker = InstalledAppTracker.shared
 	
 	@State private var _selectedInfoAppPresenting: AnyApp?
 	@State private var _selectedSigningAppPresenting: AnyApp?
@@ -73,46 +74,18 @@ struct LibraryView: View {
 	var body: some View {
 		NBNavigationView(.localized("Library")) {
 			NBListAdaptable {
-				if
-					!_filteredSignedApps.isEmpty,
-					_selectedScope == .all || _selectedScope == .signed
-				{
-					NBSection(
+				if _selectedScope != .imported {
+					_section(
+						.localized("Installed"),
+						apps: _filteredSignedApps.filter { _installTracker.isInstalled(uuid: $0.uuid) }
+					)
+					_section(
 						.localized("Signed"),
-						secondary: _filteredSignedApps.count.description
-					) {
-						ForEach(_filteredSignedApps, id: \.uuid) { app in
-							LibraryCellView(
-								app: app,
-								selectedInfoAppPresenting: $_selectedInfoAppPresenting,
-								selectedSigningAppPresenting: $_selectedSigningAppPresenting,
-								selectedInstallAppPresenting: $_selectedInstallAppPresenting,
-								selectedAppUUIDs: $_selectedAppUUIDs
-							)
-							.compatMatchedTransitionSource(id: app.uuid ?? "", ns: _namespace)
-						}
-					}
+						apps: _filteredSignedApps.filter { !_installTracker.isInstalled(uuid: $0.uuid) }
+					)
 				}
-				
-				if
-					!_filteredImportedApps.isEmpty,
-					_selectedScope == .all || _selectedScope == .imported
-				{
-					NBSection(
-						.localized("Imported"),
-						secondary: _filteredImportedApps.count.description
-					) {
-						ForEach(_filteredImportedApps, id: \.uuid) { app in
-							LibraryCellView(
-								app: app,
-								selectedInfoAppPresenting: $_selectedInfoAppPresenting,
-								selectedSigningAppPresenting: $_selectedSigningAppPresenting,
-								selectedInstallAppPresenting: $_selectedInstallAppPresenting,
-								selectedAppUUIDs: $_selectedAppUUIDs
-							)
-							.compatMatchedTransitionSource(id: app.uuid ?? "", ns: _namespace)
-						}
-					}
+				if _selectedScope != .signed {
+					_section(.localized("Imported"), apps: _filteredImportedApps)
 				}
 			}
 			.searchable(text: $_searchText, placement: .platform())
@@ -251,6 +224,24 @@ struct LibraryView: View {
 
 // MARK: - Extension: View
 extension LibraryView {
+	@ViewBuilder
+	private func _section<T: NSManagedObject & AppInfoPresentable>(_ title: String, apps: [T]) -> some View {
+		if !apps.isEmpty {
+			NBSection(title, secondary: apps.count.description) {
+				ForEach(apps, id: \.uuid) { app in
+					LibraryCellView(
+						app: app,
+						selectedInfoAppPresenting: $_selectedInfoAppPresenting,
+						selectedSigningAppPresenting: $_selectedSigningAppPresenting,
+						selectedInstallAppPresenting: $_selectedInstallAppPresenting,
+						selectedAppUUIDs: $_selectedAppUUIDs
+					)
+					.compatMatchedTransitionSource(id: app.uuid ?? "", ns: _namespace)
+				}
+			}
+		}
+	}
+	
 	private func _signLatestImport() {
 		if let latest = _importedApps.first {
 			_selectedSigningAppPresenting = AnyApp(base: latest)

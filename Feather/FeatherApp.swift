@@ -150,10 +150,12 @@ struct FeatherApp: App {
 			if url.pathExtension == "ipa" || url.pathExtension == "tipa" {
 				if FileManager.default.isFileFromFileProvider(at: url) {
 					guard url.startAccessingSecurityScopedResource() else { return }
-					FR.handlePackageFile(url) { _ in }
-				} else {
-					FR.handlePackageFile(url) { _ in }
 				}
+				let download = DownloadManager.shared.startArchive(
+					from: url,
+					id: "FeatherManualDownload_\(UUID().uuidString)"
+				)
+				try? DownloadManager.shared.handlePachageFile(url: url, dl: download)
 				
 				return
 			}

@@ -113,8 +113,10 @@ struct Options: Codable, Equatable {
 	// MARK: Post Modifications
 	
 	var post_installAppAfterSigned: Bool
-	/// This will delete your imported application after signing, to save on using unneeded space.
-	var post_deleteAppAfterSigned: Bool
+	/// Signs apps as soon as they're imported
+	var autopilot_signImported: Bool
+	/// Keeps an .ipa of the original once an app is signed
+	var autopilot_archiveOriginals: Bool
 	
 	/// Reads saved options, using the default for any that didn't exist when they were saved.
 	static func decode(_ data: Data) -> Options? {
@@ -126,7 +128,22 @@ struct Options: Codable, Equatable {
 		else {
 			return nil
 		}
-		return try? JSONDecoder().decode(Options.self, from: merged)
+		guard var options = try? JSONDecoder().decode(Options.self, from: merged) else { return nil }
+		
+		// these no longer have a switch, so don't let an old choice linger
+		options.ppqProtection = false
+		options.dynamicProtection = false
+		options.minimumAppRequirement = .default
+		options.signingOption = .default
+		options.injectPath = defaultOptions.injectPath
+		options.injectFolder = defaultOptions.injectFolder
+		options.injectIntoExtensions = false
+		options.gameMode = false
+		options.ipadFullscreen = false
+		options.removeURLScheme = false
+		options.removeProvisioning = false
+		options.experiment_replaceSubstrateWithEllekit = false
+		return options
 	}
 	
 	// MARK: - Defaults
@@ -168,7 +185,8 @@ struct Options: Codable, Equatable {
 		// MARK: Post Modifications
 		
 		post_installAppAfterSigned: false,
-		post_deleteAppAfterSigned: false
+		autopilot_signImported: false,
+		autopilot_archiveOriginals: false
 	)
 	
 	// MARK: duplicate values are not recommended!

@@ -23,6 +23,8 @@ final class AppUpdater: ObservableObject {
 		let identifier: String?
 		let isSigned: Bool
 		let name: String
+		/// Just imported, rather than an update to an app that was already here
+		var isNew = false
 	}
 	
 	/// Apps being updated right now, by the UUID of the version they had
@@ -72,7 +74,12 @@ final class AppUpdater: ObservableObject {
 	
 	/// Called for every download. A cancelled one has neither a UUID nor a message.
 	func downloadEnded(id: String, importedUUID: String?, message: String?) {
-		guard let job = _downloads.removeValue(forKey: id) else { return }
+		guard let job = _downloads.removeValue(forKey: id) else {
+			if let importedUUID {
+				_signIfAutomatic(importedUUID)
+			}
+			return
+		}
 		
 		guard let importedUUID, let imported = Storage.shared.getImported(importedUUID) else {
 			busy.remove(job.uuid)
@@ -84,9 +91,37 @@ final class AppUpdater: ObservableObject {
 		_sign(imported, uuid: importedUUID, for: job)
 	}
 	
+	// MARK: Autopilot
+	
+	private func _signIfAutomatic(_ uuid: String) {
+		guard
+			OptionsManager.shared.options.autopilot_signImported,
+			let imported = Storage.shared.getImported(uuid)
+		else {
+			return
+		}
+		busy.insert(uuid)
+		_sign(imported, uuid: uuid, for: Job(
+			uuid: uuid,
+			identifier: imported.identifier,
+			isSigned: false,
+			name: imported.name ?? .localized("Unknown"),
+			isNew: true
+		))
+	}
+	
+	/// The usual options, with the user's rules for names and identifiers applied
+	private func _defaults(for app: Imported) -> SigningMemory {
+		var options = OptionsManager.shared.options
+		options.appIdentifier = app.identifier.flatMap { options.identifiers[$0] }
+		options.appName = app.name.flatMap { options.displayNames[$0] }
+		return SigningMemory(options: options)
+	}
+	
 	private func _sign(_ imported: Imported, uuid: String, for job: Job, didSearch: Bool = false) {
 		guard
-			let memory = SigningMemory.load(for: job.identifier, signed: job.isSigned),
+			let memory = SigningMemory.load(for: job.identifier, signed: job.isSigned)
+				?? (job.isNew ? _defaults(for: imported) : nil),
 			memory.options.signingOption == .default
 		else {
 			_askToSign(uuid, for: job)
@@ -116,7 +151,7 @@ final class AppUpdater: ObservableObject {
 				return
 			}
 			
-			_alert(job, .localized("None of your certificates cover this app, or they've expired. Pick one to finish the update."))
+			_alert(job, .localized("None of your certificates cover this app, or they've expired. Pick one to finish signing it."))
 			_askToSign(uuid, for: job)
 			return
 		}
@@ -185,16 +220,28 @@ final class AppUpdater: ObservableObject {
 		busy.remove(job.uuid)
 		UpdateManager.shared.clear(job.uuid)
 		
-		// the download was only needed for signing, unless it takes the place of an unsigned copy
-		if
-			job.isSigned || OptionsManager.shared.options.post_deleteAppAfterSigned,
-			let imported = Storage.shared.getImported(importedUUID)
-		{
-			Storage.shared.deleteApp(for: imported)
+		if let imported = Storage.shared.getImported(importedUUID) {
+			OriginalArchive.retire(imported)
 		}
-		
-		_replaced[signedUUID] = job.uuid
-		steps.append(.install(signedUUID))
+		if !job.isNew {
+			_replaced[signedUUID] = job.uuid
+		}
+		if !job.isNew || OptionsManager.shared.options.post_installAppAfterSigned {
+			steps.append(.install(signedUUID))
+		}
+		dropReplacedVersions()
+	}
+	
+	/// Only one version of an app can be installed, so an older one that isn't is just clutter.
+	func dropReplacedVersions() {
+		var newest: Set<String> = []
+		for app in Storage.shared.getAllSigned() {
+			guard let identifier = app.identifier else { continue }
+			if newest.insert(identifier).inserted { continue }
+			if !InstalledAppTracker.shared.isInstalled(uuid: app.uuid) {
+				Storage.shared.deleteApp(for: app)
+			}
+		}
 	}
 	
 	/// The old version stays until iOS has the new one.
@@ -207,6 +254,7 @@ final class AppUpdater: ObservableObject {
 				Storage.shared.deleteApp(for: app)
 			}
 		}
+		dropReplacedVersions()
 	}
 	
 	func takeStep() -> Step? {
@@ -215,7 +263,7 @@ final class AppUpdater: ObservableObject {
 	
 	private func _alert(_ job: Job, _ message: String) {
 		UIAlertController.showAlertWithOk(
-			title: .localized("Couldn't Update %@", arguments: job.name),
+			title: .localized(job.isNew ? "Couldn't Sign %@" : "Couldn't Update %@", arguments: job.name),
 			message: message
 		)
 	}
@@ -228,6 +276,13 @@ extension Storage {
 		request.predicate = NSPredicate(format: "uuid == %@", uuid)
 		request.fetchLimit = 1
 		return try? context.fetch(request).first
+	}
+	
+	/// Newest first
+	func getAllSigned() -> [Signed] {
+		let request: NSFetchRequest<Signed> = Signed.fetchRequest()
+		request.sortDescriptors = [NSSortDescriptor(keyPath: \Signed.date, ascending: false)]
+		return (try? context.fetch(request)) ?? []
 	}
 	
 	func getImported(_ uuid: String) -> Imported? {

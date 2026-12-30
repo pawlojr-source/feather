@@ -15,66 +15,25 @@ struct SigningOptionsView: View {
 	
 	// MARK: Body
 	var body: some View {
-		if (temporaryOptions == nil) {
-			NBSection(.localized("Protection")) {
+		if temporaryOptions == nil {
+			NBSection(.localized("Autopilot")) {
 				_toggle(
-					.localized("PPQ Protection"),
-					systemImage: "shield",
-					isOn: $options.ppqProtection,
-					temporaryValue: temporaryOptions?.ppqProtection
+					.localized("Sign Imported Apps"),
+					systemImage: "signature",
+					isOn: $options.autopilot_signImported
+				)
+				_toggle(
+					.localized("Install After Signing"),
+					systemImage: "arrow.down.circle",
+					isOn: $options.post_installAppAfterSigned
+				)
+				_toggle(
+					.localized("Archive Originals"),
+					systemImage: "archivebox",
+					isOn: $options.autopilot_archiveOriginals
 				)
 			} footer: {
-				Text(.localized("Enabling any protection will append a random string to the bundleidentifiers of the apps you sign, this is to ensure your Apple ID does not get flagged by Apple. However, when using a signing service you can ignore this."))
-			}
-		}
-		
-		NBSection(.localized("General")) {
-			Self.picker(
-				.localized("Appearance"),
-				systemImage: "paintpalette",
-				selection: $options.appAppearance,
-				values: Options.AppAppearance.allCases
-			)
-			
-			Self.picker(
-				.localized("Minimum Requirement"),
-				systemImage: "ruler",
-				selection: $options.minimumAppRequirement,
-				values: Options.MinimumAppRequirement.allCases
-			)
-		}
-		
-		Section {
-			Self.picker(
-				.localized("Signing Type"),
-				systemImage: "signature",
-				selection: $options.signingOption,
-				values: Options.SigningOption.allCases
-			)
-		}
-		
-		if (temporaryOptions == nil) {
-			NBSection(.localized("Tweaks")) {
-				Self.picker(
-					.localized("Injection Path"),
-					systemImage: "doc.badge.gearshape",
-					selection: $options.injectPath,
-					values: Options.InjectPath.allCases
-				)
-				
-				Self.picker(
-					.localized("Injection Folder"),
-					systemImage: "folder.badge.gearshape",
-					selection: $options.injectFolder,
-					values: Options.InjectFolder.allCases
-				)
-				
-				_toggle(
-					.localized("Inject into Extensions"),
-					systemImage: "syringe",
-					isOn: $options.injectIntoExtensions,
-					temporaryValue: temporaryOptions?.injectIntoExtensions
-				)
+				Text(verbatim: .localized("Originals are deleted once signed. Archiving keeps a copy in Quill's Archives folder in Files."))
 			}
 		}
 		
@@ -82,101 +41,33 @@ struct SigningOptionsView: View {
 			_toggle(
 				.localized("File Sharing"),
 				systemImage: "folder.badge.person.crop",
-				isOn: $options.fileSharing,
-				temporaryValue: temporaryOptions?.fileSharing
+				isOn: Binding(
+					get: { options.fileSharing || options.itunesFileSharing },
+					set: {
+						options.fileSharing = $0
+						options.itunesFileSharing = $0
+					}
+				),
+				temporaryValue: temporaryOptions.map { $0.fileSharing || $0.itunesFileSharing }
 			)
-			
-			_toggle(
-				.localized("iTunes File Sharing"),
-				systemImage: "music.note.list",
-				isOn: $options.itunesFileSharing,
-				temporaryValue: temporaryOptions?.itunesFileSharing
-			)
-			
 			_toggle(
 				.localized("Pro Motion"),
 				systemImage: "speedometer",
 				isOn: $options.proMotion,
 				temporaryValue: temporaryOptions?.proMotion
 			)
-			
-			_toggle(
-				.localized("Game Mode"),
-				systemImage: "gamecontroller",
-				isOn: $options.gameMode,
-				temporaryValue: temporaryOptions?.gameMode
-			)
-			
-			_toggle(
-				.localized("iPad Fullscreen"),
-				systemImage: "ipad.landscape",
-				isOn: $options.ipadFullscreen,
-				temporaryValue: temporaryOptions?.ipadFullscreen
-			)
-		}
-		
-		NBSection(.localized("Removal")) {
-			_toggle(
-				.localized("Remove URL Scheme"),
-				systemImage: "ellipsis.curlybraces",
-				isOn: $options.removeURLScheme,
-				temporaryValue: temporaryOptions?.removeURLScheme
-			)
-			
-			_toggle(
-				.localized("Remove Provisioning"),
-				systemImage: "doc.badge.gearshape",
-				isOn: $options.removeProvisioning,
-				temporaryValue: temporaryOptions?.removeProvisioning
-			)
-		} footer: {
-			Text(.localized("Removing the provisioning file will exclude the mobileprovision file from being embedded inside of the application when signing, to help prevent any detection."))
-		}
-		
-		Section {
-			_toggle(
-				.localized("Force Localize"),
-				systemImage: "character.bubble",
-				isOn: $options.changeLanguageFilesForCustomDisplayName,
-				temporaryValue: temporaryOptions?.changeLanguageFilesForCustomDisplayName
-			)
-		} footer: {
-			Text(.localized("By default, localized titles for the app won't be changed, however this option overrides it."))
-		}
-		
-		NBSection(.localized("Post Signing")) {
-			_toggle(
-				.localized("Install After Signing"),
-				systemImage: "arrow.down.circle",
-				isOn: $options.post_installAppAfterSigned,
-				temporaryValue: temporaryOptions?.post_installAppAfterSigned
-			)
-			_toggle(
-				.localized("Delete After Signing"),
-				systemImage: "trash",
-				isOn: $options.post_deleteAppAfterSigned,
-				temporaryValue: temporaryOptions?.post_deleteAppAfterSigned
-			)
-		} footer: {
-			Text(.localized("This will delete your imported application after signing, to save on using unneeded space."))
-		}
-		
-		NBSection(.localized("Experiments")) {
-			_toggle(
-				.localized("Replace Substrate with ElleKit"),
-				systemImage: "pencil",
-				isOn: $options.experiment_replaceSubstrateWithEllekit,
-				temporaryValue: temporaryOptions?.experiment_replaceSubstrateWithEllekit
-			)
-			
 			_toggle(
 				.localized("Enable Liquid Glass"),
-				systemImage: "26.circle",
+				systemImage: "drop",
 				isOn: $options.experiment_supportLiquidGlass,
 				temporaryValue: temporaryOptions?.experiment_supportLiquidGlass
 			)
-		} footer: {
-			Text(.localized("This option force converts apps to try to use the new liquid glass redesign iOS 26 introduced, this may not work for all applications due to differing frameworks."))
+			Self.picker(
+				.localized("Appearance"),
+				systemImage: "paintpalette",
+				selection: $options.appAppearance,
+				values: Options.AppAppearance.allCases
+			)
 		}
 	}
 	

@@ -62,7 +62,8 @@ struct SigningMemory {
 		options.displayNames = current.displayNames
 		options.ppqString = current.ppqString
 		options.post_installAppAfterSigned = current.post_installAppAfterSigned
-		options.post_deleteAppAfterSigned = current.post_deleteAppAfterSigned
+		options.autopilot_signImported = current.autopilot_signImported
+		options.autopilot_archiveOriginals = current.autopilot_archiveOriginals
 		
 		return SigningMemory(
 			options: options,

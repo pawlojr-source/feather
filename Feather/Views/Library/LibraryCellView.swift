@@ -111,11 +111,7 @@ struct LibraryCellView: View {
 	}
 	
 	private var _desc: String {
-		if let version = app.version, let id = app.identifier {
-			return "\(version) • \(id)"
-		} else {
-			return .localized("Unknown")
-		}
+		app.version ?? .localized("Unknown")
 	}
 }
 

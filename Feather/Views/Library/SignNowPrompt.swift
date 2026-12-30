@@ -17,6 +17,7 @@ struct SignNowPrompt: ViewModifier {
 			.onReceive(NotificationCenter.default.publisher(for: Notification.Name("Quill.didImportApp"))) { _ in
 				guard isAwaitingImport else { return }
 				isAwaitingImport = false
+				guard !OptionsManager.shared.options.autopilot_signImported else { return }
 				_isPresenting = true
 			}
 			.alert(String.localized("App Imported"), isPresented: $_isPresenting) {

@@ -560,12 +560,8 @@ extension SigningView {
 					return
 				}
 				
-				if
-					_temporaryOptions.post_deleteAppAfterSigned,
-					!app.isSigned
-				{
-					Storage.shared.deleteApp(for: app)
-				}
+				OriginalArchive.retire(app)
+				AppUpdater.shared.dropReplacedVersions()
 				
 				if _temporaryOptions.post_installAppAfterSigned {
 					DispatchQueue.main.asyncAfter(deadline: .now() + 0.4) {
