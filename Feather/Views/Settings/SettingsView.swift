@@ -14,6 +14,7 @@ import IDeviceSwift
 // MARK: - View
 struct SettingsView: View {
 	@AppStorage("feather.selectedCert") private var _storedSelectedCert: Int = 0
+	@AppStorage(ExpiryReminders.enabledKey) private var _expiryReminders: Bool = false
 	@State private var _currentIcon: String? = UIApplication.shared.alternateIconName
 	
 	// MARK: Fetch
@@ -34,7 +35,7 @@ struct SettingsView: View {
 	}
 
     
-	private let _githubUrl = "https://github.com/claration/Feather"
+	private let _githubUrl = "https://github.com/pawlojr-source/feather"
     
 	// MARK: Body
 	var body: some View {
@@ -63,6 +64,10 @@ struct SettingsView: View {
 					NavigationLink(destination: CertificatesView()) {
 						Label(.localized("Certificates"), systemImage: "checkmark.seal")
 					}
+					Toggle(String.localized("Expiry Reminders"), systemImage: "bell", isOn: $_expiryReminders)
+						.onChange(of: _expiryReminders) { isOn in
+							_updateReminders(isOn)
+						}
                  
 				} footer: {
 					Text(.localized("Add and manage certificates used for signing applications."))
@@ -100,6 +105,20 @@ struct SettingsView: View {
 
 // MARK: - View extension
 extension SettingsView {
+	private func _updateReminders(_ isOn: Bool) {
+		Task { @MainActor in
+			if isOn, !(await ExpiryReminders.requestPermission()) {
+				_expiryReminders = false
+				UIAlertController.showAlertWithOk(
+					title: String.localized("Notifications Are Off"),
+					message: String.localized("Allow notifications for Quill in the Settings app, then turn this on again.")
+				)
+				return
+			}
+			ExpiryReminders.refresh()
+		}
+	}
+	
 	/// Quill is a fork, so say so and link to the original
 	private func _attribution() -> some View {
 		Section {

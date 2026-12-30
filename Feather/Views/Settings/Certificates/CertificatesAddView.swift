@@ -21,12 +21,15 @@ struct CertificatesAddView: View {
 	@State private var _savedP12s: [SavedP12] = []
 	@State private var _selectedP12ID: String = ""
 	@State private var _matches: Bool?
+	/// Set once the password opens the certificate and the profile belongs to it
+	@State private var _isVerified = false
+	@State private var _profile: Certificate?
 	
 	@State private var _isImportingP12Presenting = false
 	@State private var _isImportingMobileProvisionPresenting = false
 	
 	var saveButtonDisabled: Bool {
-		_activeP12 == nil || _provisionURL == nil || _matches == false
+		!_isVerified
 	}
 	
 	private var _savedP12: SavedP12? {
@@ -60,11 +63,15 @@ struct CertificatesAddView: View {
 						}
 					}
 					if _savedP12 == nil {
-						_importButton(.localized("Import Certificate File"), file: _p12URL) {
+						_importButton(.localized("Import Certificate File"), detail: _p12URL?.lastPathComponent) {
 							_isImportingP12Presenting = true
 						}
 					}
-					_importButton(.localized("Import Provisioning File"), file: _provisionURL) {
+					_importButton(
+						.localized("Import Provisioning File"),
+						detail: _profile?.Name ?? _provisionURL?.lastPathComponent,
+						subdetail: _profile?.appIDPattern
+					) {
 						_isImportingMobileProvisionPresenting = true
 					}
 					if let matches = _matches {
@@ -81,7 +88,7 @@ struct CertificatesAddView: View {
 					NBSection(.localized("Password")) {
 						SecureField(.localized("Enter Password"), text: $_p12Password)
 					} footer: {
-						Text(.localized("Enter the password associated with the private key. Leave it blank if theres no password required."))
+						Text(.localized("Enter the password associated with the private key. Leave it blank if there's no password required."))
 					}
 				}
 				
@@ -106,7 +113,7 @@ struct CertificatesAddView: View {
 				_savedP12s = SavedP12.all()
 				_selectedP12ID = _savedP12s.first?.id ?? ""
 			}
-			.onChange(of: _matchKey) { _ in _checkMatch() }
+			.task(id: _matchKey) { await _verify() }
 			.sheet(isPresented: $_isImportingP12Presenting) {
 				FileImporterRepresentableView(
 					allowedContentTypes: [.p12],
@@ -123,6 +130,7 @@ struct CertificatesAddView: View {
 					onDocumentsPicked: { urls in
 						guard let selectedFileURL = urls.first else { return }
 						self._provisionURL = selectedFileURL
+						self._profile = CertificateReader(selectedFileURL).decoded
 					}
 				)
 				.ignoresSafeArea()
@@ -136,7 +144,8 @@ extension CertificatesAddView {
 	@ViewBuilder
 	private func _importButton(
 		_ title: String,
-		file: URL?,
+		detail: String?,
+		subdetail: String? = nil,
 		action: @escaping () -> Void
 	) -> some View {
 		Button {
@@ -145,30 +154,58 @@ extension CertificatesAddView {
 			HStack {
 				Text(title)
 				Spacer()
-				if let file {
-					Text(verbatim: file.lastPathComponent)
-						.foregroundColor(.secondary)
-						.lineLimit(1)
-						.truncationMode(.middle)
+				if let detail {
+					VStack(alignment: .trailing, spacing: 2) {
+						Text(verbatim: detail)
+							.lineLimit(2)
+							.multilineTextAlignment(.trailing)
+						if let subdetail {
+							Text(verbatim: subdetail)
+								.font(.footnote)
+								.lineLimit(1)
+								.truncationMode(.middle)
+						}
+					}
+					.foregroundColor(.secondary)
 				}
 			}
 		}
-		.animation(.easeInOut(duration: 0.3), value: file != nil)
+		.animation(.easeInOut(duration: 0.3), value: detail != nil)
 	}
 }
 
 // MARK: - Extension: View (import)
 extension CertificatesAddView {
-	private func _checkMatch() {
+	/// Checks the password and profile a moment after either stops changing.
+	@MainActor
+	private func _verify() async {
+		_isVerified = false
+		_matches = nil
+		
 		guard
 			let p12 = _activeP12,
 			let provisionURL = _provisionURL,
-			let profile = CertificateReader(provisionURL).decoded
+			let profile = _profile
 		else {
-			_matches = nil
 			return
 		}
-		_matches = SavedP12.matches(p12: p12.url, password: p12.password, profile: profile)
+		
+		do {
+			try await Task.sleep(nanoseconds: 250_000_000)
+		} catch {
+			return
+		}
+		
+		let result = await Task.detached { () -> (opens: Bool, matches: Bool?) in
+			guard FR.checkPasswordForCertificate(for: p12.url, with: p12.password, using: provisionURL) else {
+				return (false, nil)
+			}
+			return (true, SavedP12.matches(p12: p12.url, password: p12.password, profile: profile))
+		}.value
+		
+		guard !Task.isCancelled else { return }
+		_matches = result.matches
+		_isVerified = result.opens && result.matches != false
 	}
 	
 	private func _saveCertificate() {
@@ -189,7 +226,15 @@ extension CertificatesAddView {
 			provisionURL: provisionURL,
 			p12Password: p12.password,
 			certificateName: _certificateName
-		) { _ in
+		) { error in
+			if let error {
+				UIAlertController.showAlertWithOk(
+					title: .localized("Error"),
+					message: error.localizedDescription,
+					copyable: true
+				)
+				return
+			}
 			dismiss()
 		}
 	}

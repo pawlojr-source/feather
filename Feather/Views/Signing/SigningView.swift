@@ -16,6 +16,8 @@ struct SigningView: View {
 	
 	@State private var _temporaryOptions: Options = OptionsManager.shared.options
 	@State private var _temporaryCertificate: Int
+	/// Set once a certificate is picked by hand, so it isn't changed afterwards
+	@State private var _didChooseCertificate = false
 	@State private var _isAltPickerPresenting = false
 	@State private var _isFilePickerPresenting = false
 	@State private var _isImagePickerPresenting = false
@@ -33,6 +35,21 @@ struct SigningView: View {
 	private func _selectedCert() -> CertificatePair? {
 		guard certificates.indices.contains(_temporaryCertificate) else { return nil }
 		return certificates[_temporaryCertificate]
+	}
+	
+	private var _certificateBinding: Binding<Int> {
+		Binding(
+			get: { _temporaryCertificate },
+			set: {
+				_temporaryCertificate = $0
+				_didChooseCertificate = true
+			}
+		)
+	}
+	
+	private var _certificateProblem: String? {
+		guard _temporaryOptions.signingOption == .default, let cert = _selectedCert() else { return nil }
+		return ProfileMatcher.problem(with: cert, for: _temporaryOptions.appIdentifier ?? app.identifier)
 	}
 	
 	var app: AppInfoPresentable
@@ -92,6 +109,8 @@ struct SigningView: View {
 				) {
 					_temporaryOptions = OptionsManager.shared.options
 					appIcon = nil
+					_didChooseCertificate = false
+					_selectMatchingCertificate(for: app.identifier)
 				}
 			}
 			.sheet(isPresented: $_isAltPickerPresenting) { SigningAlternativeIconView(app: app, appIcon: $appIcon, isModifing: .constant(true)) }
@@ -119,7 +138,14 @@ struct SigningView: View {
 			.disabled(_isSigning)
 			.animation(.smooth, value: _isSigning)
 		}
+		.onChange(of: _temporaryOptions.appIdentifier) { identifier in
+			_selectMatchingCertificate(for: identifier ?? app.identifier)
+		}
 		.onAppear {
+			_selectMatchingCertificate(
+				for: app.identifier.flatMap { _temporaryOptions.identifiers[$0] } ?? app.identifier
+			)
+			
 			// ppq protection
 			if
 				_optionsManager.options.ppqProtection,
@@ -194,11 +220,18 @@ extension SigningView {
 		NBSection(.localized("Signing")) {
 			if let cert = _selectedCert() {
 				NavigationLink {
-					CertificatesView(selectedCert: $_temporaryCertificate)
+					CertificatesView(selectedCert: _certificateBinding)
 				} label: {
 					CertificatesCellView(
 						cert: cert
 					)
+					// the cell only reads its profile once
+					.id(cert.uuid)
+				}
+				if let problem = _certificateProblem {
+					Label(problem, systemImage: "exclamationmark.triangle.fill")
+						.font(.footnote)
+						.foregroundColor(.orange)
 				}
 			} else {
 				Text(.localized("No Certificate"))
@@ -263,6 +296,22 @@ extension SigningView {
 
 // MARK: - Extension: View (import)
 extension SigningView {
+	/// Picks the certificate that covers the app, unless one was chosen by hand
+	private func _selectMatchingCertificate(for identifier: String?) {
+		guard
+			!_didChooseCertificate,
+			let identifier,
+			let index = ProfileMatcher.bestIndex(
+				in: Array(certificates),
+				for: identifier,
+				preferred: UserDefaults.standard.integer(forKey: "feather.selectedCert")
+			)
+		else {
+			return
+		}
+		_temporaryCertificate = index
+	}
+	
 	private func _start() {
 		guard
 			_selectedCert() != nil || _temporaryOptions.signingOption != .default
@@ -274,7 +323,23 @@ extension SigningView {
 			)
 			return
 		}
-
+		
+		if let problem = _certificateProblem {
+			UIAlertController.showAlertWithCancel(
+				title: String.localized("This Might Not Install"),
+				message: problem,
+				actions: [
+					UIAlertAction(title: String.localized("Sign Anyway"), style: .default) { _ in
+						_sign()
+					}
+				]
+			)
+			return
+		}
+		_sign()
+	}
+	
+	private func _sign() {
 		let generator = UIImpactFeedbackGenerator(style: .light)
 		generator.impactOccurred()
 		_isSigning = true

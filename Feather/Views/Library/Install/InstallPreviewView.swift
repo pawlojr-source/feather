@@ -21,6 +21,8 @@ struct InstallPreviewView: View {
 	@State private var progressTask: Task<Void, Never>?
 	@State private var _stallTask: Task<Void, Never>?
 	@State private var _isStalledPresenting = false
+	@State private var _problems = ""
+	@State private var _isProblemsPresenting = false
 	
 	var app: AppInfoPresentable
 	@StateObject var viewModel: InstallerStatusViewModel
@@ -49,6 +51,7 @@ struct InstallPreviewView: View {
 		ZStack {
 			InstallProgressView(app: app, viewModel: viewModel)
 			_stallAlert()
+			_problemsAlert()
 			_status()
 			_button()
 		}
@@ -86,6 +89,13 @@ struct InstallPreviewView: View {
 							viewModel: viewModel
 						)
 					}
+				}
+				
+				switch newStatus {
+				case .sendingPayload, .installing, .completed:
+					InstalledAppTracker.shared.clearFailure(uuid: app.uuid)
+				default:
+					break
 				}
 				
 				switch newStatus {
@@ -171,6 +181,21 @@ struct InstallPreviewView: View {
 			}
 	}
 	
+	private func _problemsAlert() -> some View {
+		Color.clear
+			.frame(width: 0, height: 0)
+			.alert(String.localized("This Might Not Install"), isPresented: $_isProblemsPresenting) {
+				Button(String.localized("Install Anyway")) {
+					_package()
+				}
+				Button(String.localized("Cancel"), role: .cancel) {
+					dismiss()
+				}
+			} message: {
+				Text(verbatim: _problems)
+			}
+	}
+	
 	/// Offers help if iOS never comes back for the app
 	private func _watchForStall() {
 		_stallTask?.cancel()
@@ -192,7 +217,30 @@ struct InstallPreviewView: View {
 			)
 			return
 		}
-				
+		guard !isSharing else {
+			_package()
+			return
+		}
+		
+		let appURL = Storage.shared.getAppDirectory(for: app)
+		let usesFullyLocal = _installationMethod == 0 && _serverMethod == 0
+		Task { @MainActor in
+			let problems = await Task.detached {
+				InstallCheck.problems(appURL: appURL, usesFullyLocal: usesFullyLocal)
+			}.value
+			
+			guard !problems.isEmpty else {
+				_package()
+				return
+			}
+			// the sheet has to finish opening before it can show an alert
+			try? await Task.sleep(nanoseconds: 600_000_000)
+			_problems = problems.joined(separator: "\n\n")
+			_isProblemsPresenting = true
+		}
+	}
+	
+	private func _package() {
 		Task.detached {
 			do {
 				let handler = await ArchiveHandler(app: app, viewModel: viewModel)

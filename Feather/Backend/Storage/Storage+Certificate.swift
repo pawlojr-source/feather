@@ -33,6 +33,7 @@ extension Storage {
 		Storage.shared.revokagedCertificate(for: new)
 		saveContext()
 		generator.impactOccurred()
+		Task { @MainActor in ExpiryReminders.refresh() }
 		completion(nil)
 	}
 	
@@ -42,6 +43,7 @@ extension Storage {
 		}
 		context.delete(cert)
 		saveContext()
+		Task { @MainActor in ExpiryReminders.refresh() }
 	}
 	
 	func getCertificate(for index: Int) -> CertificatePair? {

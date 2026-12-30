@@ -18,6 +18,10 @@ final class InstalledAppTracker: ObservableObject {
 	/// Changes whenever views should look the types up again.
 	@Published private(set) var revision = 0
 	private var _observer: NSObjectProtocol?
+	private var _resignObserver: NSObjectProtocol?
+	private var _lastResign = Date.distantPast
+	/// Apps that didn't launch when asked, so they're treated as not installed
+	private var _failedToOpen: Set<String> = []
 	
 	private init() {
 		_observer = NotificationCenter.default.addObserver(
@@ -27,6 +31,39 @@ final class InstalledAppTracker: ObservableObject {
 		) { [weak self] _ in
 			self?.refresh()
 		}
+		_resignObserver = NotificationCenter.default.addObserver(
+			forName: UIApplication.willResignActiveNotification,
+			object: nil,
+			queue: .main
+		) { [weak self] _ in
+			self?._lastResign = Date()
+		}
+	}
+	
+	/// Opens an app. If Quill is still in front a moment later the app isn't there.
+	@MainActor
+	func open(identifier: String, uuid: String?) {
+		let start = Date()
+		UIApplication.openApp(with: identifier)
+		
+		Task { @MainActor in
+			try? await Task.sleep(nanoseconds: 3_000_000_000)
+			guard
+				let uuid,
+				_lastResign < start,
+				UIApplication.shared.applicationState == .active
+			else {
+				return
+			}
+			_failedToOpen.insert(uuid)
+			revision += 1
+		}
+	}
+	
+	/// Call this when an app is being installed again.
+	func clearFailure(uuid: String?) {
+		guard let uuid, _failedToOpen.remove(uuid) != nil else { return }
+		revision += 1
 	}
 	
 	/// Refreshes now and again shortly after, as iOS can take a moment to update.
@@ -39,7 +76,7 @@ final class InstalledAppTracker: ObservableObject {
 	}
 	
 	func isInstalled(uuid: String?) -> Bool {
-		guard let uuid else { return false }
+		guard let uuid, !_failedToOpen.contains(uuid) else { return false }
 		return UTType(Self.typeIdentifier(for: uuid)) != nil
 	}
 	

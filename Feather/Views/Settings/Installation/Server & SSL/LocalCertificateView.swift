@@ -15,13 +15,17 @@ struct LocalCertificateView: View {
 	@State private var _status: LocalCertificate.Status?
 	@State private var _isWorking = false
 	@State private var _isReplacePresenting = false
-	@State private var _isStepsPresenting = false
+	@State private var _isDownloadPresenting = false
 	@State private var _report: LocalHTTPSCheck.Report?
 	@State private var _isReportPresenting = false
 	
 	private var _hasCertificate: Bool {
 		guard let _status else { return false }
 		return _status != .missing
+	}
+	
+	private var _needsTrust: Bool {
+		_status == .untrusted && !LocalCertificate.isCustom
 	}
 	
 	// MARK: Body
@@ -53,6 +57,7 @@ struct LocalCertificateView: View {
 				}
 			}
 			.disabled(_isWorking)
+			.background(_downloadAlert)
 			.alert(String.localized("Replace Certificate?"), isPresented: $_isReplacePresenting) {
 				Button(String.localized("Replace"), role: .destructive) {
 					_generate()
@@ -62,22 +67,8 @@ struct LocalCertificateView: View {
 				Text(String.localized("You'll need to trust the new one in Settings. You can then remove the old one there."))
 			}
 			
-			if _hasCertificate, !LocalCertificate.isCustom {
-				Button(String.localized("Trust on This Device"), systemImage: "checkmark.seal") {
-					_isStepsPresenting = true
-				}
-				.disabled(_isWorking)
-				.alert(String.localized("Trust the Certificate"), isPresented: $_isStepsPresenting) {
-					Button(String.localized("Continue in Safari")) {
-						_openInSafari()
-					}
-					Button(String.localized("Save File Instead")) {
-						UIActivityViewController.show(activityItems: [LocalCertificate.rootURL])
-					}
-					Button(String.localized("Cancel"), role: .cancel) {}
-				} message: {
-					Text(String.localized("1. Tap Allow when Safari asks to download a profile.\n\n2. Open Settings and tap Profile Downloaded, or go to General, VPN & Device Management. Install Quill Fully Local.\n\n3. Go to General, About, Certificate Trust Settings and turn on Quill Fully Local."))
-				}
+			if _needsTrust {
+				_trustSteps
 			}
 			
 			Button(String.localized("Test Connection"), systemImage: "checkmark.shield") {
@@ -102,6 +93,54 @@ struct LocalCertificateView: View {
 		} footer: {
 			Text(String.localized("The certificate is made on this device and its key never leaves it. It only works for the address below. Install logs are saved in Quill's folder in Files."))
 		}
+	}
+	
+	/// Kept apart from the button, which already has an alert of its own
+	private var _downloadAlert: some View {
+		Color.clear
+			.alert(String.localized("Download the Profile"), isPresented: $_isDownloadPresenting) {
+				Button(String.localized("Continue in Safari")) {
+					_openInSafari()
+				}
+				Button(String.localized("Save File Instead")) {
+					UIActivityViewController.show(activityItems: [LocalCertificate.rootURL])
+				}
+			} message: {
+				Text(String.localized("Tap Allow when Safari asks to download a profile, then come back to Quill."))
+			}
+	}
+	
+	/// Only shown until iOS trusts the certificate
+	@ViewBuilder
+	private var _trustSteps: some View {
+		_step(
+			String.localized("Install Profile"),
+			systemImage: "1.circle",
+			steps: String.localized("In Settings, go to General, VPN & Device Management. Tap Quill Fully Local, then Install."),
+			page: .profiles
+		)
+		_step(
+			String.localized("Open Trust Settings"),
+			systemImage: "2.circle",
+			steps: String.localized("In Settings, go to General, About, Certificate Trust Settings. Turn on Quill Fully Local."),
+			page: .certificateTrust
+		)
+	}
+	
+	private func _step(_ title: String, systemImage: String, steps: String, page: SettingsPage) -> some View {
+		VStack(alignment: .leading, spacing: 6) {
+			Button(title, systemImage: systemImage) {
+				Task { @MainActor in
+					if !(await page.open()) {
+						UIAlertController.showAlertWithOk(title: title, message: steps)
+					}
+				}
+			}
+			Text(verbatim: steps)
+				.font(.footnote)
+				.foregroundColor(.secondary)
+		}
+		.disabled(_isWorking)
 	}
 	
 	private var _addressSection: some View {
@@ -175,6 +214,7 @@ extension LocalCertificateView {
 			
 			_isWorking = false
 			_refresh()
+			ExpiryReminders.refresh()
 			
 			if let failure {
 				UIAlertController.showAlertWithOk(
@@ -183,7 +223,7 @@ extension LocalCertificateView {
 					copyable: true
 				)
 			} else {
-				_isStepsPresenting = true
+				_isDownloadPresenting = true
 			}
 		}
 	}

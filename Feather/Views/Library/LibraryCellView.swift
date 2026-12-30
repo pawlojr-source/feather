@@ -191,7 +191,7 @@ extension LibraryCellView {
 		if app.isSigned {
 			if let id = app.identifier {
 				Button(.localized("Open"), systemImage: "app.badge.checkmark") {
-					UIApplication.openApp(with: id)
+					installTracker.open(identifier: id, uuid: app.uuid)
 				}
 			}
 			Button(.localized("Install"), systemImage: "square.and.arrow.down") {
@@ -244,7 +244,7 @@ extension LibraryCellView {
 				
 				Button {
 					if isInstalled, !_certNeedsAttention, let id = app.identifier {
-						UIApplication.openApp(with: id)
+						installTracker.open(identifier: id, uuid: app.uuid)
 					} else {
 						selectedInstallAppPresenting = AnyApp(base: app)
 					}

@@ -4744,7 +4744,7 @@
         }
       }
     },
-    "Enter the password associated with the private key. Leave it blank if theres no password required." : {
+    "Enter the password associated with the private key. Leave it blank if there's no password required." : {
       "extractionState" : "manual",
       "localizations" : {
         "ar" : {
@@ -4768,7 +4768,7 @@
         "en" : {
           "stringUnit" : {
             "state" : "translated",
-            "value" : "Enter the password associated with the private key. Leave it blank if theres no password required."
+            "value" : "Enter the password associated with the private key. Leave it blank if there's no password required."
           }
         },
         "es" : {

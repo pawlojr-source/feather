@@ -1,0 +1,82 @@
+//
+//  ProfileMatcher.swift
+//  Quill
+//
+
+import Foundation
+
+// MARK: - Certificate extension: App ID
+extension Certificate {
+	/// The bundle IDs this profile covers, without the team prefix, such as "com.*"
+	var appIDPattern: String? {
+		guard
+			let full = Entitlements?["application-identifier"]?.value as? String,
+			let dot = full.firstIndex(of: ".")
+		else {
+			return nil
+		}
+		let pattern = String(full[full.index(after: dot)...])
+		return pattern.isEmpty ? nil : pattern
+	}
+	
+	/// Whether this profile can be used for a bundle ID, or nil if that can't be worked out.
+	func covers(_ bundleID: String) -> Bool? {
+		guard let pattern = appIDPattern else { return nil }
+		guard pattern.hasSuffix("*") else { return pattern == bundleID }
+		
+		let prefix = String(pattern.dropLast())
+		return bundleID.hasPrefix(prefix) && bundleID.count > prefix.count
+	}
+}
+
+// MARK: - ProfileMatcher
+@MainActor
+enum ProfileMatcher {
+	/// The index of the certificate that fits a bundle ID best.
+	///
+	/// The closest App ID wins, then the preferred certificate, then the one that lasts longest.
+	static func bestIndex(
+		in certificates: [CertificatePair],
+		for bundleID: String,
+		preferred: Int
+	) -> Int? {
+		let candidates = certificates.enumerated().compactMap { index, pair -> (index: Int, length: Int, end: Date)? in
+			guard
+				!pair.revoked,
+				let profile = Storage.shared.getProvisionFileDecoded(for: pair),
+				profile.ExpirationDate > Date(),
+				profile.covers(bundleID) == true,
+				let pattern = profile.appIDPattern
+			else {
+				return nil
+			}
+			let isExact = !pattern.hasSuffix("*")
+			return (index, isExact ? Int.max : pattern.count, profile.ExpirationDate)
+		}
+		
+		return candidates.max { a, b in
+			if a.length != b.length { return a.length < b.length }
+			if (a.index == preferred) != (b.index == preferred) { return b.index == preferred }
+			return a.end < b.end
+		}?.index
+	}
+	
+	/// Why signing with this certificate won't give an app that installs, or nil if it looks fine.
+	static func problem(with pair: CertificatePair, for bundleID: String?) -> String? {
+		if pair.revoked {
+			return .localized("Apple has revoked this certificate, so the app won't open.")
+		}
+		guard let profile = Storage.shared.getProvisionFileDecoded(for: pair) else { return nil }
+		
+		if profile.ExpirationDate <= Date() {
+			return .localized("This certificate has expired, so the app won't install.")
+		}
+		if let bundleID, profile.covers(bundleID) == false {
+			return .localized(
+				"This certificate covers %@, but the app is %@. Add a certificate that covers it, or change the app's identifier.",
+				arguments: profile.appIDPattern ?? "", bundleID
+			)
+		}
+		return nil
+	}
+}
