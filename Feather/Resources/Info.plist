@@ -120,6 +120,16 @@
 				<string>feather</string>
 			</array>
 		</dict>
+		<dict>
+			<key>CFBundleTypeRole</key>
+			<string>Editor</string>
+			<key>CFBundleURLName</key>
+			<string>com.kewp.quill</string>
+			<key>CFBundleURLSchemes</key>
+			<array>
+				<string>quill</string>
+			</array>
+		</dict>
 	</array>
 	<key>LSApplicationQueriesSchemes</key>
 	<array>

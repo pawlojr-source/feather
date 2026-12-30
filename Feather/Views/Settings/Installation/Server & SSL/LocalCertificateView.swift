@@ -15,7 +15,7 @@ struct LocalCertificateView: View {
 	@State private var _status: LocalCertificate.Status?
 	@State private var _isWorking = false
 	@State private var _isReplacePresenting = false
-	@State private var _isDownloadPresenting = false
+	@ObservedObject private var _setup = LocalSetup.shared
 	@State private var _report: LocalHTTPSCheck.Report?
 	@State private var _isReportPresenting = false
 	
@@ -32,12 +32,18 @@ struct LocalCertificateView: View {
 	var body: some View {
 		Group {
 			_certificateSection
+			if _needsTrust {
+				_checklistSection
+			}
 			_addressSection
 		}
 		.onAppear(perform: _refresh)
 		.onChange(of: _scenePhase) { phase in
 			if phase == .active {
+				_setup.didBecomeActive()
 				_refresh()
+			} else if phase == .background {
+				_setup.didEnterBackground()
 			}
 		}
 	}
@@ -57,7 +63,6 @@ struct LocalCertificateView: View {
 				}
 			}
 			.disabled(_isWorking)
-			.background(_downloadAlert)
 			.alert(String.localized("Replace Certificate?"), isPresented: $_isReplacePresenting) {
 				Button(String.localized("Replace"), role: .destructive) {
 					_generate()
@@ -65,10 +70,6 @@ struct LocalCertificateView: View {
 				Button(String.localized("Cancel"), role: .cancel) {}
 			} message: {
 				Text(String.localized("You'll need to trust the new one in Settings. You can then remove the old one there."))
-			}
-			
-			if _needsTrust {
-				_trustSteps
 			}
 			
 			Button(String.localized("Test Connection"), systemImage: "checkmark.shield") {
@@ -95,60 +96,97 @@ struct LocalCertificateView: View {
 		}
 	}
 	
-	/// Kept apart from the button, which already has an alert of its own
-	private var _downloadAlert: some View {
-		Color.clear
-			.alert(String.localized("Download the Profile"), isPresented: $_isDownloadPresenting) {
-				Button(String.localized("Continue in Safari")) {
-					_openInSafari()
-				}
-				Button(String.localized("Save File Instead")) {
-					UIActivityViewController.show(activityItems: [LocalCertificate.rootURL])
-				}
-			} message: {
-				Text(String.localized("Tap Allow when Safari asks to download a profile, then come back to Quill."))
-			}
+	/// Only shown until iOS trusts the certificate. Each step unlocks the next.
+	private var _checklistSection: some View {
+		Section {
+			_shortcutStep
+			_profileStep
+			_trustStep
+		} header: {
+			Text(verbatim: .localized("Finish Setup"))
+		}
 	}
 	
-	/// Only shown until iOS trusts the certificate
 	@ViewBuilder
-	private var _trustSteps: some View {
-		VStack(alignment: .leading, spacing: 6) {
-			Button(String.localized("Add Shortcut"), systemImage: "plus.square.on.square") {
-				UIApplication.shared.open(SettingsPage.shortcutURL)
-			}
-			Text(verbatim: .localized("The two buttons below use it to open the right page in Settings. You only have to add it once."))
-				.font(.footnote)
-				.foregroundColor(.secondary)
+	private var _shortcutStep: some View {
+		LocalSetupRow(
+			number: 1,
+			title: .localized("Add Shortcut"),
+			state: _setup.isShortcutDone ? .done : .current,
+			isWorking: _setup.isCheckingShortcut,
+			detail: _setup.didShortcutFail
+				? .localized("Quill couldn't run it. Make sure it's in Shortcuts and named Quill Settings.")
+				: .localized("Lets Quill open the right pages in Settings. Tap Add Shortcut, then come back here.")
+		) {
+			_setup.addShortcut()
 		}
-		_step(
-			String.localized("Install Profile"),
-			systemImage: "1.circle",
-			steps: String.localized("In Settings, go to General, VPN & Device Management. Tap Quill Fully Local, then Install."),
-			page: .profiles
-		)
-		_step(
-			String.localized("Open Trust Settings"),
-			systemImage: "2.circle",
-			steps: String.localized("In Settings, go to General, About, Certificate Trust Settings. Turn on Quill Fully Local."),
-			page: .certificateTrust
-		)
-	}
-	
-	private func _step(_ title: String, systemImage: String, steps: String, page: SettingsPage) -> some View {
-		VStack(alignment: .leading, spacing: 6) {
-			Button(title, systemImage: systemImage) {
-				Task { @MainActor in
-					if !(await page.open()) {
-						UIAlertController.showAlertWithOk(title: title, message: steps)
-					}
+		
+		if !_setup.isShortcutDone {
+			HStack {
+				Button(String.localized("I Already Have It")) {
+					_setup.checkShortcut()
+				}
+				Spacer()
+				Button(String.localized("Skip")) {
+					_setup.isShortcutSkipped = true
 				}
 			}
-			Text(verbatim: steps)
-				.font(.footnote)
-				.foregroundColor(.secondary)
+			.font(.footnote)
+			.buttonStyle(.borderless)
+			.disabled(_setup.isCheckingShortcut)
 		}
-		.disabled(_isWorking)
+	}
+	
+	@ViewBuilder
+	private var _profileStep: some View {
+		LocalSetupRow(
+			number: 2,
+			title: .localized("Install Profile"),
+			state: !_setup.isShortcutDone ? .locked : _setup.isProfileDone ? .done : .current,
+			isWorking: false,
+			detail: _setup.didDownload
+				? .localized("In Settings, tap Quill Fully Local, then Install in the top corner. It's under General, VPN & Device Management.")
+				: .localized("Safari asks to download a profile. Tap Allow, then come back here.")
+		) {
+			if _setup.didDownload {
+				_setup.willVisitProfiles()
+				_open(.profiles, title: .localized("Install Profile"), steps: .localized("Open Settings and go to General, VPN & Device Management. Tap Quill Fully Local, then Install."))
+			} else {
+				_openInSafari()
+			}
+		}
+		
+		// iOS can't always tell if it's there, so there's a way back
+		if _setup.isShortcutDone, !_setup.isProfileDetected, _setup.didDownload || _setup.didVisitProfiles {
+			Button(String.localized("Download Again")) {
+				_setup.startOver()
+				_openInSafari()
+			}
+			.font(.footnote)
+			.buttonStyle(.borderless)
+		}
+	}
+	
+	private var _trustStep: some View {
+		LocalSetupRow(
+			number: 3,
+			title: .localized("Trust Profile"),
+			state: _setup.isShortcutDone && _setup.isProfileDone ? .current : .locked,
+			isWorking: false,
+			detail: .localized("In Settings, turn on Quill Fully Local. It's under General, About, Certificate Trust Settings.")
+		) {
+			_open(.certificateTrust, title: .localized("Trust Profile"), steps: .localized("Open Settings and go to General, About, Certificate Trust Settings. Turn on Quill Fully Local."))
+		}
+	}
+	
+	/// Without the shortcut iOS opens the wrong page, so show where to go instead
+	private func _open(_ page: SettingsPage, title: String, steps: String) {
+		Task { @MainActor in
+			if _setup.hasShortcut, await page.open() {
+				return
+			}
+			UIAlertController.showAlertWithOk(title: title, message: steps)
+		}
 	}
 	
 	private var _addressSection: some View {
@@ -203,7 +241,11 @@ struct LocalCertificateView: View {
 extension LocalCertificateView {
 	private func _refresh() {
 		Task { @MainActor in
-			_status = await Task.detached { LocalCertificate.status() }.value
+			let result = await Task.detached {
+				(status: LocalCertificate.status(), isInstalled: LocalCertificate.isProfileInstalled())
+			}.value
+			_status = result.status
+			_setup.update(isProfileDetected: result.isInstalled)
 		}
 	}
 	
@@ -231,7 +273,7 @@ extension LocalCertificateView {
 					copyable: true
 				)
 			} else {
-				_isDownloadPresenting = true
+				_setup.startOver()
 			}
 		}
 	}

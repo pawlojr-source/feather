@@ -53,6 +53,13 @@ struct FeatherApp: App {
 	}
 	
 	private func _handleURL(_ url: URL) {
+		if url.scheme == LocalSetup.shortcutReply.scheme {
+			if url.host == LocalSetup.shortcutReply.host {
+				LocalSetup.shared.shortcutReplied()
+			}
+			return
+		}
+		
 		if url.scheme == "feather" {
 			/// feather://import-certificate?p12=<base64>&mobileprovision=<base64>&password=<base64>
 			if url.host == "import-certificate" {
@@ -161,6 +168,7 @@ class AppDelegate: NSObject, UIApplicationDelegate {
 	) -> Bool {
 		_createPipeline()
 		_createDocumentsDirectories()
+		LocalCertificate.syncBackup()
 		ResetView.clearWorkCache()
 		_addDefaultCertificates()
 		return true

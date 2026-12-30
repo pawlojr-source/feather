@@ -72,6 +72,8 @@ final class DeveloperAccount: ObservableObject {
 	private static let _keyName = "apiKey"
 	private static let _passwordName = "p12Password"
 	private static let _importedPasswordName = "importedP12Password"
+	private static let _p12Name = "p12File"
+	private static let _importedP12Name = "importedP12File"
 	
 	nonisolated static var folder: URL {
 		URL.applicationSupportDirectory.appendingPathComponent("DeveloperAccount", isDirectory: true)
@@ -109,6 +111,21 @@ final class DeveloperAccount: ObservableObject {
 	
 	private init() {
 		isLinked = SecretStore.read(Self._keyName) != nil
+		_syncBackup(Self._importedP12URL, as: Self._importedP12Name)
+		_syncBackup(Self._p12URL, as: Self._p12Name)
+	}
+	
+	/// The Keychain survives deleting Quill, so a copy there brings the .p12 back afterwards.
+	private func _syncBackup(_ url: URL, as name: String) {
+		let backup = SecretStore.read(name)
+		if let data = try? Data(contentsOf: url) {
+			if backup != data {
+				try? SecretStore.save(data, as: name)
+			}
+		} else if let backup, !FileManager.default.fileExists(atPath: url.path) {
+			try? FileManager.default.createDirectory(at: Self.folder, withIntermediateDirectories: true)
+			try? backup.write(to: url, options: [.atomic, .completeFileProtection])
+		}
 	}
 	
 	private func _api() throws -> DeveloperAPI {
@@ -195,6 +212,7 @@ final class DeveloperAccount: ObservableObject {
 		try FileManager.default.createDirectory(at: Self.folder, withIntermediateDirectories: true)
 		try data.write(to: Self._importedP12URL, options: [.atomic, .completeFileProtection])
 		try SecretStore.save(Data(password.utf8), as: Self._importedPasswordName)
+		_syncBackup(Self._importedP12URL, as: Self._importedP12Name)
 	}
 	
 	/// Makes a new certificate on the account and keeps it as a .p12 with this password.
@@ -221,6 +239,7 @@ final class DeveloperAccount: ObservableObject {
 		}
 		try p12.write(to: Self._p12URL, options: [.atomic, .completeFileProtection])
 		try SecretStore.save(Data(password.utf8), as: Self._passwordName)
+		_syncBackup(Self._p12URL, as: Self._p12Name)
 	}
 	
 	// MARK: Profiles

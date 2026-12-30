@@ -17,14 +17,20 @@ enum SettingsPage: String {
 	/// Adds the "Quill Settings" shortcut
 	static let shortcutURL = URL(string: "https://www.icloud.com/shortcuts/53af1500a5114602b70d1f376a70c528")!
 	
+	/// Runs the shortcut, which opens the link it's given
 	@MainActor
-	func open() async -> Bool {
+	static func runShortcut(opening link: String) async -> Bool {
 		guard
-			let link = rawValue.addingPercentEncoding(withAllowedCharacters: .alphanumerics),
-			let url = URL(string: "shortcuts://run-shortcut?name=Quill%20Settings&input=text&text=\(link)")
+			let text = link.addingPercentEncoding(withAllowedCharacters: .alphanumerics),
+			let url = URL(string: "shortcuts://run-shortcut?name=Quill%20Settings&input=text&text=\(text)")
 		else {
 			return false
 		}
 		return await UIApplication.shared.open(url, options: [:])
+	}
+	
+	@MainActor
+	func open() async -> Bool {
+		await Self.runShortcut(opening: rawValue)
 	}
 }

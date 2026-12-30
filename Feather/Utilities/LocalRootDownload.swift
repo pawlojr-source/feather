@@ -19,8 +19,11 @@ enum LocalRootDownload {
 		let port = Int.random(in: 4000...8000)
 		
 		guard let app = try? await Application.make(ServerInstaller.env) else { return nil }
-		app.get("QuillRoot.crt") { _ in
-			Response(
+		app.get("QuillRoot.crt") { _ -> Response in
+			Task { @MainActor in
+				LocalSetup.shared.didDownload = true
+			}
+			return Response(
 				status: .ok,
 				headers: ["Content-Type": "application/x-x509-ca-cert"],
 				body: .init(data: data)

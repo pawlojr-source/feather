@@ -160,6 +160,53 @@ enum LocalCertificate {
 			"QuillRoot.crt": root
 		])
 		_setAsideCustomFiles()
+		_backUp()
+	}
+	
+	// MARK: Backup
+	
+	private static let _backupName = "fullyLocal"
+	private static let _madeFiles = ["server.crt", "server.pem", "commonName.txt", "QuillRoot.crt"]
+	
+	private static func _backUp() {
+		var files: [String: Data] = [:]
+		for name in _madeFiles {
+			guard let data = try? Data(contentsOf: folder.appendingPathComponent(name)) else { return }
+			files[name] = data
+		}
+		guard let data = try? JSONEncoder().encode(files) else { return }
+		try? SecretStore.save(data, as: _backupName)
+	}
+	
+	/// Deleting Quill deletes its files but not what's in the Keychain, and iOS still trusts
+	/// the profile. So keep a copy there and put it back after a reinstall.
+	static func syncBackup() {
+		let isPresent = _madeFiles.allSatisfy {
+			FileManager.default.fileExists(atPath: folder.appendingPathComponent($0).path)
+		}
+		let backup = SecretStore.read(_backupName)
+		
+		if isPresent {
+			if backup == nil {
+				_backUp()
+			}
+			return
+		}
+		guard
+			let backup,
+			let files = try? JSONDecoder().decode([String: Data].self, from: backup),
+			Set(files.keys) == Set(_madeFiles)
+		else {
+			return
+		}
+		
+		try? _save(files)
+		if
+			UserDefaults.standard.string(forKey: addressKey) == nil,
+			let address = files["commonName.txt"].flatMap({ String(data: $0, encoding: .utf8) })
+		{
+			UserDefaults.standard.set(address, forKey: addressKey)
+		}
 	}
 	
 	private static func _save(_ files: [String: Data]) throws {
@@ -223,6 +270,29 @@ enum LocalCertificate {
 			return .unreadable
 		}
 		return SecTrustEvaluateWithError(trust, nil) ? .ready(end) : .untrusted
+	}
+	
+	/// Whether the profile is installed, even if it isn't trusted for web addresses yet.
+	/// iOS only holds back trust for those, so a plain check passes. Don't call this on the main thread.
+	static func isProfileInstalled() -> Bool {
+		guard
+			let url = Self.url(for: "server.crt"),
+			let pem = try? String(contentsOf: url, encoding: .utf8)
+		else {
+			return false
+		}
+		var trust: SecTrust?
+		guard
+			SecTrustCreateWithCertificates(
+				_certificates(in: pem) as CFArray,
+				SecPolicyCreateBasicX509(),
+				&trust
+			) == errSecSuccess,
+			let trust
+		else {
+			return false
+		}
+		return SecTrustEvaluateWithError(trust, nil)
 	}
 	
 	private static func _certificates(in pem: String) -> [SecCertificate] {
