@@ -1,0 +1,40 @@
+name: Build Quill (Intel)
+
+# Same build as "Build Quill", on GitHub's Intel Macs, which are easier to get
+# while Apple silicon runners are short. The app itself is still an iPhone build.
+on:
+  workflow_dispatch:
+
+jobs:
+  build:
+    runs-on: macos-26-intel
+    timeout-minutes: 60
+    steps:
+      - name: Checkout
+        uses: actions/checkout@v3
+        with:
+          submodules: 'true'
+
+      - name: Select Xcode
+        run: |
+          ls -d /Applications/Xcode*.app
+          XCODE=$(ls -d /Applications/Xcode_26.3*.app 2>/dev/null | head -1 || true)
+          if [ -z "$XCODE" ]; then
+            XCODE=$(ls -d /Applications/Xcode_26*.app | sort -V | tail -1)
+          fi
+          sudo xcode-select -s "$XCODE"
+          xcodebuild -version
+
+      - name: Compile Quill
+        run: |
+          agvtool new-version -all $(git rev-parse HEAD)
+          make iphoneos
+          mkdir upload
+          mv packages/* upload/
+
+      - name: Upload IPA artifact
+        uses: actions/upload-artifact@v4
+        with:
+          name: Quill-intel-ipa
+          path: upload/*
+          if-no-files-found: error
