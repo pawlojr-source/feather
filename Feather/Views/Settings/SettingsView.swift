@@ -91,6 +91,8 @@ struct SettingsView: View {
 				} footer: {
 					Text(.localized("Reset the applications sources, certificates, apps, and general contents."))
 				}
+				
+				_attribution()
 			}
 		}
 	}
@@ -98,6 +100,17 @@ struct SettingsView: View {
 
 // MARK: - View extension
 extension SettingsView {
+	/// Quill is a fork, so say so and link to the original
+	private func _attribution() -> some View {
+		Section {
+			EmptyView()
+		} footer: {
+			Text("Quill is an independent, modified version of [Feather](https://github.com/claration/Feather) by claration and contributors. It isn't affiliated with or endorsed by the Feather project.\n\nLicensed under [GPL-3.0](https://www.gnu.org/licenses/gpl-3.0.html) · [Source code](https://github.com/pawlojr-source/feather)")
+				.multilineTextAlignment(.center)
+				.frame(maxWidth: .infinity)
+		}
+	}
+	
 	@ViewBuilder
 	private func _feedback() -> some View {
 		Section {
