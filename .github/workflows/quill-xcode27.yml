@@ -1,0 +1,36 @@
+name: Build Quill (Xcode 27)
+
+# Tries Quill with Xcode 27. Needs an Apple silicon Mac, so it may wait for one.
+on:
+  workflow_dispatch:
+
+jobs:
+  build:
+    runs-on: xcode-27
+    timeout-minutes: 60
+    steps:
+      - name: Checkout
+        uses: actions/checkout@v3
+        with:
+          submodules: 'true'
+
+      - name: Select Xcode
+        run: |
+          ls -d /Applications/Xcode*.app
+          XCODE=$(ls -d /Applications/Xcode_27*.app | grep -viE "beta|rc" | sort -V | tail -1)
+          sudo xcode-select -s "$XCODE"
+          xcodebuild -version
+
+      - name: Compile Quill
+        run: |
+          agvtool new-version -all $(git rev-parse HEAD)
+          make iphoneos
+          mkdir upload
+          mv packages/* upload/
+
+      - name: Upload IPA artifact
+        uses: actions/upload-artifact@v4
+        with:
+          name: Quill-xcode27-ipa
+          path: upload/*
+          if-no-files-found: error
