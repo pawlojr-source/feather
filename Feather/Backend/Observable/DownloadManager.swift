@@ -30,6 +30,8 @@ class Download: Identifiable, @unchecked Sendable {
 	let fileName: String
 	let onlyArchiving: Bool
 	var sourceProvenance: SourceAppProvenance?
+	/// The app this became in the Library
+	var importedUUID: String?
 	
 	init(
 		id: String,
@@ -142,6 +144,7 @@ class DownloadManager: NSObject, ObservableObject {
 	
 	func cancelDownload(_ download: Download) {
 		download.task?.cancel()
+		_tellUpdater(download, message: nil)
 		
 		if let index = downloads.firstIndex(where: { $0.id == download.id }) {
 			downloads.remove(at: index)
@@ -153,6 +156,14 @@ class DownloadManager: NSObject, ObservableObject {
 				BackgroundTaskManager.shared.stopTask(for: download.id, success: false)
 			}
 			#endif
+		}
+	}
+	
+	private func _tellUpdater(_ download: Download, message: String?) {
+		let id = download.id
+		let importedUUID = download.importedUUID
+		Task { @MainActor in
+			AppUpdater.shared.downloadEnded(id: id, importedUUID: importedUUID, message: message)
 		}
 	}
 	
@@ -183,6 +194,8 @@ extension DownloadManager: URLSessionDownloadDelegate {
 			} else {
 				NotificationCenter.default.post(name: Notification.Name("Quill.didImportApp"), object: nil)
 			}
+			
+			self._tellUpdater(dl, message: err?.localizedDescription ?? String.localized("The download isn't an app Quill can read."))
 			
 			DispatchQueue.main.async {
 				if let index = DownloadManager.shared.getDownloadIndex(by: dl.id) {
@@ -219,6 +232,7 @@ extension DownloadManager: URLSessionDownloadDelegate {
 			try handlePachageFile(url: destinationURL, dl: download)
 		} catch {
 			print("Error handling downloaded file: \(error.localizedDescription)")
+			_tellUpdater(download, message: error.localizedDescription)
 		}
 	}
 	
@@ -242,12 +256,15 @@ extension DownloadManager: URLSessionDownloadDelegate {
 	
 	func urlSession(_ session: URLSession, task: URLSessionTask, didCompleteWithError error: Error?) {
 		guard
-			let _ = error,
+			let error,
 			let downloadTask = task as? URLSessionDownloadTask,
 			let download = getDownloadTask(by: downloadTask)
 		else {
 			return
 		}
+		
+		let isCancelled = (error as NSError).code == NSURLErrorCancelled
+		_tellUpdater(download, message: isCancelled ? nil : error.localizedDescription)
 		
 		DispatchQueue.main.async {
 			if let index = self.getDownloadIndex(by: download.id) {

@@ -7,20 +7,24 @@ import UIKit
 
 /// Pages in the Settings app that are used while trusting the Fully Local certificate.
 ///
-/// Apple doesn't document these links and can change them, so always show the
-/// steps in writing next to a button that uses one.
+/// iOS sends other apps to the wrong page, but lets a shortcut open the right one, so
+/// these go through a shortcut that opens whatever link it's given. The links aren't
+/// documented and can change, so always show the steps in writing as well.
 enum SettingsPage: String {
-	case profiles = "General&path=ManagedConfigurationList"
-	case certificateTrust = "General&path=About/CERT_TRUST_SETTINGS"
+	case profiles = "prefs:root=General&path=ManagedConfigurationList"
+	case certificateTrust = "prefs:root=General&path=About/CERT_TRUST_SETTINGS"
+	
+	/// Adds the "Quill Settings" shortcut
+	static let shortcutURL = URL(string: "https://www.icloud.com/shortcuts/53af1500a5114602b70d1f376a70c528")!
 	
 	@MainActor
 	func open() async -> Bool {
-		for scheme in ["App-prefs", "prefs"] {
-			guard let url = URL(string: "\(scheme):root=\(rawValue)") else { continue }
-			if await UIApplication.shared.open(url, options: [:]) {
-				return true
-			}
+		guard
+			let link = rawValue.addingPercentEncoding(withAllowedCharacters: .alphanumerics),
+			let url = URL(string: "shortcuts://run-shortcut?name=Quill%20Settings&input=text&text=\(link)")
+		else {
+			return false
 		}
-		return false
+		return await UIApplication.shared.open(url, options: [:])
 	}
 }

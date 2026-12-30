@@ -13,6 +13,8 @@ import OSLog
 final class SigningHandler: NSObject {
 	private let _fileManager = FileManager.default
 	private let _uuid = UUID().uuidString
+	/// The signed app's UUID in the Library
+	var signedUUID: String { _uuid }
 	private var _movedAppPath: URL?
 	// using uuid string is the best way to find the
 	// app we want to sign, it does not matter what
@@ -151,9 +153,10 @@ final class SigningHandler: NSObject {
 			return
 		}
 		
-		await withCheckedContinuation { (continuation: CheckedContinuation<Void, Never>) in
-			let bundle = Bundle(url: appUrl)
-			
+		let bundle = Bundle(url: appUrl)
+		
+		// the database behind the Library may only be used on the main thread
+		await MainActor.run {
 			Storage.shared.addSigned(
 				uuid: _uuid,
 				source: _app.source,
@@ -164,15 +167,14 @@ final class SigningHandler: NSObject {
 				appIcon: bundle?.iconFileName
 			) { _ in
 				Logger.signing.info("[\(self._uuid)] Added to database")
-				continuation.resume()
 			}
+			
+			Storage.shared.copySourceMetadata(
+				from: _app.uuid,
+				to: _uuid,
+				kind: .signed
+			)
 		}
-		
-		Storage.shared.copySourceMetadata(
-			from: _app.uuid,
-			to: _uuid,
-			kind: .signed
-		)
 	}
 	
 	private func _directory() async throws -> URL {

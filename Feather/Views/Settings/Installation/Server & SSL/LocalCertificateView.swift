@@ -113,6 +113,14 @@ struct LocalCertificateView: View {
 	/// Only shown until iOS trusts the certificate
 	@ViewBuilder
 	private var _trustSteps: some View {
+		VStack(alignment: .leading, spacing: 6) {
+			Button(String.localized("Add Shortcut"), systemImage: "plus.square.on.square") {
+				UIApplication.shared.open(SettingsPage.shortcutURL)
+			}
+			Text(verbatim: .localized("The two buttons below use it to open the right page in Settings. You only have to add it once."))
+				.font(.footnote)
+				.foregroundColor(.secondary)
+		}
 		_step(
 			String.localized("Install Profile"),
 			systemImage: "1.circle",

@@ -18,7 +18,7 @@ class OptionsManager: ObservableObject {
 	init() {
 		if
 			let data = UserDefaults.standard.data(forKey: _key),
-			let savedOptions = try? JSONDecoder().decode(Options.self, from: data)
+			let savedOptions = Options.decode(data)
 		{
 			self.options = savedOptions
 		} else {
@@ -115,6 +115,19 @@ struct Options: Codable, Equatable {
 	var post_installAppAfterSigned: Bool
 	/// This will delete your imported application after signing, to save on using unneeded space.
 	var post_deleteAppAfterSigned: Bool
+	
+	/// Reads saved options, using the default for any that didn't exist when they were saved.
+	static func decode(_ data: Data) -> Options? {
+		guard
+			let saved = try? JSONSerialization.jsonObject(with: data) as? [String: Any],
+			let defaults = try? JSONEncoder().encode(defaultOptions),
+			let base = try? JSONSerialization.jsonObject(with: defaults) as? [String: Any],
+			let merged = try? JSONSerialization.data(withJSONObject: base.merging(saved) { $1 })
+		else {
+			return nil
+		}
+		return try? JSONDecoder().decode(Options.self, from: merged)
+	}
 	
 	// MARK: - Defaults
 	static let defaultOptions = Options(

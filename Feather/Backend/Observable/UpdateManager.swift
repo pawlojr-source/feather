@@ -41,6 +41,10 @@ final class UpdateManager: ObservableObject {
 		return updates[uuid]
 	}
 	
+	func clear(_ uuid: String) {
+		updates[uuid] = nil
+	}
+	
 	func checkForUpdates(
 		sources: [AltSource],
 		localApps: [AppInfoPresentable]

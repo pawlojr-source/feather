@@ -49,6 +49,7 @@ enum FR {
 		using options: Options,
 		icon: UIImage?,
 		certificate: CertificatePair?,
+		didSign: ((String) -> Void)? = nil,
 		completion: @escaping (Error?) -> Void
 	) {
 		Task.detached {
@@ -61,6 +62,7 @@ enum FR {
 				try await handler.modify()
 				try? await handler.clean()
 				await MainActor.run {
+					didSign?(handler.signedUUID)
 					completion(nil)
 				}
 			} catch {

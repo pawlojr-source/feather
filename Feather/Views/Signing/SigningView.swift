@@ -18,6 +18,7 @@ struct SigningView: View {
 	@State private var _temporaryCertificate: Int
 	/// Set once a certificate is picked by hand, so it isn't changed afterwards
 	@State private var _didChooseCertificate = false
+	@State private var _isPrepared = false
 	@State private var _isAltPickerPresenting = false
 	@State private var _isFilePickerPresenting = false
 	@State private var _isImagePickerPresenting = false
@@ -142,6 +143,14 @@ struct SigningView: View {
 			_selectMatchingCertificate(for: identifier ?? app.identifier)
 		}
 		.onAppear {
+			guard !_isPrepared else { return }
+			_isPrepared = true
+			
+			if let memory = SigningMemory.load(for: app.identifier, signed: app.isSigned) {
+				_restore(memory)
+				return
+			}
+			
 			_selectMatchingCertificate(
 				for: app.identifier.flatMap { _temporaryOptions.identifiers[$0] } ?? app.identifier
 			)
@@ -312,6 +321,24 @@ extension SigningView {
 		_temporaryCertificate = index
 	}
 	
+	/// Fills in what was used the last time this app was signed
+	private func _restore(_ memory: SigningMemory) {
+		_temporaryOptions = memory.options
+		appIcon = memory.icon
+		
+		let identifier = memory.options.appIdentifier ?? app.identifier
+		if
+			let uuid = memory.certificateUUID,
+			let index = certificates.firstIndex(where: { $0.uuid == uuid }),
+			ProfileMatcher.problem(with: certificates[index], for: identifier) == nil
+		{
+			_temporaryCertificate = index
+			_didChooseCertificate = true
+		} else {
+			_selectMatchingCertificate(for: identifier)
+		}
+	}
+	
 	private func _start() {
 		guard
 			_selectedCert() != nil || _temporaryOptions.signingOption != .default
@@ -344,11 +371,13 @@ extension SigningView {
 		generator.impactOccurred()
 		_isSigning = true
 		
+		var signedUUID: String?
 		FR.signPackageFile(
 			app,
 			using: _temporaryOptions,
 			icon: appIcon,
-			certificate: _selectedCert()
+			certificate: _selectedCert(),
+			didSign: { signedUUID = $0 }
 		) { error in
 			if let error {
 				let ok = UIAlertAction(title: .localized("Dismiss"), style: .cancel) { _ in
@@ -361,6 +390,19 @@ extension SigningView {
 					actions: [ok]
 				)
 			} else {
+				SigningMemory(
+					options: _temporaryOptions,
+					certificateUUID: _didChooseCertificate ? _selectedCert()?.uuid : nil,
+					icon: appIcon
+				)
+				.save(identifier: app.identifier, isSigned: app.isSigned)
+				
+				if AppUpdater.shared.didSignByHand(importedUUID: app.uuid, signedUUID: signedUUID) {
+					// the update takes care of what happens next
+					dismiss()
+					return
+				}
+				
 				if
 					_temporaryOptions.post_deleteAppAfterSigned,
 					!app.isSigned

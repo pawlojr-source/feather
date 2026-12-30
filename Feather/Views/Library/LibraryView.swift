@@ -226,6 +226,11 @@ struct LibraryView: View {
 					}
 				}
 			}
+			.modifier(UpdateSteps(
+				signing: $_selectedSigningAppPresenting,
+				installing: $_selectedInstallAppPresenting,
+				isBusy: _selectedInfoAppPresenting != nil || _isImportingPresenting || _isDownloadingPresenting
+			))
 			.modifier(SignNowPrompt(isAwaitingImport: $_isAwaitingImport, onSign: _signLatestImport))
 			.onReceive(NotificationCenter.default.publisher(for: Notification.Name("Feather.installApp"))) { _ in
 				if let latest = _signedApps.first {

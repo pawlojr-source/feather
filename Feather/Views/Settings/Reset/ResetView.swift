@@ -190,6 +190,7 @@ extension ResetView {
 	}
 	
 	static func resetUserDefaults() {
+		SigningMemory.removeAll()
 		UserDefaults.standard.removePersistentDomain(forName: Bundle.main.bundleIdentifier!)
 	}
 	

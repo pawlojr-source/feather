@@ -15,8 +15,7 @@ struct LibraryCellView: View {
 	@Environment(\.editMode) private var editMode
 	@ObservedObject private var updateManager = UpdateManager.shared
 	@ObservedObject private var installTracker = InstalledAppTracker.shared
-	@State private var _signedUpdateConfirmation: AppUpdate?
-	@State private var _isSignedUpdateConfirmationPresented = false
+	@ObservedObject private var _updater = AppUpdater.shared
 
 	var certInfo: Date.ExpirationInfo? {
 		Storage.shared.getCertificate(from: app)?.expiration?.expirationInfo()
@@ -109,25 +108,6 @@ struct LibraryCellView: View {
 				_actions(for: app)
 			}
 		}
-		.confirmationDialog(
-			.localized("Update Available"),
-			isPresented: $_isSignedUpdateConfirmationPresented,
-			titleVisibility: .visible
-		) {
-			Button(.localized("Install Current Version"), systemImage: "square.and.arrow.down") {
-				selectedInstallAppPresenting = AnyApp(base: app)
-			}
-			if let update = _signedUpdateConfirmation {
-				Button(.localized("Download Update"), systemImage: "arrow.down.circle") {
-					_startUpdateDownload(update)
-				}
-			}
-			Button(.localized("Cancel"), role: .cancel) {}
-		} message: {
-			if let update = _signedUpdateConfirmation {
-				Text("\(update.appName) \(update.remoteVersion)")
-			}
-		}
 	}
 	
 	private var _desc: String {
@@ -179,13 +159,9 @@ extension LibraryCellView {
 	private func _contextActionsExtra(for app: AppInfoPresentable) -> some View {
 		if let update = updateManager.update(for: app) {
 			Button(.localized("Update"), systemImage: "arrow.down.circle") {
-				if app.isSigned {
-					_signedUpdateConfirmation = update
-					_isSignedUpdateConfirmationPresented = true
-				} else {
-					_startUpdateDownload(update)
-				}
+				_updater.start(update, for: app)
 			}
+			.disabled(_isUpdating)
 		}
 		
 		if app.isSigned {
@@ -217,28 +193,16 @@ extension LibraryCellView {
 	private func _buttonActions(for app: AppInfoPresentable) -> some View {
 		Group {
 			if let update = updateManager.update(for: app) {
-				if app.isSigned {
-					Button {
-						_signedUpdateConfirmation = update
-						_isSignedUpdateConfirmationPresented = true
-					} label: {
-						FRExpirationPillView(
-							title: .localized("Update"),
-							revoked: certRevoked,
-							expiration: nil
-						)
-					}
-				} else {
-					Button {
-						_startUpdateDownload(update)
-					} label: {
-						FRExpirationPillView(
-							title: .localized("Update"),
-							revoked: false,
-							expiration: nil
-						)
-					}
+				Button {
+					_updater.start(update, for: app)
+				} label: {
+					FRExpirationPillView(
+						title: _isUpdating ? .localized("Updating") : .localized("Update"),
+						revoked: false,
+						expiration: nil
+					)
 				}
+				.disabled(_isUpdating)
 			} else if app.isSigned {
 				let isInstalled = installTracker.isInstalled(uuid: app.uuid)
 				
@@ -274,11 +238,7 @@ extension LibraryCellView {
 		.buttonStyle(.borderless)
 	}
 	
-	private func _startUpdateDownload(_ update: AppUpdate) {
-		_ = DownloadManager.shared.startDownload(
-			from: update.downloadURL,
-			id: "FeatherManualDownload_Update_\(update.localUUID)",
-			sourceProvenance: update.sourceProvenance
-		)
+	private var _isUpdating: Bool {
+		app.uuid.map { _updater.busy.contains($0) } ?? false
 	}
 }
