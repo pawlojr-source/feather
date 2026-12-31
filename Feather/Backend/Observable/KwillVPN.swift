@@ -118,6 +118,21 @@ final class KwillVPN: ObservableObject {
 		}
 	}
 	
+	/// Closing Kwill in the middle of something leaves its VPN on, so this runs at launch.
+	func turnOffLeftover() async {
+		guard
+			Self.isAvailable,
+			let saved = try? await NETunnelProviderManager.loadAllFromPreferences().first,
+			_manager == nil,
+			saved.connection.status != .disconnected, saved.connection.status != .invalid
+		else {
+			return
+		}
+		_manager = saved
+		// waits first, in case something is about to install
+		_turnOffWhenIdle()
+	}
+	
 	/// Other VPNs can't run at the same time, so this one leaves when the work is done.
 	private func _turnOffWhenIdle() {
 		_watcher?.cancel()
