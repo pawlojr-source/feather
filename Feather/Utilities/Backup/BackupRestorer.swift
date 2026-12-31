@@ -39,19 +39,24 @@ enum BackupRestorer {
 		let storage = Storage.shared
 		let context = storage.context
 		let expiryWasEnabled = UserDefaults.standard.bool(forKey: ExpiryReminders.enabledKey)
-		var skipped = 0
 		var result = BackupRestoreResult(
 			certificates: 0,
 			sources: 0,
 			apps: 0,
+			existingCertificates: 0,
+			existingSources: 0,
+			existingApps: 0,
 			signingMemories: 0,
 			settings: 0,
+			settingsChanged: false,
 			developerAccountKey: false,
-			skipped: 0
+			existingDeveloperAccountKey: false
 		)
 		
 		// Validate and prepare settings before touching anything.
 		var settingsToApply: [(String, Any)] = []
+		var githubAdded = 0
+		var githubExisting = 0
 		for (key, data) in manifest.settings.values {
 			guard BackupSettingsPolicy.allowedSet.contains(key) else {
 				throw BackupError.unsafeArchive
@@ -66,7 +71,9 @@ enum BackupRestorer {
 				case "Quill.githubProjects":
 					guard let raw = value as? Data else { throw BackupError.unsafeArchive }
 					let merged = try mergedGitHubProjects(backup: raw)
-					settingsToApply.append((key, merged))
+					githubAdded = merged.added
+					githubExisting = merged.existing
+					settingsToApply.append((key, merged.data))
 				case "signing_options":
 					guard let raw = value as? Data else { throw BackupError.unsafeArchive }
 					let merged = try mergedSigningOptions(backup: raw)
@@ -92,7 +99,7 @@ enum BackupRestorer {
 			if SecretStore.read("apiKey") == nil {
 				developerKeyToRestore = key
 			} else {
-				skipped += 1
+				result.existingDeveloperAccountKey = true
 			}
 		}
 		
@@ -131,7 +138,7 @@ enum BackupRestorer {
 			let key = certificateKey(p12: record.p12Fingerprint, provision: record.provisionFingerprint)
 			if let key, let existingUUID = certByFingerprint[key] {
 				certMap[record.uuid] = existingUUID
-				skipped += 1
+				result.existingCertificates += 1
 				continue
 			}
 			var uuid = record.uuid
@@ -157,7 +164,7 @@ enum BackupRestorer {
 		for record in manifest.apps {
 			if existingAppUUIDs.contains(record.uuid) {
 				appMap[record.uuid] = record.uuid
-				skipped += 1
+				result.existingApps += 1
 				continue
 			}
 			let directory = record.kind == .signed
@@ -189,10 +196,11 @@ enum BackupRestorer {
 		var sourcesToCreate: [BackupSourceRecord] = []
 		var seenSourceIDs = existingSourceIDs
 		for source in manifest.sources {
+			let isGitHubContainer = source.identifier == GitHubSource.identifier
 			if seenSourceIDs.insert(source.identifier).inserted {
 				sourcesToCreate.append(source)
-			} else {
-				skipped += 1
+			} else if !isGitHubContainer {
+				result.existingSources += 1
 			}
 		}
 		
@@ -204,8 +212,6 @@ enum BackupRestorer {
 				var copy = item
 				copy.appUUID = mapped
 				metadataToCreate.append(copy)
-			} else {
-				skipped += 1
 			}
 		}
 		
@@ -215,12 +221,11 @@ enum BackupRestorer {
 		var standaloneToCreate: [BackupStandaloneP12] = []
 		for item in manifest.standaloneP12s {
 			guard standaloneEntryFilenames.contains(item.filename) else {
-				skipped += 1
 				continue
 			}
 			let destination = DeveloperAccount.folder.appendingPathComponent(item.filename)
 			if manager.fileExists(atPath: destination.path) || SecretStore.read(item.secretName) != nil {
-				skipped += 1
+				continue
 			} else {
 				standaloneToCreate.append(item)
 			}
@@ -236,7 +241,6 @@ enum BackupRestorer {
 					let newUUID = certMap[owner],
 					newCertIDs.contains(newUUID)
 				else {
-					skipped += 1
 					continue
 				}
 				root = manager.certificates(newUUID)
@@ -248,7 +252,6 @@ enum BackupRestorer {
 					let newUUID = appMap[owner],
 					newAppIDs[newUUID] == .signed
 				else {
-					skipped += 1
 					continue
 				}
 				root = manager.signed(newUUID)
@@ -260,7 +263,6 @@ enum BackupRestorer {
 					let newUUID = appMap[owner],
 					newAppIDs[newUUID] == .imported
 				else {
-					skipped += 1
 					continue
 				}
 				root = manager.unsigned(newUUID)
@@ -270,7 +272,6 @@ enum BackupRestorer {
 				let components = try BackupValidation.safeComponents(entry.path)
 				let key = "\(components[0])/\(components[1])"
 				if existingMemoryKeys.contains(key) {
-					skipped += 1
 					continue
 				}
 				root = SigningMemory.folder
@@ -285,14 +286,12 @@ enum BackupRestorer {
 				let archiveRoot = manager.archives
 				destination = archiveRoot.appendingPathComponent(entry.path)
 				if manager.fileExists(atPath: destination.path) {
-					skipped += 1
 					continue
 				}
 				root = destination
 				addRoot(root)
 			case .standaloneP12:
 				guard standaloneToCreate.contains(where: { $0.filename == entry.path }) else {
-					skipped += 1
 					continue
 				}
 				destination = DeveloperAccount.folder.appendingPathComponent(entry.path)
@@ -372,7 +371,9 @@ enum BackupRestorer {
 				entity.name = source.name
 				entity.sourceURL = source.sourceURL
 				entity.iconURL = source.iconURL
-				result.sources += 1
+				if source.identifier != GitHubSource.identifier {
+					result.sources += 1
+				}
 			}
 			
 			for item in appsToCreate {
@@ -443,9 +444,14 @@ enum BackupRestorer {
 		// Settings are validated above and cannot throw here.
 		if !settingsToApply.isEmpty {
 			for (key, value) in settingsToApply {
+				if settingDiffers(key: key, newValue: value) {
+					result.settingsChanged = true
+				}
 				UserDefaults.standard.set(value, forKey: key)
 				result.settings += 1
 			}
+			result.sources += githubAdded
+			result.existingSources += githubExisting
 			OptionsManager.shared.reload()
 		}
 		
@@ -461,10 +467,25 @@ enum BackupRestorer {
 		
 		result.developerAccountKey = developerKeyToRestore != nil
 		DeveloperAccount.shared.refreshLinkState()
-		result.skipped = skipped
 		return result
 	}
 	
+	
+	private static func settingDiffers(key: String, newValue: Any) -> Bool {
+		let oldValue = UserDefaults.standard.object(forKey: key)
+		if key == "Quill.githubProjects" || key == "signing_options" {
+			return (oldValue as? Data) != (newValue as? Data)
+		}
+		guard let oldValue else { return true }
+		guard
+			let oldData = try? PropertyListSerialization.data(fromPropertyList: oldValue, format: .binary, options: 0),
+			let newData = try? PropertyListSerialization.data(fromPropertyList: newValue, format: .binary, options: 0)
+		else {
+			return true
+		}
+		return oldData != newData
+	}
+
 	private static func certificateKey(p12: String?, provision: String?) -> String? {
 		guard let p12, let provision else { return nil }
 		return "\(p12)|\(provision)"
@@ -480,23 +501,28 @@ enum BackupRestorer {
 		return nil
 	}
 	
-	private static func mergedGitHubProjects(backup: Data) throws -> Data {
+	private static func mergedGitHubProjects(backup: Data) throws -> (data: Data, added: Int, existing: Int) {
 		let incoming = try JSONDecoder().decode([GitHubSource.Project].self, from: backup)
 		let key = "Quill.githubProjects"
 		guard let existingData = UserDefaults.standard.data(forKey: key) else {
-			return try JSONEncoder().encode(incoming)
+			return (try JSONEncoder().encode(incoming), incoming.count, 0)
 		}
 		guard let existing = try? JSONDecoder().decode([GitHubSource.Project].self, from: existingData) else {
-			return existingData
+			return (existingData, 0, incoming.count)
 		}
 		var merged = existing
 		var ids = Set(existing.map(\.id))
+		var added = 0
+		var already = 0
 		for project in incoming {
 			if ids.insert(project.id).inserted {
 				merged.append(project)
+				added += 1
+			} else {
+				already += 1
 			}
 		}
-		return try JSONEncoder().encode(merged)
+		return (try JSONEncoder().encode(merged), added, already)
 	}
 	
 	private static func mergedSigningOptions(backup: Data) throws -> Data {

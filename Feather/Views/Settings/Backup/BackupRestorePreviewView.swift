@@ -79,7 +79,7 @@ struct BackupRestorePreviewView: View {
 				Text(verbatim: "\(manifest.certificates.count)")
 			}
 			LabeledContent(.localized("Sources")) {
-				Text(verbatim: "\(manifest.sources.count)")
+				Text(verbatim: "\(manifest.sourceSummaryCount)")
 			}
 			LabeledContent(.localized("Settings")) {
 				Text(verbatim: "\(manifest.settings.values.count)")
@@ -140,18 +140,38 @@ struct BackupRestorePreviewView: View {
 				}
 				_isWorking = false
 				_didRestore = true
-				_show(
-					title: .localized("Restore Complete"),
-					message: String.localized(
-						"Restored %@ certificates, %@ sources and %@ apps. Skipped %@ items that were already present.",
-						arguments: "\(result.certificates)", "\(result.sources)", "\(result.apps)", "\(result.skipped)"
-					)
-				)
+				_show(title: .localized("Restore Complete"), message: _summary(result))
 			} catch {
 				_isWorking = false
 				_show(title: .localized("Couldn't Restore"), message: error.localizedDescription)
 			}
 		}
+	}
+	
+	private func _summary(_ result: BackupRestoreResult) -> String {
+		var restored: [String] = []
+		var existing: [String] = []
+		func count(_ value: Int, _ singular: String, _ plural: String) -> String {
+			"\(value) \(value == 1 ? singular : plural)"
+		}
+		if result.apps > 0 { restored.append(count(result.apps, "app", "apps")) }
+		if result.sources > 0 { restored.append(count(result.sources, "source", "sources")) }
+		if result.certificates > 0 { restored.append(count(result.certificates, "certificate", "certificates")) }
+		if result.developerAccountKey { restored.append(.localized("Developer Account key")) }
+		if result.signingMemories > 0 { restored.append(count(result.signingMemories, "signing choice", "signing choices")) }
+		if result.settingsChanged { restored.append(.localized("settings")) }
+		if result.existingApps > 0 { existing.append(count(result.existingApps, "app", "apps")) }
+		if result.existingSources > 0 { existing.append(count(result.existingSources, "source", "sources")) }
+		if result.existingCertificates > 0 { existing.append(count(result.existingCertificates, "certificate", "certificates")) }
+		if result.existingDeveloperAccountKey { existing.append(.localized("Developer Account key")) }
+		if restored.isEmpty {
+			return .localized("Everything was already in Quill.")
+		}
+		var message = String.localized("Restored %@.", arguments: restored.joined(separator: ", "))
+		if !existing.isEmpty {
+			message += " " + String.localized("Already in Quill: %@.", arguments: existing.joined(separator: ", "))
+		}
+		return message
 	}
 	
 	private func _show(title: String, message: String) {

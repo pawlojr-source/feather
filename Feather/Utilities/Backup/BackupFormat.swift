@@ -89,6 +89,22 @@ struct BackupManifest: Codable {
 			return "\(parts[0])/\(parts[1])"
 		})
 	}
+	
+	var githubProjectCount: Int {
+		guard
+			let encoded = settings.values["Quill.githubProjects"],
+			let plist = try? PropertyListSerialization.propertyList(from: encoded, options: [], format: nil),
+			let data = plist as? Data,
+			let projects = try? JSONDecoder().decode([GitHubSource.Project].self, from: data)
+		else {
+			return 0
+		}
+		return projects.count
+	}
+	
+	var sourceSummaryCount: Int {
+		sources.filter { $0.identifier != GitHubSource.identifier }.count + githubProjectCount
+	}
 }
 
 struct BackupSettingsPayload: Codable {
@@ -176,8 +192,12 @@ struct BackupRestoreResult {
 	var certificates: Int
 	var sources: Int
 	var apps: Int
+	var existingCertificates: Int
+	var existingSources: Int
+	var existingApps: Int
 	var signingMemories: Int
 	var settings: Int
+	var settingsChanged: Bool
 	var developerAccountKey: Bool
-	var skipped: Int
+	var existingDeveloperAccountKey: Bool
 }
