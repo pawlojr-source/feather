@@ -177,15 +177,12 @@ enum SecretStore {
 	}
 	
 	private static func _writeHistoryKeychain(_ data: Data, name: String) -> Bool {
-		var groups = _legacyGroups
-		for group in groups {
-			if _writeKeychain(data, name: name, group: group), _readKeychain(name, group: group) == data { return true }
+		for group in _legacyGroups {
+			if _writeKeychain(data, name: name, group: group), _readKeychain(name, group: group) == data {
+				return true
+			}
 		}
-		groups.append("")
-		for _ in groups where _writeKeychain(data, name: name, group: nil), _readKeychain(name, group: nil) == data {
-			return true
-		}
-		return false
+		return _writeKeychain(data, name: name, group: nil) && _readKeychain(name, group: nil) == data
 	}
 	
 	static func save(_ data: Data, as name: String) throws {
