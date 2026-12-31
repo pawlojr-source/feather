@@ -518,6 +518,7 @@ enum BackupRestorer {
 			result.sources += githubAdded
 			result.existingSources += githubExisting
 			OptionsManager.shared.reload()
+			QuillTheme.applyAppearance()
 		}
 		
 		if let expirySetting = settingsToApply.first(where: { $0.0 == ExpiryReminders.enabledKey }) {

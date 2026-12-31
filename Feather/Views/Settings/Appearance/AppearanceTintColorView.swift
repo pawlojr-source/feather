@@ -49,6 +49,9 @@ struct AppearanceTintColorView: View {
 				}
 			}
 		}
+		.onReceive(NotificationCenter.default.publisher(for: .quillThemeDidChange)) { _ in
+			_selectedColorHex = UserDefaults.standard.string(forKey: QuillTheme.tintKey)
+		}
 	}
 	
 	@ViewBuilder

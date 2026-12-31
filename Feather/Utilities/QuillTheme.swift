@@ -6,6 +6,10 @@
 import SwiftUI
 import UIKit
 
+extension Notification.Name {
+	static let quillThemeDidChange = Notification.Name("Quill.themeDidChange")
+}
+
 enum QuillTheme {
 	static let tintKey = "Feather.userTintColor"
 	
@@ -32,7 +36,27 @@ enum QuillTheme {
 	
 	@MainActor
 	static func applyToWindow() {
-		UIApplication.topViewController()?.view.window?.tintColor = UIColor(Color(hex: currentHex))
+		for window in _windows() {
+			window.tintColor = UIColor(Color(hex: currentHex))
+		}
+	}
+	
+	@MainActor
+	static func applyAppearance() {
+		let style = UIUserInterfaceStyle(rawValue: UserDefaults.standard.integer(forKey: "Feather.userInterfaceStyle")) ?? .unspecified
+		let tint = UIColor(Color(hex: currentHex))
+		for window in _windows() {
+			window.overrideUserInterfaceStyle = style
+			window.tintColor = tint
+		}
+		NotificationCenter.default.post(name: .quillThemeDidChange, object: nil)
+	}
+	
+	@MainActor
+	private static func _windows() -> [UIWindow] {
+		UIApplication.shared.connectedScenes
+			.compactMap { $0 as? UIWindowScene }
+			.flatMap(\.windows)
 	}
 	
 	@MainActor
