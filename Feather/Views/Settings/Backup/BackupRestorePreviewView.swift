@@ -15,6 +15,7 @@ struct BackupRestorePreviewView: View {
 	@State private var _manifest: BackupManifest?
 	@State private var _isWorking = false
 	@State private var _progress: Double = 0
+	@State private var _workingText = ""
 	@State private var _alertTitle = ""
 	@State private var _alertMessage = ""
 	@State private var _isAlertPresenting = false
@@ -45,7 +46,7 @@ struct BackupRestorePreviewView: View {
 				VStack(spacing: 12) {
 					ProgressView(value: _progress)
 						.frame(width: 200)
-					Text(.localized("Restoring"))
+					Text(verbatim: _workingText)
 						.font(.footnote)
 				}
 				.padding()
@@ -116,6 +117,7 @@ struct BackupRestorePreviewView: View {
 	private func _inspect() {
 		let password = _password
 		_isWorking = true
+		_workingText = .localized("Opening")
 		Task { @MainActor in
 			do {
 				_manifest = try await BackupService.inspect(url: url, password: password)
@@ -130,6 +132,7 @@ struct BackupRestorePreviewView: View {
 	private func _restore() {
 		let password = _password
 		_isWorking = true
+		_workingText = .localized("Restoring")
 		_progress = 0
 		Task { @MainActor in
 			do {

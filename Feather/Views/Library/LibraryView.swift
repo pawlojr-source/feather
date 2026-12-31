@@ -371,9 +371,6 @@ extension LibraryView {
 		Button(.localized("Import from URL"), systemImage: "globe") {
 			_isDownloadingPresenting = true
 		}
-		Button(.localized("Restore from Backup"), systemImage: "square.and.arrow.down") {
-			_isRestoringBackup = true
-		}
 		if !_archives.isEmpty {
 			Menu(String.localized("From Archive"), systemImage: "archivebox") {
 				ForEach(_archives, id: \.self) { url in

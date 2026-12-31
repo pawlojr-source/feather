@@ -79,9 +79,6 @@ struct BackupCreateView: View {
 			}
 		}
 		.navigationTitle(.localized("Back Up"))
-		.toolbar {
-			NBToolbarButton(role: .cancel)
-		}
 		.disabled(_isWorking)
 		.overlay {
 			if _isWorking {
