@@ -38,7 +38,7 @@ final class CompatibilityNotices: ObservableObject {
 		var minimumIOS: String?
 		var maximumIOS: String?
 		/// The last Kwill version it's about
-		var maximumQuill: String?
+		var maximumKwill: String?
 		/// The install method that has the problem. Unknown ones are ignored.
 		var method: String?
 		
@@ -55,9 +55,9 @@ final class CompatibilityNotices: ObservableObject {
 	@Published private(set) var notices: [Notice] = []
 	
 	private static let _url = URL(string: "https://raw.githubusercontent.com/pawlojr-source/quill/quill/compatibility.json")!
-	private static let _cacheKey = "Quill.compatibility"
-	private static let _checkedKey = "Quill.compatibilityChecked"
-	private static let _seenKey = "Quill.compatibilitySeen"
+	private static let _cacheKey = "Kwill.compatibility"
+	private static let _checkedKey = "Kwill.compatibilityChecked"
+	private static let _seenKey = "Kwill.compatibilitySeen"
 	private static let _interval: TimeInterval = 6 * 3600
 	
 	private var _isChecking = false
@@ -123,11 +123,11 @@ final class CompatibilityNotices: ObservableObject {
 	private static func _relevant(in data: Data) -> [Notice]? {
 		guard let file = try? JSONDecoder().decode(File.self, from: data) else { return nil }
 		let system = UIDevice.current.systemVersion
-		let quill = Bundle.main.infoDictionary?["CFBundleShortVersionString"] as? String ?? "0"
+		let kwill = Bundle.main.infoDictionary?["CFBundleShortVersionString"] as? String ?? "0"
 		return file.notices.filter { notice in
 			if let minimum = notice.minimumIOS, _isOlder(system, than: minimum) { return false }
 			if let maximum = notice.maximumIOS, _isOlder(maximum, than: system) { return false }
-			if let maximum = notice.maximumQuill, _isOlder(maximum, than: quill) { return false }
+			if let maximum = notice.maximumKwill, _isOlder(maximum, than: kwill) { return false }
 			return true
 		}
 	}

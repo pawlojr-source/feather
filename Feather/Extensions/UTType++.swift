@@ -16,5 +16,5 @@ extension UTType {
 	static var p8: UTType = .init(filenameExtension: "p8", conformingTo: .data)!
 	static var p12: UTType = .init(filenameExtension: "p12", conformingTo: .data)!
 	static var mobileProvision: UTType = .init(filenameExtension: "mobileprovision", conformingTo: .data)!
-	static var quillBackup: UTType = .init(filenameExtension: "quillbackup", conformingTo: .data)!
+	static var kwillBackup: UTType = .init(filenameExtension: "kwillbackup", conformingTo: .data)!
 }

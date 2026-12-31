@@ -34,7 +34,7 @@ struct ServerView: View {
 			}
 		}
 		.onChange(of: _serverMethod) { _ in
-			QuillReadiness.shared.refresh()
+			KwillReadiness.shared.refresh()
 		}
 	}
 }

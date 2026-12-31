@@ -19,9 +19,9 @@ enum FR {
 		sourceProvenance: SourceAppProvenance? = nil,
 		completion: @escaping (Error?) -> Void
 	) {
-		guard QuillReadiness.snapshotReady else {
+		guard KwillReadiness.snapshotReady else {
 			DispatchQueue.main.async {
-				completion(QuillNotReadyError.notReady(.localized("Kwill isn't ready to import apps yet.")))
+				completion(KwillNotReadyError.notReady(.localized("Kwill isn't ready to import apps yet.")))
 			}
 			return
 		}
@@ -59,11 +59,11 @@ enum FR {
 		completion: @escaping (Error?) -> Void
 	) {
 		let ready = options.signingOption == .default
-			? QuillReadiness.snapshotSigningReady
-			: QuillReadiness.snapshotInstallReady
+			? KwillReadiness.snapshotSigningReady
+			: KwillReadiness.snapshotInstallReady
 		guard ready else {
 			DispatchQueue.main.async {
-				completion(QuillNotReadyError.notReady(.localized("Kwill isn't ready for this yet.")))
+				completion(KwillNotReadyError.notReady(.localized("Kwill isn't ready for this yet.")))
 			}
 			return
 		}
@@ -147,7 +147,7 @@ enum FR {
 		try? fileManager.copyItem(at: url, to: dest)
 		
 		HeartbeatManager.shared.start(true)
-		Task { @MainActor in QuillReadiness.shared.refresh() }
+		Task { @MainActor in KwillReadiness.shared.refresh() }
 	}
 	
 	static func handleSource(

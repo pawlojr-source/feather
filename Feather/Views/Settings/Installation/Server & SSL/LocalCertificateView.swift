@@ -267,7 +267,7 @@ extension LocalCertificateView {
 			}.value
 			_status = result.status
 			_setup.update(isProfileDetected: result.isInstalled)
-			QuillReadiness.shared.refresh()
+			KwillReadiness.shared.refresh()
 		}
 	}
 	
@@ -307,7 +307,7 @@ extension LocalCertificateView {
 			}.value
 			_status = result.status
 			_setup.update(isProfileDetected: result.isInstalled)
-			QuillReadiness.shared.refresh()
+			KwillReadiness.shared.refresh()
 			if result.isInstalled { return }
 			switch result.status {
 			case .ready(_), .untrusted:
@@ -329,7 +329,7 @@ extension LocalCertificateView {
 			}.value
 			_status = result.status
 			_setup.update(isProfileDetected: result.isInstalled)
-			QuillReadiness.shared.refresh()
+			KwillReadiness.shared.refresh()
 			let message: String
 			switch result.status {
 			case .ready(_):

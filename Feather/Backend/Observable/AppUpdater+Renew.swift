@@ -153,8 +153,8 @@ extension AppUpdater {
 		}
 		
 		// installing Kwill closes it, so it goes last
-		let quill = Bundle.main.bundleIdentifier
-		let ordered = candidates.filter { $0.identifier != quill } + candidates.filter { $0.identifier == quill }
+		let kwill = Bundle.main.bundleIdentifier
+		let ordered = candidates.filter { $0.identifier != kwill } + candidates.filter { $0.identifier == kwill }
 		let endingIDs = Set(ending.map(\.uuid))
 		var skipped: [String] = []
 		for candidate in ordered {
@@ -163,7 +163,7 @@ extension AppUpdater {
 				skipped.append(candidate.name)
 				continue
 			}
-			if candidate.identifier == quill, UserDefaults.standard.integer(forKey: "Feather.installationMethod") == 0 {
+			if candidate.identifier == kwill, UserDefaults.standard.integer(forKey: "Feather.installationMethod") == 0 {
 				skipped.append(candidate.name)
 				continue
 			}
@@ -206,7 +206,7 @@ extension AppUpdater {
 		}
 		
 		let activity = center.registerSign(
-			id: "QuillRenew_\(uuid)",
+			id: "KwillRenew_\(uuid)",
 			name: candidate.name,
 			appUUID: uuid,
 			linkedApp: app

@@ -287,7 +287,7 @@ extension DeveloperAccountView {
 					message: _certificateMessage ?? .localized("Import a .p12 that belongs to this developer account, or create one.")
 				)
 			} else {
-				QuillReadiness.shared.refresh()
+				KwillReadiness.shared.refresh()
 			}
 		}
 	}

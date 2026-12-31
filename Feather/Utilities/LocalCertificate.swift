@@ -14,8 +14,8 @@ import Security
 /// web address that leads back to this device. The root can only vouch for that
 /// one address, and its key is thrown away as soon as the certificate is signed.
 enum LocalCertificate {
-	static let defaultAddress = "quill.backloop.dev"
-	static let addressKey = "Quill.localAddress"
+	static let defaultAddress = "kwill.backloop.dev"
+	static let addressKey = "Kwill.localAddress"
 	
 	private static let _days = 800.0
 	
@@ -46,7 +46,7 @@ enum LocalCertificate {
 	}
 	
 	static var rootURL: URL {
-		folder.appendingPathComponent("QuillRoot.crt")
+		folder.appendingPathComponent("KwillRoot.crt")
 	}
 	
 	private static let _names = ["server.crt", "server.pem", "commonName.txt"]
@@ -157,7 +157,7 @@ enum LocalCertificate {
 			"server.crt": _pem("CERTIFICATE", server),
 			"server.pem": _pem("RSA PRIVATE KEY", try _data(of: serverKey)),
 			"commonName.txt": Data(address.utf8),
-			"QuillRoot.crt": root
+			"KwillRoot.crt": root
 		])
 		_setAsideCustomFiles()
 		_backUp()
@@ -166,7 +166,7 @@ enum LocalCertificate {
 	// MARK: Backup
 	
 	private static let _backupName = "fullyLocal"
-	private static let _madeFiles = ["server.crt", "server.pem", "commonName.txt", "QuillRoot.crt"]
+	private static let _madeFiles = ["server.crt", "server.pem", "commonName.txt", "KwillRoot.crt"]
 	
 	private static func _backUp() {
 		var files: [String: Data] = [:]

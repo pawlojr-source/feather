@@ -10,8 +10,8 @@ import UserNotifications
 /// device, so they arrive even if Kwill isn't open.
 @MainActor
 enum ExpiryReminders {
-	static let enabledKey = "Quill.expiryReminders"
-	private static let _prefix = "quill.expiry."
+	static let enabledKey = "Kwill.expiryReminders"
+	private static let _prefix = "kwill.expiry."
 	
 	private struct Item {
 		let id: String
@@ -67,7 +67,7 @@ enum ExpiryReminders {
 			let profile = CertificateReader(url).decoded
 		{
 			items.append(Item(
-				id: "quill",
+				id: "kwill",
 				title: Bundle.main.name,
 				detail: .localized("It will stop opening. Sign and install it again before then."),
 				end: profile.ExpirationDate

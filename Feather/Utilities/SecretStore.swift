@@ -7,7 +7,7 @@ import Foundation
 import Security
 
 extension Notification.Name {
-	static let secretHealthNeedsHelp = Notification.Name("Quill.secretHealthNeedsHelp")
+	static let secretHealthNeedsHelp = Notification.Name("Kwill.secretHealthNeedsHelp")
 }
 
 enum SecretSurvival {
@@ -33,7 +33,7 @@ enum SecretStore {
 		}
 	}
 
-	private static let _service = "com.kewp.quill.developer"
+	private static let _service = "com.kewp.kwill.developer"
 	private static let _historyName = "installedApps"
 	private static let _knownNames = [
 		"apiKey",
@@ -285,7 +285,7 @@ enum SecretStore {
 		}
 		
 		let testName = "healthCheck-\(UUID().uuidString)"
-		let testData = Data("QuillKeychainTest".utf8)
+		let testData = Data("KwillKeychainTest".utf8)
 		let tested = _writePrivate(testData, name: testName) && _readPrivate(testName) == testData
 		if let group = _privateGroup { SecItemDelete(_query(testName, group: group) as CFDictionary) }
 		if !tested {
@@ -315,7 +315,7 @@ final class SecretHealth: ObservableObject {
 	static let shared = SecretHealth()
 	@Published private(set) var status = SecretStoreHealth()
 	@Published private(set) var isChecking = false
-	private static let _noticeKey = "Quill.lastSecretHealthNotice"
+	private static let _noticeKey = "Kwill.lastSecretHealthNotice"
 	
 	private init() {}
 	
@@ -325,7 +325,7 @@ final class SecretHealth: ObservableObject {
 		let result = await Task.detached(priority: .utility) { SecretStore.performHealthCheck() }.value
 		status = result
 		isChecking = false
-		QuillReadiness.shared.refresh()
+		KwillReadiness.shared.refresh()
 		guard result.needsHelp, let message = result.message else {
 			UserDefaults.standard.removeObject(forKey: Self._noticeKey)
 			return

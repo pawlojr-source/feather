@@ -6,7 +6,7 @@
 import Foundation
 
 extension Notification.Name {
-	static let quillDidRestoreBackup = Notification.Name("Quill.didRestoreBackup")
+	static let kwillDidRestoreBackup = Notification.Name("Kwill.didRestoreBackup")
 }
 
 enum BackupError: LocalizedError {
@@ -92,7 +92,7 @@ struct BackupManifest: Codable {
 	
 	var githubProjectCount: Int {
 		guard
-			let encoded = settings.values["Quill.githubProjects"],
+			let encoded = settings.values["Kwill.githubProjects"],
 			let plist = try? PropertyListSerialization.propertyList(from: encoded, options: [], format: nil),
 			let data = plist as? Data,
 			let projects = try? JSONDecoder().decode([GitHubSource.Project].self, from: data)

@@ -19,8 +19,8 @@
     {
       "layers" : [
         {
-          "image-name" : "quill.png",
-          "name" : "quill"
+          "image-name" : "kwill.png",
+          "name" : "kwill"
         }
       ],
       "shadow" : {

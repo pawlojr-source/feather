@@ -1,7 +1,7 @@
 {
   "images" : [
     {
-      "filename" : "quill.png",
+      "filename" : "kwill.png",
       "idiom" : "universal",
       "platform" : "ios",
       "size" : "1024x1024"
@@ -13,7 +13,7 @@
           "value" : "dark"
         }
       ],
-      "filename" : "quill_dark.png",
+      "filename" : "kwill_dark.png",
       "idiom" : "universal",
       "platform" : "ios",
       "size" : "1024x1024"
@@ -25,7 +25,7 @@
           "value" : "tinted"
         }
       ],
-      "filename" : "quill_tint.png",
+      "filename" : "kwill_tint.png",
       "idiom" : "universal",
       "platform" : "ios",
       "size" : "1024x1024"

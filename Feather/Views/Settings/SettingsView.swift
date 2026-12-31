@@ -11,14 +11,14 @@ import UIKit
 
 // MARK: - View
 struct SettingsView: View {
-	@ObservedObject private var _readiness = QuillReadiness.shared
+	@ObservedObject private var _readiness = KwillReadiness.shared
 		
-	private var _signingIssue: QuillReadinessIssue? {
+	private var _signingIssue: KwillReadinessIssue? {
 		_readiness.issues.first(where: { $0.kind == .signing })
 	}
 	
 	@ViewBuilder
-	private func _iconRow(title: String, systemImage: String, fix: QuillReadinessIssue.Fix) -> some View {
+	private func _iconRow(title: String, systemImage: String, fix: KwillReadinessIssue.Fix) -> some View {
 		let broken = _readiness.issues.contains(where: { $0.fix == fix })
 		Label {
 			Text(verbatim: title)
@@ -101,7 +101,7 @@ struct SettingsView: View {
 							FRAppIconView(size: 23)
 						}
 					}
-					NavigationLink(destination: QuillUpdateView()) {
+					NavigationLink(destination: KwillUpdateView()) {
 						Label(.localized("Update Kwill"), systemImage: "arrow.down.app")
 					}
 				}

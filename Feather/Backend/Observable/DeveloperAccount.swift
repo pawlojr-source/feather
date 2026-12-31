@@ -84,7 +84,7 @@ final class DeveloperAccount: ObservableObject {
 	
 	/// The .p12 Kwill made, if it has made one
 	private static var _p12URL: URL {
-		folder.appendingPathComponent("Quill.p12")
+		folder.appendingPathComponent("Kwill.p12")
 	}
 	
 	/// A .p12 added on its own, without a profile
@@ -148,20 +148,20 @@ final class DeveloperAccount: ObservableObject {
 		_ = try await DeveloperAPI(credentials: credentials).list("certificates")
 		try SecretStore.save(try JSONEncoder().encode(credentials), as: Self._keyName)
 		isLinked = true
-		QuillReadiness.shared.refresh()
+		KwillReadiness.shared.refresh()
 	}
 	
 	/// Forgets the key. The .p12 stays, as its key can't be made again.
 	func unlink() {
 		SecretStore.remove(Self._keyName)
 		isLinked = false
-		QuillReadiness.shared.refresh()
+		KwillReadiness.shared.refresh()
 	}
 	
 	/// Updates the linked state after a backup restore changes the secret store.
 	func refreshLinkState() {
 		isLinked = SecretStore.read(Self._keyName) != nil
-		QuillReadiness.shared.refresh()
+		KwillReadiness.shared.refresh()
 	}
 
 	// MARK: Certificates
@@ -224,7 +224,7 @@ final class DeveloperAccount: ObservableObject {
 		try data.write(to: Self._importedP12URL, options: [.atomic, .completeFileProtection])
 		try SecretStore.save(Data(password.utf8), as: Self._importedPasswordName)
 		_syncBackup(Self._importedP12URL, as: Self._importedP12Name)
-		QuillReadiness.shared.refresh()
+		KwillReadiness.shared.refresh()
 	}
 	
 	/// Makes a new certificate on the account and keeps it as a .p12 with this password.
@@ -252,7 +252,7 @@ final class DeveloperAccount: ObservableObject {
 		try p12.write(to: Self._p12URL, options: [.atomic, .completeFileProtection])
 		try SecretStore.save(Data(password.utf8), as: Self._passwordName)
 		_syncBackup(Self._p12URL, as: Self._p12Name)
-		QuillReadiness.shared.refresh()
+		KwillReadiness.shared.refresh()
 	}
 	
 	// MARK: Profiles

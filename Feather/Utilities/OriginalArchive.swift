@@ -22,7 +22,7 @@ enum OriginalArchive {
 	private static func _archive(_ app: AppInfoPresentable) {
 		guard let bundle = Storage.shared.getAppDirectory(for: app) else { return }
 		let manager = FileManager.default
-		let work = manager.temporaryDirectory.appendingPathComponent("QuillArchive_\(UUID().uuidString)", isDirectory: true)
+		let work = manager.temporaryDirectory.appendingPathComponent("KwillArchive_\(UUID().uuidString)", isDirectory: true)
 		let payload = work.appendingPathComponent("Payload", isDirectory: true)
 		
 		// one file per app, so an update takes the place of the older original

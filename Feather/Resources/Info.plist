@@ -41,47 +41,47 @@
 	<dict>
 		<key>CFBundleAlternateIcons</key>
 		<dict>
-			<key>QuillBlue</key>
+			<key>KwillBlue</key>
 			<dict>
 				<key>CFBundleIconFiles</key>
 				<array>
-					<string>QuillBlue</string>
+					<string>KwillBlue</string>
 				</array>
 				<key>UIPrerenderedIcon</key>
 				<false/>
 			</dict>
-			<key>QuillBright</key>
+			<key>KwillBright</key>
 			<dict>
 				<key>CFBundleIconFiles</key>
 				<array>
-					<string>QuillBright</string>
+					<string>KwillBright</string>
 				</array>
 				<key>UIPrerenderedIcon</key>
 				<false/>
 			</dict>
-			<key>QuillGreen</key>
+			<key>KwillGreen</key>
 			<dict>
 				<key>CFBundleIconFiles</key>
 				<array>
-					<string>QuillGreen</string>
+					<string>KwillGreen</string>
 				</array>
 				<key>UIPrerenderedIcon</key>
 				<false/>
 			</dict>
-			<key>QuillPurple</key>
+			<key>KwillPurple</key>
 			<dict>
 				<key>CFBundleIconFiles</key>
 				<array>
-					<string>QuillPurple</string>
+					<string>KwillPurple</string>
 				</array>
 				<key>UIPrerenderedIcon</key>
 				<false/>
 			</dict>
-			<key>QuillWhite</key>
+			<key>KwillWhite</key>
 			<dict>
 				<key>CFBundleIconFiles</key>
 				<array>
-					<string>QuillWhite</string>
+					<string>KwillWhite</string>
 				</array>
 				<key>UIPrerenderedIcon</key>
 				<false/>

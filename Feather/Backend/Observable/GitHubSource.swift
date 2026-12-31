@@ -12,8 +12,8 @@ import UIKit
 actor GitHubSource {
 	static let shared = GitHubSource()
 	
-	static let identifier = "quill.github"
-	static let scheme = "quill-github"
+	static let identifier = "kwill.github"
+	static let scheme = "kwill-github"
 	static let url = URL(string: "\(scheme)://projects")!
 	
 	struct Project: Codable, Hashable, Identifiable {
@@ -44,7 +44,7 @@ actor GitHubSource {
 	
 	// MARK: Projects
 	
-	private static let _key = "Quill.githubProjects"
+	private static let _key = "Kwill.githubProjects"
 	
 	static var projects: [Project] {
 		get {

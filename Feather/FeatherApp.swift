@@ -54,8 +54,8 @@ struct FeatherApp: App {
 			// dear god help me
 			.onAppear {
 				KeyboardDismissal.install()
-				QuillTheme.applyAppearance()
-				QuillReadiness.shared.refresh()
+				KwillTheme.applyAppearance()
+				KwillReadiness.shared.refresh()
 				InstalledAppTracker.shared.backfillFromLibrary()
 				Task { await SecretHealth.shared.check() }
 			}
@@ -155,8 +155,8 @@ struct FeatherApp: App {
 				let fullPath = url.validatedScheme(after: "/install/"),
 				let downloadURL = URL(string: fullPath)
 			{
-				guard QuillReadiness.snapshotReady else {
-					QuillReadiness.shared.presentBlocked()
+				guard KwillReadiness.snapshotReady else {
+					KwillReadiness.shared.presentBlocked()
 					return
 				}
 				UIAlertController.showAlertWithCancel(
@@ -171,8 +171,8 @@ struct FeatherApp: App {
 			}
 		} else {
 			if url.pathExtension == "ipa" || url.pathExtension == "tipa" {
-				guard QuillReadiness.snapshotReady else {
-					QuillReadiness.shared.presentBlocked()
+				guard KwillReadiness.snapshotReady else {
+					KwillReadiness.shared.presentBlocked()
 					return
 				}
 				if FileManager.default.isFileFromFileProvider(at: url) {

@@ -52,7 +52,7 @@ struct SigningMemory {
 		
 		// work on copies, as files picked while signing can be deleted from there
 		let copy = FileManager.default.temporaryDirectory
-			.appendingPathComponent("QuillMemory_\(UUID().uuidString)", isDirectory: true)
+			.appendingPathComponent("KwillMemory_\(UUID().uuidString)", isDirectory: true)
 		let files = folder.appendingPathComponent("Files", isDirectory: true)
 		if FileManager.default.fileExists(atPath: files.path) {
 			guard (try? FileManager.default.copyItem(at: files, to: copy)) != nil else { return nil }
@@ -90,7 +90,7 @@ struct SigningMemory {
 		let fileManager = FileManager.default
 		let folder = Self._folder(for: identifier, signed: signed)
 		let work = fileManager.temporaryDirectory
-			.appendingPathComponent("QuillMemory_\(UUID().uuidString)", isDirectory: true)
+			.appendingPathComponent("KwillMemory_\(UUID().uuidString)", isDirectory: true)
 		
 		do {
 			let files = work.appendingPathComponent("Files", isDirectory: true)

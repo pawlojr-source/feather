@@ -36,8 +36,8 @@ final class OnDevicePairing: NSObject, ObservableObject {
 	@Published private(set) var stage: Stage = .idle
 	@Published private(set) var isPaired = false
 	
-	private static let _codeNotificationID = "Quill.onDevicePairing"
-	private static let _doneNotificationID = "Quill.onDevicePaired"
+	private static let _codeNotificationID = "Kwill.onDevicePairing"
+	private static let _doneNotificationID = "Kwill.onDevicePaired"
 	private static let _timeLimit: UInt64 = 300
 	
 	private var _host: PairingHost?
@@ -136,7 +136,7 @@ final class OnDevicePairing: NSObject, ObservableObject {
 		cancel()
 		try? FileManager.default.removeItem(at: HeartbeatManager.onDevicePairingFile)
 		refresh()
-		QuillReadiness.shared.refresh()
+		KwillReadiness.shared.refresh()
 	}
 	
 	// MARK: Steps
@@ -216,7 +216,7 @@ final class OnDevicePairing: NSObject, ObservableObject {
 		case .success:
 			_end(.idle)
 			refresh()
-			QuillReadiness.shared.refresh()
+			KwillReadiness.shared.refresh()
 			if UIApplication.shared.applicationState != .active {
 				_notify(
 					id: Self._doneNotificationID,

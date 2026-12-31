@@ -1,5 +1,5 @@
 //
-//  QuillTheme.swift
+//  KwillTheme.swift
 //  Kwill
 //
 
@@ -7,17 +7,17 @@ import SwiftUI
 import UIKit
 
 extension Notification.Name {
-	static let quillThemeDidChange = Notification.Name("Quill.themeDidChange")
+	static let kwillThemeDidChange = Notification.Name("Kwill.themeDidChange")
 }
 
-enum QuillTheme {
+enum KwillTheme {
 	static let tintKey = "Feather.userTintColor"
 	
 	static func colorHex(for iconName: String?) -> String {
 		switch iconName {
-		case "QuillGreen": "#A2E89C"
-		case "QuillBlue": "#5AA9FF"
-		case "QuillPurple": "#B08CFF"
+		case "KwillGreen": "#A2E89C"
+		case "KwillBlue": "#5AA9FF"
+		case "KwillPurple": "#B08CFF"
 		default: "#F98F2B"
 		}
 	}
@@ -49,7 +49,7 @@ enum QuillTheme {
 			window.overrideUserInterfaceStyle = style
 			window.tintColor = tint
 		}
-		NotificationCenter.default.post(name: .quillThemeDidChange, object: nil)
+		NotificationCenter.default.post(name: .kwillThemeDidChange, object: nil)
 	}
 	
 	@MainActor

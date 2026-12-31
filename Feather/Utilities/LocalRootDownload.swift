@@ -19,7 +19,7 @@ enum LocalRootDownload {
 		let port = Int.random(in: 4000...8000)
 		
 		guard let app = try? await Application.make(ServerInstaller.env) else { return nil }
-		app.get("QuillRoot.crt") { _ -> Response in
+		app.get("KwillRoot.crt") { _ -> Response in
 			Task { @MainActor in
 				LocalSetup.shared.didDownload = true
 			}
@@ -48,7 +48,7 @@ enum LocalRootDownload {
 				await _stop()
 			}
 		}
-		return URL(string: "http://127.0.0.1:\(port)/QuillRoot.crt")
+		return URL(string: "http://127.0.0.1:\(port)/KwillRoot.crt")
 	}
 	
 	private static func _stop() async {

@@ -127,7 +127,7 @@ final class InstallCoordinator: ObservableObject {
 			return
 		}
 		
-		guard QuillReadiness.snapshotInstallReady else {
+		guard KwillReadiness.snapshotInstallReady else {
 			let uuid = app.uuid ?? ""
 			center.needsYou(
 				activity.id,
@@ -136,7 +136,7 @@ final class InstallCoordinator: ObservableObject {
 				self?.retryInstall(uuid: uuid)
 			}
 			center.releaseSignTurn(activity.id)
-			QuillReadiness.shared.presentBlocked(requireInstall: true)
+			KwillReadiness.shared.presentBlocked(requireInstall: true)
 			return
 		}
 		
@@ -732,7 +732,7 @@ final class InstallCoordinator: ObservableObject {
 	private func _alternative() -> (title: String, method: Int, server: Int?)? {
 		let blocked = CompatibilityNotices.shared.unavailableMethods
 		if _isDirect {
-			if QuillReadiness.shared.isFullyLocalReady, !blocked.contains(.fullyLocal) {
+			if KwillReadiness.shared.isFullyLocalReady, !blocked.contains(.fullyLocal) {
 				return (.localized("Switch to Fully Local"), 0, 0)
 			}
 			return blocked.contains(.semiLocal) ? nil : (.localized("Switch to Semi Local"), 0, 1)
@@ -787,7 +787,7 @@ final class InstallCoordinator: ObservableObject {
 					if let server = other.server {
 						UserDefaults.standard.set(server, forKey: "Feather.serverMethod")
 					}
-					QuillReadiness.shared.refresh()
+					KwillReadiness.shared.refresh()
 					self?.retryInstall(uuid: appUUID)
 				}
 			)

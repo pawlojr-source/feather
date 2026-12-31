@@ -14,7 +14,7 @@ struct SignNowPrompt: ViewModifier {
 	
 	func body(content: Content) -> some View {
 		content
-			.onReceive(NotificationCenter.default.publisher(for: Notification.Name("Quill.didImportApp")).receive(on: DispatchQueue.main)) { note in
+			.onReceive(NotificationCenter.default.publisher(for: Notification.Name("Kwill.didImportApp")).receive(on: DispatchQueue.main)) { note in
 				guard isAwaitingImport else { return }
 				isAwaitingImport = false
 				guard !OptionsManager.shared.options.autopilot_signImported else { return }

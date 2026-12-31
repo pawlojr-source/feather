@@ -1,13 +1,13 @@
 //
-//  QuillFixView.swift
+//  KwillFixView.swift
 //  Kwill
 //
 
 import SwiftUI
 import NimbleViews
 
-struct QuillFixView: View {
-	let issue: QuillReadinessIssue
+struct KwillFixView: View {
+	let issue: KwillReadinessIssue
 	@Environment(\.dismiss) private var dismiss
 	
 	var body: some View {

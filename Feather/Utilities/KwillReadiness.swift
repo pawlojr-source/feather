@@ -1,5 +1,5 @@
 //
-//  QuillReadiness.swift
+//  KwillReadiness.swift
 //  Kwill
 //
 
@@ -10,10 +10,10 @@ import UIKit
 import IDeviceSwift
 
 extension Notification.Name {
-	static let quillReadinessDidBecomeReady = Notification.Name("Quill.readinessDidBecomeReady")
+	static let kwillReadinessDidBecomeReady = Notification.Name("Kwill.readinessDidBecomeReady")
 }
 
-enum QuillNotReadyError: LocalizedError {
+enum KwillNotReadyError: LocalizedError {
 	case notReady(String)
 	
 	var errorDescription: String? {
@@ -23,7 +23,7 @@ enum QuillNotReadyError: LocalizedError {
 	}
 }
 
-struct QuillReadinessIssue: Identifiable, Equatable {
+struct KwillReadinessIssue: Identifiable, Equatable {
 	enum Kind: String {
 		case signing
 		case installation
@@ -42,7 +42,7 @@ struct QuillReadinessIssue: Identifiable, Equatable {
 	let fix: Fix
 }
 
-private final class QuillReadinessSnapshot: @unchecked Sendable {
+private final class KwillReadinessSnapshot: @unchecked Sendable {
 	private let lock = NSLock()
 	private var _ready = true
 	private var _signingReady = true
@@ -61,18 +61,18 @@ private final class QuillReadinessSnapshot: @unchecked Sendable {
 	}
 }
 
-private let quillReadinessSnapshot = QuillReadinessSnapshot()
+private let kwillReadinessSnapshot = KwillReadinessSnapshot()
 
 @MainActor
-final class QuillReadiness: ObservableObject {
-	static let shared = QuillReadiness()
+final class KwillReadiness: ObservableObject {
+	static let shared = KwillReadiness()
 	
-	@Published private(set) var issues: [QuillReadinessIssue] = []
+	@Published private(set) var issues: [KwillReadinessIssue] = []
 	@Published private(set) var isReady = true
 	
-	nonisolated static var snapshotReady: Bool { quillReadinessSnapshot.ready }
-	nonisolated static var snapshotSigningReady: Bool { quillReadinessSnapshot.signingReady }
-	nonisolated static var snapshotInstallReady: Bool { quillReadinessSnapshot.installReady }
+	nonisolated static var snapshotReady: Bool { kwillReadinessSnapshot.ready }
+	nonisolated static var snapshotSigningReady: Bool { kwillReadinessSnapshot.signingReady }
+	nonisolated static var snapshotInstallReady: Bool { kwillReadinessSnapshot.installReady }
 
 	private var _localCertificateStatus: LocalCertificate.Status?
 	
@@ -93,7 +93,7 @@ final class QuillReadiness: ObservableObject {
 			.NSManagedObjectContextDidSave,
 			UIApplication.didBecomeActiveNotification,
 			UserDefaults.didChangeNotification,
-			.quillDidRestoreBackup
+			.kwillDidRestoreBackup
 		]
 		_observers = names.map { name in
 			NotificationCenter.default.addObserver(forName: name, object: nil, queue: .main) { [weak self] _ in
@@ -147,7 +147,7 @@ final class QuillReadiness: ObservableObject {
 	}
 	
 	private func _evaluate() {
-		var found: [QuillReadinessIssue] = []
+		var found: [KwillReadinessIssue] = []
 		
 		if let signing = _signingIssue() {
 			found.append(signing)
@@ -158,13 +158,13 @@ final class QuillReadiness: ObservableObject {
 		let wasReady = isReady
 		issues = found
 		isReady = found.isEmpty
-		quillReadinessSnapshot.update(
+		kwillReadinessSnapshot.update(
 			ready: !found.contains(where: { $0.kind == .signing || $0.kind == .installation }),
 			signing: !found.contains(where: { $0.kind == .signing }),
 			install: !found.contains(where: { $0.kind == .installation })
 		)
 		if isReady, !wasReady {
-			NotificationCenter.default.post(name: .quillReadinessDidBecomeReady, object: nil)
+			NotificationCenter.default.post(name: .kwillReadinessDidBecomeReady, object: nil)
 		}
 	}
 	
@@ -186,7 +186,7 @@ final class QuillReadiness: ObservableObject {
 		}
 	}
 	
-	private func _signingIssue() -> QuillReadinessIssue? {
+	private func _signingIssue() -> KwillReadinessIssue? {
 		let certificates: [CertificatePair]
 		do {
 			certificates = try Storage.shared.context.fetch(CertificatePair.fetchRequest())
@@ -216,7 +216,7 @@ final class QuillReadiness: ObservableObject {
 		}
 		if workingP12 { return nil }
 		
-		return QuillReadinessIssue(
+		return KwillReadinessIssue(
 			id: "signing",
 			kind: .signing,
 			message: linked
@@ -226,7 +226,7 @@ final class QuillReadiness: ObservableObject {
 		)
 	}
 	
-	private func _installationIssue() -> QuillReadinessIssue? {
+	private func _installationIssue() -> KwillReadinessIssue? {
 		let method = UserDefaults.standard.integer(forKey: "Feather.installationMethod")
 		let serverMethod = UserDefaults.standard.integer(forKey: "Feather.serverMethod")
 		if method == 0 {
@@ -235,28 +235,28 @@ final class QuillReadiness: ObservableObject {
 				case .ready(_):
 					return nil
 				case .missing:
-					return QuillReadinessIssue(id: "install", kind: .installation, message: .localized("Fully Local needs its certificate and trust setup finished."), fix: .installation)
+					return KwillReadinessIssue(id: "install", kind: .installation, message: .localized("Fully Local needs its certificate and trust setup finished."), fix: .installation)
 				case .expired(_):
-					return QuillReadinessIssue(id: "install", kind: .installation, message: .localized("The Fully Local certificate has expired. Replace it in Installation."), fix: .installation)
+					return KwillReadinessIssue(id: "install", kind: .installation, message: .localized("The Fully Local certificate has expired. Replace it in Installation."), fix: .installation)
 				case .untrusted:
-					return QuillReadinessIssue(id: "install", kind: .installation, message: .localized("The Fully Local certificate isn't trusted yet. Finish the trust steps in Installation."), fix: .installation)
+					return KwillReadinessIssue(id: "install", kind: .installation, message: .localized("The Fully Local certificate isn't trusted yet. Finish the trust steps in Installation."), fix: .installation)
 				case .unreadable:
-					return QuillReadinessIssue(id: "install", kind: .installation, message: .localized("The Fully Local certificate can't be read. Set it up again in Installation."), fix: .installation)
+					return KwillReadinessIssue(id: "install", kind: .installation, message: .localized("The Fully Local certificate can't be read. Set it up again in Installation."), fix: .installation)
 				}
 			}
 			return nil
 		}
 		if method == HeartbeatManager.onDeviceMethod {
 			guard OnDevicePairing.isSupported else {
-				return QuillReadinessIssue(id: "install", kind: .installation, message: .localized("On-Device needs iOS 27 or later. Choose another method in Installation."), fix: .installation)
+				return KwillReadinessIssue(id: "install", kind: .installation, message: .localized("On-Device needs iOS 27 or later. Choose another method in Installation."), fix: .installation)
 			}
 			guard FileManager.default.fileExists(atPath: HeartbeatManager.onDevicePairingFile.path) else {
-				return QuillReadinessIssue(id: "install", kind: .installation, message: .localized("Pair this iPhone in Installation to use On-Device."), fix: .installation)
+				return KwillReadinessIssue(id: "install", kind: .installation, message: .localized("Pair this iPhone in Installation to use On-Device."), fix: .installation)
 			}
 			return nil
 		}
 		if !FileManager.default.fileExists(atPath: HeartbeatManager.pairingFile()) {
-			return QuillReadinessIssue(id: "install", kind: .installation, message: .localized("Add a pairing file in Installation for the iDevice method."), fix: .installation)
+			return KwillReadinessIssue(id: "install", kind: .installation, message: .localized("Add a pairing file in Installation for the iDevice method."), fix: .installation)
 		}
 		return nil
 	}

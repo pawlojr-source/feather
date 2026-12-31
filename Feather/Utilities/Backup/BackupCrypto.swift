@@ -8,7 +8,7 @@ import CryptoKit
 import Foundation
 
 struct BackupHeader {
-	static let magic = Data("QUILLBKP".utf8)
+	static let magic = Data("KWILLBKP".utf8)
 	static let currentVersion: UInt16 = 1
 	static let saltLength = 32
 	static let noncePrefixLength = 8

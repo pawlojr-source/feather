@@ -76,7 +76,7 @@ enum BackupRestorer {
 				case ExpiryReminders.enabledKey:
 					guard boolValue(value) != nil else { throw BackupError.unsafeArchive }
 					settingsToApply.append((key, value))
-				case "Quill.githubProjects":
+				case "Kwill.githubProjects":
 					guard let raw = value as? Data else { throw BackupError.unsafeArchive }
 					let merged = try mergedGitHubProjects(backup: raw)
 					githubAdded = merged.added
@@ -512,7 +512,7 @@ enum BackupRestorer {
 		// Settings are validated above and cannot throw here.
 		if !settingsToApply.isEmpty {
 			for (key, value) in settingsToApply {
-				if key != "Quill.githubProjects", settingDiffers(key: key, newValue: value) {
+				if key != "Kwill.githubProjects", settingDiffers(key: key, newValue: value) {
 					result.settingsChanged = true
 				}
 				UserDefaults.standard.set(value, forKey: key)
@@ -521,7 +521,7 @@ enum BackupRestorer {
 			result.sources += githubAdded
 			result.existingSources += githubExisting
 			OptionsManager.shared.reload()
-			QuillTheme.applyAppearance()
+			KwillTheme.applyAppearance()
 		}
 		
 		if let expirySetting = settingsToApply.first(where: { $0.0 == ExpiryReminders.enabledKey }) {
@@ -564,7 +564,7 @@ enum BackupRestorer {
 	private static func settingDiffers(key: String, newValue: Any) -> Bool {
 		let oldValue = UserDefaults.standard.object(forKey: key)
 		switch key {
-		case "Quill.githubProjects":
+		case "Kwill.githubProjects":
 			guard let oldData = oldValue as? Data, let newData = newValue as? Data else {
 				return oldValue != nil
 			}
@@ -611,7 +611,7 @@ enum BackupRestorer {
 	
 	private static func mergedGitHubProjects(backup: Data) throws -> (data: Data, added: Int, existing: Int) {
 		let incoming = try JSONDecoder().decode([GitHubSource.Project].self, from: backup)
-		let key = "Quill.githubProjects"
+		let key = "Kwill.githubProjects"
 		guard let existingData = UserDefaults.standard.data(forKey: key) else {
 			return (try JSONEncoder().encode(incoming), incoming.count, 0)
 		}

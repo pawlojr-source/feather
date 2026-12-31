@@ -14,14 +14,14 @@ struct LibraryView: View {
 	@StateObject var downloadManager = DownloadManager.shared
 	@StateObject var updateManager = UpdateManager.shared
 	@ObservedObject private var _installTracker = InstalledAppTracker.shared
-	@ObservedObject private var _readiness = QuillReadiness.shared
+	@ObservedObject private var _readiness = KwillReadiness.shared
 	
 	@State private var _selectedInfoAppPresenting: AnyApp?
 	@State private var _selectedSigningAppPresenting: AnyApp?
 	@State private var _selectedInstallAppPresenting: AnyApp?
 	@State private var _isImportingPresenting = false
 	@State private var _isRestoringBackup = false
-	@State private var _fixIssue: QuillReadinessIssue?
+	@State private var _fixIssue: KwillReadinessIssue?
 	@State private var _isAwaitingImport = false
 	@State private var _isDownloadingPresenting = false
 	@State private var _alertDownloadString: String = "" // for _isDownloadingPresenting
@@ -32,8 +32,8 @@ struct LibraryView: View {
 	@State private var _selectedAppUUIDs: Set<String> = []
 	@State private var _editMode: EditMode = .inactive
 	
-	@AppStorage("Quill.libraryGrid") private var _isGrid = false
-	@AppStorage("Quill.librarySort") private var _sort: Sort = .newest
+	@AppStorage("Kwill.libraryGrid") private var _isGrid = false
+	@AppStorage("Kwill.librarySort") private var _sort: Sort = .newest
 	
 	@State private var _searchText = ""
 	@State private var _selectedScope: Scope = .all
@@ -209,7 +209,7 @@ struct LibraryView: View {
 				}
 			}
 			.sheet(item: $_fixIssue) { issue in
-				QuillFixView(issue: issue)
+				KwillFixView(issue: issue)
 			}
 			.sheet(item: $_selectedInfoAppPresenting) { app in
 				LibraryInfoView(app: app.base)
@@ -232,8 +232,8 @@ struct LibraryView: View {
 					allowsMultipleSelection: true,
 					onDocumentsPicked: { urls in
 						guard !urls.isEmpty else { return }
-						guard QuillReadiness.snapshotReady else {
-							QuillReadiness.shared.presentBlocked()
+						guard KwillReadiness.snapshotReady else {
+							KwillReadiness.shared.presentBlocked()
 							return
 						}
 						_isAwaitingImport = urls.count == 1
@@ -263,7 +263,7 @@ struct LibraryView: View {
 				isBusy: _selectedInfoAppPresenting != nil || _isImportingPresenting || _isDownloadingPresenting
 			))
 			.modifier(SignNowPrompt(isAwaitingImport: $_isAwaitingImport, onSign: _signLatestImport))
-			.onReceive(NotificationCenter.default.publisher(for: .quillReadinessDidBecomeReady)) { _ in
+			.onReceive(NotificationCenter.default.publisher(for: .kwillReadinessDidBecomeReady)) { _ in
 				DownloadManager.shared.resumeWaitingImports()
 			}
 			.onReceive(NotificationCenter.default.publisher(for: Notification.Name("Feather.installApp"))) { _ in
@@ -392,8 +392,8 @@ extension LibraryView {
 	
 	/// A link to a GitHub project downloads its latest .ipa, anything else is used as it is
 	private func _download(_ text: String) {
-		guard QuillReadiness.snapshotReady else {
-			QuillReadiness.shared.presentBlocked()
+		guard KwillReadiness.snapshotReady else {
+			KwillReadiness.shared.presentBlocked()
 			return
 		}
 		Task { @MainActor in

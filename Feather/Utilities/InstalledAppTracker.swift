@@ -98,8 +98,8 @@ final class InstalledAppTracker: ObservableObject {
 	}
 	
 	static func typeIdentifier(for uuid: String) -> String {
-		// apps installed back when Kwill was called Quill carry this, so it never changes
-		return "com.kewp.quill.installed.\(uuid.lowercased())"
+		// apps already installed carry this, so it must never change
+		return "com.kewp.kwill.installed.\(uuid.lowercased())"
 	}
 	
 	static func bundleTypeIdentifier(for bundleID: String) -> String {
@@ -107,7 +107,7 @@ final class InstalledAppTracker: ObservableObject {
 			.prefix(12)
 			.map { String(format: "%02x", $0) }
 			.joined()
-		return "com.kewp.quill.installed.bundle.\(hash)"
+		return "com.kewp.kwill.installed.bundle.\(hash)"
 	}
 	
 	static func addMarker(to infoDictionary: NSMutableDictionary, uuid: String, bundleID: String?) {
@@ -115,17 +115,17 @@ final class InstalledAppTracker: ObservableObject {
 		var types = infoDictionary["UTExportedTypeDeclarations"] as? [[String: Any]] ?? []
 		
 		// drop markers left over from an earlier signing
-		types.removeAll { ($0["UTTypeIdentifier"] as? String)?.hasPrefix(prefix) == true || ($0["UTTypeIdentifier"] as? String)?.hasPrefix("com.kewp.quill.installed.bundle.") == true }
+		types.removeAll { ($0["UTTypeIdentifier"] as? String)?.hasPrefix(prefix) == true || ($0["UTTypeIdentifier"] as? String)?.hasPrefix("com.kewp.kwill.installed.bundle.") == true }
 		types.append([
 			"UTTypeIdentifier": typeIdentifier(for: uuid),
-			"UTTypeDescription": "Quill Install Marker",
+			"UTTypeDescription": "Kwill Install Marker",
 			"UTTypeConformsTo": ["public.data"],
 			"UTTypeTagSpecification": [String: Any]()
 		])
 		if let bundleID, !bundleID.isEmpty {
 			types.append([
 				"UTTypeIdentifier": bundleTypeIdentifier(for: bundleID),
-				"UTTypeDescription": "Quill Bundle Marker",
+				"UTTypeDescription": "Kwill Bundle Marker",
 				"UTTypeConformsTo": ["public.data"],
 				"UTTypeTagSpecification": [String: Any]()
 			])

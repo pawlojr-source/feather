@@ -65,7 +65,7 @@ enum BackupService {
 		
 		// Standalone .p12 files kept for the developer account
 		let standaloneDefinitions = [
-			("Quill.p12", "p12Password"),
+			("Kwill.p12", "p12Password"),
 			("Imported.p12", "importedP12Password")
 		]
 		var standalone: [BackupStandaloneP12] = []
@@ -219,11 +219,11 @@ enum BackupService {
 			try BackupStaging.ensureFreeSpace(at: FileManager.default.temporaryDirectory, additionalBytes: estimated)
 			
 			let destination = FileManager.default.temporaryDirectory
-				.appendingPathComponent("Kwill Backup \(Self.dateString(Date())).quillbackup")
+				.appendingPathComponent("Kwill Backup \(Self.dateString(Date())).kwillbackup")
 			let uniqueDestination: URL
 			if FileManager.default.fileExists(atPath: destination.path) {
 				uniqueDestination = FileManager.default.temporaryDirectory
-					.appendingPathComponent("Kwill Backup \(Self.dateString(Date())) \(UUID().uuidString.prefix(8)).quillbackup")
+					.appendingPathComponent("Kwill Backup \(Self.dateString(Date())) \(UUID().uuidString.prefix(8)).kwillbackup")
 			} else {
 				uniqueDestination = destination
 			}
@@ -307,7 +307,7 @@ enum BackupService {
 				staging: staging
 			)
 			await MainActor.run {
-				NotificationCenter.default.post(name: .quillDidRestoreBackup, object: nil)
+				NotificationCenter.default.post(name: .kwillDidRestoreBackup, object: nil)
 			}
 			progress?(1)
 			return result

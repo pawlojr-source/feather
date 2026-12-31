@@ -28,7 +28,7 @@ final class LocalSetup: ObservableObject {
 	@Published private(set) var didVisitProfiles: Bool
 	
 	private static let _shortcutName = "settingsShortcut"
-	private static let _visitedKey = "Quill.didVisitProfiles"
+	private static let _visitedKey = "Kwill.didVisitProfiles"
 	
 	private var _didLeave = false
 	private var _isAddingShortcut = false

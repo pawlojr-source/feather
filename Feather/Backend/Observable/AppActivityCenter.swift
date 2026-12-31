@@ -353,7 +353,7 @@ final class AppActivityCenter: ObservableObject {
 	/// An install that begins on its own, from a tap in the Library.
 	@discardableResult
 	func registerInstall(appUUID: String, name: String, linkedApp: AppInfoPresentable?) -> AppActivity {
-		let id = "QuillInstall_\(appUUID)"
+		let id = "KwillInstall_\(appUUID)"
 		if let existing = _working(id: id, appUUID: appUUID) {
 			_keepIdentity(existing, appUUID: appUUID, name: name, linkedApp: linkedApp)
 			return existing

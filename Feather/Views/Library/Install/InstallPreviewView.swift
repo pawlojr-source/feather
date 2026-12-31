@@ -298,8 +298,8 @@ struct InstallPreviewView: View {
 	}
 	
 	private func _install() {
-		if !isSharing, !QuillReadiness.snapshotInstallReady {
-			QuillReadiness.shared.presentBlocked(requireInstall: true)
+		if !isSharing, !KwillReadiness.snapshotInstallReady {
+			KwillReadiness.shared.presentBlocked(requireInstall: true)
 			return
 		}
 		guard isSharing || app.identifier != Bundle.main.bundleIdentifier! || _installationMethod == 1 else {
@@ -334,8 +334,8 @@ struct InstallPreviewView: View {
 	}
 	
 	private func _package() {
-		if !isSharing, !QuillReadiness.snapshotInstallReady {
-			QuillReadiness.shared.presentBlocked(requireInstall: true)
+		if !isSharing, !KwillReadiness.snapshotInstallReady {
+			KwillReadiness.shared.presentBlocked(requireInstall: true)
 			return
 		}
 		Task.detached {
@@ -416,13 +416,13 @@ struct InstallPreviewView: View {
 				}
 				if Date().timeIntervalSince(lastChange) > 120, !hasStarted {
 					await MainActor.run {
-						viewModel.status = .broken(NSError(domain: "QuillInstall", code: 1, userInfo: [NSLocalizedDescriptionKey: String.localized("iOS didn't start installing. An older copy may already be installed. It may have been signed differently; iOS won't replace it, so it has to be deleted first, which erases its data.")]))
+						viewModel.status = .broken(NSError(domain: "KwillInstall", code: 1, userInfo: [NSLocalizedDescriptionKey: String.localized("iOS didn't start installing. An older copy may already be installed. It may have been signed differently; iOS won't replace it, so it has to be deleted first, which erases its data.")]))
 					}
 					break
 				}
 				if Date().timeIntervalSince(lastChange) > 120, hasStarted, rawProgress > 0 {
 					await MainActor.run {
-						viewModel.status = .broken(NSError(domain: "QuillInstall", code: 2, userInfo: [NSLocalizedDescriptionKey: String.localized("Installing stopped making progress.")]))
+						viewModel.status = .broken(NSError(domain: "KwillInstall", code: 2, userInfo: [NSLocalizedDescriptionKey: String.localized("Installing stopped making progress.")]))
 					}
 					break
 				}

@@ -9,23 +9,23 @@ enum BackupSettingsPolicy {
 	/// Only these keys are copied out of, or written back into, UserDefaults.
 	static let allowedKeys: [String] = [
 		"signing_options",
-		"Quill.githubProjects",
+		"Kwill.githubProjects",
 		"Feather.userInterfaceStyle",
 		"Feather.shouldTintIcons",
 		"Feather.shouldChangeIconsBasedOffStyle",
 		"Feather.storeCellAppearance",
 		"Feather.userTintColor",
-		"Quill.startTab",
+		"Kwill.startTab",
 		"Feather.installationMethod",
 		"Feather.serverMethod",
 		"Feather.ipFix",
-		"Quill.libraryGrid",
-		"Quill.librarySort",
+		"Kwill.libraryGrid",
+		"Kwill.librarySort",
 		"Feather.shouldStar",
 		"Feather.sortOptionRawValue",
 		"Feather.sortAscending",
 		"Feather.tabCustomization",
-		"Quill.expiryReminders"
+		"Kwill.expiryReminders"
 	]
 	
 	static let allowedSet = Set(allowedKeys)
@@ -134,7 +134,7 @@ enum BackupValidation {
 			try checkOptional(cert.appIDPattern)
 		}
 		let allowedStandalone = [
-			"Quill.p12": "p12Password",
+			"Kwill.p12": "p12Password",
 			"Imported.p12": "importedP12Password"
 		]
 		for p12 in manifest.standaloneP12s {
@@ -269,7 +269,7 @@ enum BackupValidation {
 }
 
 enum BackupStaging {
-	static let prefix = "QuillRestore-"
+	static let prefix = "KwillRestore-"
 	
 	static func make() throws -> URL {
 		let url = FileManager.default.temporaryDirectory

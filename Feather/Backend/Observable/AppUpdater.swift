@@ -27,7 +27,7 @@ final class AppUpdater: ObservableObject {
 		/// Just imported, rather than an update to an app that was already here
 		var isNew = false
 		/// Kwill itself, which has rules of its own
-		var isQuill = false
+		var isKwill = false
 		/// Starts over after signing went wrong, for jobs without an imported app
 		var retry: (() -> Void)?
 	}
@@ -42,7 +42,7 @@ final class AppUpdater: ObservableObject {
 	private var _observer: AnyCancellable?
 	
 	/// Old versions to remove once the new one is installed, as [new: old]
-	private static let _replacedKey = "Quill.replacedApps"
+	private static let _replacedKey = "Kwill.replacedApps"
 	private var _replaced: [String: String] {
 		get { UserDefaults.standard.dictionary(forKey: Self._replacedKey) as? [String: String] ?? [:] }
 		set { UserDefaults.standard.set(newValue, forKey: Self._replacedKey) }
@@ -61,8 +61,8 @@ final class AppUpdater: ObservableObject {
 	// MARK: Updating
 	
 	func start(_ update: AppUpdate, for app: AppInfoPresentable) {
-		guard let uuid = app.uuid, !busy.contains(uuid), QuillReadiness.snapshotReady else {
-			if !QuillReadiness.snapshotReady { QuillReadiness.shared.presentBlocked() }
+		guard let uuid = app.uuid, !busy.contains(uuid), KwillReadiness.snapshotReady else {
+			if !KwillReadiness.snapshotReady { KwillReadiness.shared.presentBlocked() }
 			return
 		}
 		
@@ -114,8 +114,8 @@ final class AppUpdater: ObservableObject {
 			}
 			return
 		}
-		if job.isQuill {
-			_confirmQuill(imported, uuid: importedUUID, for: job, activity: _activity(for: job))
+		if job.isKwill {
+			_confirmKwill(imported, uuid: importedUUID, for: job, activity: _activity(for: job))
 			return
 		}
 		_sign(imported, uuid: importedUUID, for: job, activity: _activity(for: job))
@@ -124,22 +124,22 @@ final class AppUpdater: ObservableObject {
 	// MARK: Kwill itself
 	
 	/// Imports a new Kwill, asks, signs it like this one and installs it over itself.
-	func updateQuill(from url: URL) {
+	func updateKwill(from url: URL) {
 		let manager = DownloadManager.shared
-		guard let download = manager.startArchive(from: url, id: "QuillUpdate_\(UUID().uuidString)") else { return }
+		guard let download = manager.startArchive(from: url, id: "KwillUpdate_\(UUID().uuidString)") else { return }
 		_downloads[download.id] = Job(
 			uuid: download.id,
-			identifier: QuillUpdate.ownID,
+			identifier: KwillUpdate.ownID,
 			isSigned: true,
 			name: Bundle.main.name,
 			activityID: download.id,
 			isNew: true,
-			isQuill: true
+			isKwill: true
 		)
 		try? manager.handlePachageFile(url: url, dl: download)
 	}
 	
-	private func _confirmQuill(_ imported: Imported, uuid: String, for job: Job, activity: AppActivity) {
+	private func _confirmKwill(_ imported: Imported, uuid: String, for job: Job, activity: AppActivity) {
 		let center = AppActivityCenter.shared
 		func discard() {
 			// the card goes first, because it points at the app
@@ -149,7 +149,7 @@ final class AppUpdater: ObservableObject {
 			}
 		}
 		
-		guard let build = QuillUpdate.buildNumber(of: imported) else {
+		guard let build = KwillUpdate.buildNumber(of: imported) else {
 			discard()
 			UIAlertController.showAlertWithOk(
 				title: .localized("That Isn't Kwill"),
@@ -161,14 +161,14 @@ final class AppUpdater: ObservableObject {
 		_keepCurrent(activity, imported: imported)
 		center.needsYou(activity.id, message: .localized("Kwill is ready to update.")) { [weak self, weak activity] in
 			guard let self, let activity, let imported = Storage.shared.getImported(uuid) else { return }
-			self._confirmQuill(imported, uuid: uuid, for: job, activity: activity)
+			self._confirmKwill(imported, uuid: uuid, for: job, activity: activity)
 		}
 		
 		var message: String = .localized(
 			"From %@ (%@) to %@ (%@).",
-			arguments: Bundle.main.version, QuillUpdate.build, imported.version ?? "?", build
+			arguments: Bundle.main.version, KwillUpdate.build, imported.version ?? "?", build
 		)
-		if build == QuillUpdate.build {
+		if build == KwillUpdate.build {
 			message += " " + String.localized("That's the build you already have.")
 		}
 		message += "\n\n" + String.localized("Kwill closes while iOS replaces it. Give it a minute, then open it again. Your apps and settings stay.")
@@ -176,26 +176,26 @@ final class AppUpdater: ObservableObject {
 		let alert = UIAlertController(title: .localized("Update Kwill?"), message: message, preferredStyle: .alert)
 		alert.addAction(UIAlertAction(title: .localized("Cancel"), style: .cancel) { _ in discard() })
 		alert.addAction(UIAlertAction(title: .localized("Update"), style: .default) { [weak self] _ in
-			self?._signQuill(uuid: uuid, for: job, activity: activity)
+			self?._signKwill(uuid: uuid, for: job, activity: activity)
 		})
 		UIApplication.topViewController()?.present(alert, animated: true)
 	}
 	
-	private func _signQuill(uuid: String, for job: Job, activity: AppActivity) {
+	private func _signKwill(uuid: String, for job: Job, activity: AppActivity) {
 		let center = AppActivityCenter.shared
-		if let blocker = QuillUpdate.blocker {
+		if let blocker = KwillUpdate.blocker {
 			center.failed(activity.id, message: blocker.message) { [weak self] in
 				self?._retrySign(uuid: uuid, job: job, didSearch: true)
 			}
 			return
 		}
-		guard let imported = Storage.shared.getImported(uuid), let certificate = QuillUpdate.certificate else { return }
+		guard let imported = Storage.shared.getImported(uuid), let certificate = KwillUpdate.certificate else { return }
 		
 		_keepCurrent(activity, imported: imported)
 		// none of the choices made for other apps should end up in Kwill
 		var options = Options.defaultOptions
-		if imported.identifier != QuillUpdate.ownID {
-			options.appIdentifier = QuillUpdate.ownID
+		if imported.identifier != KwillUpdate.ownID {
+			options.appIdentifier = KwillUpdate.ownID
 		}
 		_signInTurn(imported, uuid: uuid, for: job, activity: activity, options: options, certificate: certificate)
 	}
@@ -407,7 +407,7 @@ final class AppUpdater: ObservableObject {
 		// the same as an update: the old copy stays until iOS has the new one
 		busy.insert(existingUUID)
 		let current = activity ?? AppActivityCenter.shared.registerSign(
-			id: "QuillSign_\(uuid)",
+			id: "KwillSign_\(uuid)",
 			name: imported.name ?? .localized("Unknown"),
 			appUUID: uuid,
 			linkedApp: imported
@@ -473,7 +473,7 @@ final class AppUpdater: ObservableObject {
 		
 		busy.insert(uuid)
 		let currentActivity = activity ?? center.registerSign(
-			id: "QuillSign_\(uuid)",
+			id: "KwillSign_\(uuid)",
 			name: imported.name ?? .localized("Unknown"),
 			appUUID: uuid,
 			linkedApp: imported
@@ -529,7 +529,7 @@ final class AppUpdater: ObservableObject {
 		}
 		
 		var options = memory.options
-		if options.signingOption == .default, !QuillReadiness.snapshotSigningReady {
+		if options.signingOption == .default, !KwillReadiness.snapshotSigningReady {
 			busy.remove(job.uuid)
 			AppActivityCenter.shared.needsYou(
 				activity.id,
@@ -537,10 +537,10 @@ final class AppUpdater: ObservableObject {
 			) { [weak self] in
 				self?._retrySign(uuid: uuid, job: job, didSearch: false)
 			}
-			QuillReadiness.shared.presentBlocked(requireSigning: true)
+			KwillReadiness.shared.presentBlocked(requireSigning: true)
 			return
 		}
-		if options.signingOption == .onlyModify, !QuillReadiness.snapshotInstallReady {
+		if options.signingOption == .onlyModify, !KwillReadiness.snapshotInstallReady {
 			busy.remove(job.uuid)
 			AppActivityCenter.shared.needsYou(
 				activity.id,
@@ -548,7 +548,7 @@ final class AppUpdater: ObservableObject {
 			) { [weak self] in
 				self?._retrySign(uuid: uuid, job: job, didSearch: false)
 			}
-			QuillReadiness.shared.presentBlocked(requireInstall: true)
+			KwillReadiness.shared.presentBlocked(requireInstall: true)
 			return
 		}
 		if job.isSigned, (options.appIdentifier ?? imported.identifier) != job.identifier {
@@ -697,8 +697,8 @@ final class AppUpdater: ObservableObject {
 		}
 		
 		let activity = _activity(for: job, linkedApp: imported)
-		if job.isQuill {
-			_signQuill(uuid: uuid, for: job, activity: activity)
+		if job.isKwill {
+			_signKwill(uuid: uuid, for: job, activity: activity)
 			return
 		}
 		busy.insert(job.uuid)
@@ -804,7 +804,7 @@ final class AppUpdater: ObservableObject {
 		}
 		AppActivityCenter.shared.signFinished(activity.id)
 		
-		let wantsInstall = !job.isNew || job.isQuill || OptionsManager.shared.options.post_installAppAfterSigned
+		let wantsInstall = !job.isNew || job.isKwill || OptionsManager.shared.options.post_installAppAfterSigned
 		if !wantsInstall {
 			if ownsTurn {
 				AppActivityCenter.shared.releaseSignTurn(activity.id)
@@ -814,7 +814,7 @@ final class AppUpdater: ObservableObject {
 			return
 		}
 		
-		guard QuillReadiness.snapshotInstallReady else {
+		guard KwillReadiness.snapshotInstallReady else {
 			if ownsTurn {
 				AppActivityCenter.shared.releaseSignTurn(activity.id)
 			}
@@ -824,7 +824,7 @@ final class AppUpdater: ObservableObject {
 			) {
 				InstallCoordinator.shared.retryInstall(uuid: signedUUID)
 			}
-			QuillReadiness.shared.presentBlocked(requireInstall: true)
+			KwillReadiness.shared.presentBlocked(requireInstall: true)
 			dropReplacedVersions()
 			return
 		}

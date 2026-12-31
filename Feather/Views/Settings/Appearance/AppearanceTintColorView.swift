@@ -9,7 +9,7 @@ import SwiftUI
 
 // MARK: - View
 struct AppearanceTintColorView: View {
-	@State private var _selectedColorHex: String? = UserDefaults.standard.string(forKey: QuillTheme.tintKey)
+	@State private var _selectedColorHex: String? = UserDefaults.standard.string(forKey: KwillTheme.tintKey)
 	private let _tintOptions: [(name: String, hex: String)] = [
 		("Violet", 			"#848ef9"),
 		("V2", 				"#B496DC"),
@@ -29,12 +29,12 @@ struct AppearanceTintColorView: View {
 			LazyHGrid(rows: [GridItem(.fixed(100))], spacing: 12) {
 				_option(
 					name: .localized("Follow App Icon"),
-					hex: QuillTheme.colorHex(for: UIApplication.shared.alternateIconName),
+					hex: KwillTheme.colorHex(for: UIApplication.shared.alternateIconName),
 					isSelected: _selectedColorHex == nil
 				) {
 					_selectedColorHex = nil
-					UserDefaults.standard.removeObject(forKey: QuillTheme.tintKey)
-					QuillTheme.applyToWindow()
+					UserDefaults.standard.removeObject(forKey: KwillTheme.tintKey)
+					KwillTheme.applyToWindow()
 				}
 				ForEach(_tintOptions, id: \.hex) { option in
 					_option(
@@ -43,14 +43,14 @@ struct AppearanceTintColorView: View {
 						isSelected: _selectedColorHex == option.hex
 					) {
 						_selectedColorHex = option.hex
-						UserDefaults.standard.set(option.hex, forKey: QuillTheme.tintKey)
-						QuillTheme.applyToWindow()
+						UserDefaults.standard.set(option.hex, forKey: KwillTheme.tintKey)
+						KwillTheme.applyToWindow()
 					}
 				}
 			}
 		}
-		.onReceive(NotificationCenter.default.publisher(for: .quillThemeDidChange)) { _ in
-			_selectedColorHex = UserDefaults.standard.string(forKey: QuillTheme.tintKey)
+		.onReceive(NotificationCenter.default.publisher(for: .kwillThemeDidChange)) { _ in
+			_selectedColorHex = UserDefaults.standard.string(forKey: KwillTheme.tintKey)
 		}
 	}
 	

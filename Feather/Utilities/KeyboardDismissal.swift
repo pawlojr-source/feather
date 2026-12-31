@@ -57,10 +57,10 @@ enum KeyboardDismissal {
 				.compactMap { $0 as? UIWindowScene }
 				.flatMap(\.windows)
 			for window in windows {
-				let installed = (window.gestureRecognizers ?? []).contains { $0.name == "QuillDismissKeyboard" }
+				let installed = (window.gestureRecognizers ?? []).contains { $0.name == "KwillDismissKeyboard" }
 				guard !installed else { continue }
 				let tap = UITapGestureRecognizer(target: _delegate, action: #selector(Delegate.tap))
-				tap.name = "QuillDismissKeyboard"
+				tap.name = "KwillDismissKeyboard"
 				tap.cancelsTouchesInView = false
 				tap.delaysTouchesBegan = false
 				tap.delaysTouchesEnded = false

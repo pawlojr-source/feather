@@ -38,11 +38,11 @@ struct AppIconView: View {
 	// dont translate
 	var icons: [AltIcon] = [
 		AltIcon(displayName: "Orange", author: "Default", key: nil),
-		AltIcon(displayName: "White", author: "Orange feather", key: "QuillWhite"),
-		AltIcon(displayName: "Bright", author: "White on orange", key: "QuillBright"),
-		AltIcon(displayName: "Green", author: "On dark", key: "QuillGreen"),
-		AltIcon(displayName: "Blue", author: "On dark", key: "QuillBlue"),
-		AltIcon(displayName: "Purple", author: "On dark", key: "QuillPurple")
+		AltIcon(displayName: "White", author: "Orange feather", key: "KwillWhite"),
+		AltIcon(displayName: "Bright", author: "White on orange", key: "KwillBright"),
+		AltIcon(displayName: "Green", author: "On dark", key: "KwillGreen"),
+		AltIcon(displayName: "Blue", author: "On dark", key: "KwillBlue"),
+		AltIcon(displayName: "Purple", author: "On dark", key: "KwillPurple")
 	]
 	
 	// MARK: Body
@@ -68,7 +68,7 @@ extension AppIconView {
 			UIApplication.shared.setAlternateIconName(icon.key) { _ in
 				DispatchQueue.main.async {
 					currentIcon = UIApplication.shared.alternateIconName
-					QuillTheme.iconChanged()
+					KwillTheme.iconChanged()
 				}
 			}
 		} label: {

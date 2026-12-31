@@ -1,5 +1,5 @@
 //
-//  QuillUpdate.swift
+//  KwillUpdate.swift
 //  Kwill
 //
 
@@ -9,7 +9,7 @@ import Zip
 /// Updates Kwill from inside Kwill: the new file is signed like the one that's running
 /// and installed over it.
 @MainActor
-enum QuillUpdate {
+enum KwillUpdate {
 	/// What Kwill's own builds are called before anyone signs them
 	private nonisolated static let _originalID = "com.kewp.kwill"
 	
@@ -28,7 +28,7 @@ enum QuillUpdate {
 			case .installation:
 				.localized("iOS won't let Kwill replace itself with the Server method. Switch to On-Device or iDevice first.")
 			case .certificate:
-				.localized("Kwill needs a certificate from the same team it's signed with now, and it has to cover %@. Anything else would install as a separate app.", arguments: QuillUpdate.ownID)
+				.localized("Kwill needs a certificate from the same team it's signed with now, and it has to cover %@. Anything else would install as a separate app.", arguments: KwillUpdate.ownID)
 			}
 		}
 	}
@@ -58,7 +58,7 @@ enum QuillUpdate {
 	nonisolated static func app(in file: URL) throws -> URL {
 		guard file.pathExtension.lowercased() == "zip" else { return file }
 		let folder = FileManager.default.temporaryDirectory
-			.appendingPathComponent("QuillUpdate_\(UUID().uuidString)", isDirectory: true)
+			.appendingPathComponent("KwillUpdate_\(UUID().uuidString)", isDirectory: true)
 		try FileManager.default.createDirectory(at: folder, withIntermediateDirectories: true)
 		try Zip.unzipFile(file, destination: folder, overwrite: true, password: nil)
 		let files = FileManager.default.enumerator(at: folder, includingPropertiesForKeys: nil)?.allObjects as? [URL] ?? []

@@ -1,5 +1,5 @@
 //
-//  QuillUpdateView.swift
+//  KwillUpdateView.swift
 //  Kwill
 //
 
@@ -8,10 +8,10 @@ import SwiftUI
 import UniformTypeIdentifiers
 
 /// Installs a new Kwill over this one.
-struct QuillUpdateView: View {
+struct KwillUpdateView: View {
 	@State private var _isPicking = false
 	@State private var _isOpening = false
-	@State private var _blocker: QuillUpdate.Blocker?
+	@State private var _blocker: KwillUpdate.Blocker?
 	
 	var body: some View {
 		NBList(.localized("Update Kwill")) {
@@ -19,7 +19,7 @@ struct QuillUpdateView: View {
 				HStack {
 					Text(.localized("Version"))
 					Spacer()
-					Text(verbatim: "\(Bundle.main.version) (\(QuillUpdate.build))")
+					Text(verbatim: "\(Bundle.main.version) (\(KwillUpdate.build))")
 						.foregroundColor(.secondary)
 				}
 			}
@@ -67,7 +67,7 @@ struct QuillUpdateView: View {
 			}
 		}
 		.onAppear {
-			_blocker = QuillUpdate.blocker
+			_blocker = KwillUpdate.blocker
 		}
 		.sheet(isPresented: $_isPicking) {
 			FileImporterRepresentableView(
@@ -87,8 +87,8 @@ struct QuillUpdateView: View {
 		Task { @MainActor in
 			defer { _isOpening = false }
 			do {
-				let app = try await Task.detached { try QuillUpdate.app(in: url) }.value
-				AppUpdater.shared.updateQuill(from: app)
+				let app = try await Task.detached { try KwillUpdate.app(in: url) }.value
+				AppUpdater.shared.updateKwill(from: app)
 			} catch {
 				UIAlertController.showAlertWithOk(
 					title: .localized("Couldn't Open the File"),

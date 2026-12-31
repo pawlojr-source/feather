@@ -30,7 +30,7 @@ struct BackupRestorePickerView: View {
 		}
 		.sheet(isPresented: $_isImporting) {
 			FileImporterRepresentableView(
-				allowedContentTypes: [.quillBackup],
+				allowedContentTypes: [.kwillBackup],
 				onDocumentsPicked: { urls in
 					_url = urls.first
 					_isImporting = false

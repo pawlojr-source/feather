@@ -260,9 +260,9 @@ static CGColorRef FRCreateCGColorFromHex(void) {
 	if (hex.length == 0) {
 		NSString *icon = UIApplication.sharedApplication.alternateIconName;
 		hex = @{
-			@"QuillGreen": @"#A2E89C",
-			@"QuillBlue": @"#5AA9FF",
-			@"QuillPurple": @"#B08CFF"
+			@"KwillGreen": @"#A2E89C",
+			@"KwillBlue": @"#5AA9FF",
+			@"KwillPurple": @"#B08CFF"
 		}[icon ?: @""] ?: @"#F98F2B";
 	}
 

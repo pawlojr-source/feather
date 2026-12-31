@@ -180,8 +180,8 @@ class DownloadManager: NSObject, ObservableObject {
 		id: String = UUID().uuidString,
 		sourceProvenance: SourceAppProvenance? = nil
 	) -> Download? {
-		guard QuillReadiness.snapshotReady else {
-			Task { @MainActor in QuillReadiness.shared.presentBlocked() }
+		guard KwillReadiness.snapshotReady else {
+			Task { @MainActor in KwillReadiness.shared.presentBlocked() }
 			return nil
 		}
 		let requestHasSourceProvenance = sourceProvenance != nil
@@ -222,8 +222,8 @@ class DownloadManager: NSObject, ObservableObject {
 		from url: URL,
 		id: String = UUID().uuidString
 	) -> Download? {
-		guard QuillReadiness.snapshotReady else {
-			Task { @MainActor in QuillReadiness.shared.presentBlocked() }
+		guard KwillReadiness.snapshotReady else {
+			Task { @MainActor in KwillReadiness.shared.presentBlocked() }
 			return nil
 		}
 		let download = Download(id: id, url: url, onlyArchiving: true)
@@ -262,7 +262,7 @@ class DownloadManager: NSObject, ObservableObject {
 		
 	@MainActor
 	func resumeWaitingImports() {
-		guard QuillReadiness.snapshotReady, !_waitingImports.isEmpty else { return }
+		guard KwillReadiness.snapshotReady, !_waitingImports.isEmpty else { return }
 		for item in _waitingImports {
 			let id = item.download.id
 			guard !_resumingImportIDs.contains(id) else { continue }
@@ -274,9 +274,9 @@ class DownloadManager: NSObject, ObservableObject {
 	
 	@MainActor
 	private func _retryKeptImports() {
-		guard QuillReadiness.snapshotReady else {
+		guard KwillReadiness.snapshotReady else {
 			// the file is still kept, and the Library says so
-			QuillReadiness.shared.presentBlocked()
+			KwillReadiness.shared.presentBlocked()
 			return
 		}
 		resumeWaitingImports()
@@ -354,7 +354,7 @@ class DownloadManager: NSObject, ObservableObject {
 extension DownloadManager: URLSessionDownloadDelegate {
 	
 	func handlePachageFile(url: URL, dl: Download) throws {
-		guard QuillReadiness.snapshotReady else {
+		guard KwillReadiness.snapshotReady else {
 			let keptURL = _keepPendingFile(url: url, id: dl.id) ?? url
 			DispatchQueue.main.async {
 				self._resumingImportIDs.remove(dl.id)
@@ -376,7 +376,7 @@ extension DownloadManager: URLSessionDownloadDelegate {
 		}
 		FR.handlePackageFile(url, download: dl) { err in
 			if let err {
-				if err is QuillNotReadyError {
+				if err is KwillNotReadyError {
 					self._resumingImportIDs.remove(dl.id)
 					self._savePendingIndex()
 					Task { @MainActor in
@@ -427,7 +427,7 @@ extension DownloadManager: URLSessionDownloadDelegate {
 				}
 			} else {
 				self._removePending(id: dl.id)
-				NotificationCenter.default.post(name: Notification.Name("Quill.didImportApp"), object: dl.importedUUID)
+				NotificationCenter.default.post(name: Notification.Name("Kwill.didImportApp"), object: dl.importedUUID)
 				let importedUUID = dl.importedUUID
 				Task { @MainActor in
 					if let importedUUID {
