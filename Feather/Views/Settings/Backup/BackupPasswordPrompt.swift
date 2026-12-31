@@ -4,6 +4,7 @@
 //
 
 import SwiftUI
+import UIKit
 import NimbleViews
 
 struct BackupPasswordPrompt: View {
@@ -19,6 +20,7 @@ struct BackupPasswordPrompt: View {
 	@State private var _isWorking = false
 	@State private var _errorMessage = ""
 	@State private var _shake: CGFloat = 0
+	@State private var _focusConfirmation = false
 	
 	private var _isValid: Bool {
 		if needsConfirmation {
@@ -50,14 +52,24 @@ struct BackupPasswordPrompt: View {
 					PasswordField(
 						text: $_password,
 						placeholder: .localized("Password"),
-						status: _passwordStatus
+						status: _passwordStatus,
+						autoFocus: true,
+						onSubmit: {
+							if needsConfirmation {
+								_focusConfirmation = true
+							} else {
+								_submit()
+							}
+						}
 					)
 					.offset(x: _shake)
 					if needsConfirmation {
 						PasswordField(
 							text: $_confirmation,
 							placeholder: .localized("Confirm Password"),
-							status: _confirmationStatus
+							status: _confirmationStatus,
+							autoFocus: _focusConfirmation,
+							onSubmit: _submit
 						)
 						.offset(x: _shake)
 					}
@@ -90,6 +102,11 @@ struct BackupPasswordPrompt: View {
 			}
 			.disabled(_isWorking)
 			.interactiveDismissDisabled(_isWorking)
+			.onChange(of: _password) { value in
+				if !value.isEmpty, !_errorMessage.isEmpty {
+					_errorMessage = ""
+				}
+			}
 		}
 	}
 	
@@ -107,7 +124,9 @@ struct BackupPasswordPrompt: View {
 			let error = await check?(password)
 			_isWorking = false
 			if let error {
+				_password = ""
 				_errorMessage = error
+				UIImpactFeedbackGenerator(style: .rigid).impactOccurred()
 				if !reduceMotion {
 					withAnimation(.linear(duration: 0.06).repeatCount(5, autoreverses: true)) {
 						_shake = 10
