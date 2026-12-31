@@ -22,8 +22,12 @@ struct SigningMemory {
 		var entitlements: String?
 	}
 	
-	private static var _root: URL {
+	static var folder: URL {
 		URL.applicationSupportDirectory.appendingPathComponent("SigningMemory", isDirectory: true)
+	}
+
+	private static var _root: URL {
+		folder
 	}
 	
 	private static func _folder(for identifier: String, signed: Bool) -> URL {

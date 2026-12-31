@@ -19,6 +19,7 @@ struct LibraryView: View {
 	@State private var _selectedSigningAppPresenting: AnyApp?
 	@State private var _selectedInstallAppPresenting: AnyApp?
 	@State private var _isImportingPresenting = false
+	@State private var _isRestoringBackup = false
 	@State private var _isAwaitingImport = false
 	@State private var _isDownloadingPresenting = false
 	@State private var _alertDownloadString: String = "" // for _isDownloadingPresenting
@@ -108,6 +109,11 @@ struct LibraryView: View {
 						} description: {
 							Text(.localized("Get started by importing your first IPA file."))
 						} actions: {
+							Button {
+								_isRestoringBackup = true
+							} label: {
+								NBButton(.localized("Restore from Backup"), style: .text)
+							}
 							Menu {
 								_importActions()
 							} label: {
@@ -179,6 +185,9 @@ struct LibraryView: View {
 			.fullScreenCover(item: $_selectedSigningAppPresenting) { app in
 				SigningView(app: app.base)
 					.compatNavigationTransition(id: app.base.uuid ?? "", ns: _namespace)
+			}
+			.fullScreenCover(isPresented: $_isRestoringBackup) {
+				BackupRestorePickerView()
 			}
 			.sheet(isPresented: $_isImportingPresenting) {
 				FileImporterRepresentableView(
@@ -361,6 +370,9 @@ extension LibraryView {
 		}
 		Button(.localized("Import from URL"), systemImage: "globe") {
 			_isDownloadingPresenting = true
+		}
+		Button(.localized("Restore from Backup"), systemImage: "square.and.arrow.down") {
+			_isRestoringBackup = true
 		}
 		if !_archives.isEmpty {
 			Menu(String.localized("From Archive"), systemImage: "archivebox") {

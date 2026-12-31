@@ -34,6 +34,9 @@ struct SettingsView: View {
 					NavigationLink(destination: AppearanceView()) {
 						Label(.localized("Appearance"), systemImage: "paintbrush")
 					}
+					NavigationLink(destination: BackupRestoreView()) {
+						Label(.localized("Backup & Restore"), systemImage: "externaldrive")
+					}
 					NavigationLink(destination: ResetView()) {
 						Label(.localized("Reset"), systemImage: "trash")
 					}

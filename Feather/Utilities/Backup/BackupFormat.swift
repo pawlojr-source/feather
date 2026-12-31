@@ -1,0 +1,177 @@
+//
+//  BackupFormat.swift
+//  Quill
+//
+
+import Foundation
+
+enum BackupError: LocalizedError {
+	case notABackup
+	case unsupportedVersion(Int)
+	case badHeader
+	case wrongPasswordOrDamaged
+	case damagedData
+	case passwordTooShort
+	case weakKDF
+	case unsafeArchive
+	case insufficientSpace
+	case changedDuringBackup
+	
+	var errorDescription: String? {
+		switch self {
+		case .notABackup:
+			.localized("That file isn't a Quill backup.")
+		case .unsupportedVersion(let version):
+			String.localized("This backup uses format version %@, which this version of Quill can't read.", arguments: "\(version)")
+		case .badHeader:
+			.localized("This backup file is damaged.")
+		case .wrongPasswordOrDamaged:
+			.localized("The password is wrong or the backup file is damaged.")
+		case .damagedData:
+			.localized("The backup file is damaged or incomplete.")
+		case .passwordTooShort:
+			.localized("Use a password with at least %@ characters.", arguments: "\(BackupCrypto.minimumPasswordLength)")
+		case .weakKDF:
+			.localized("This backup uses unsupported encryption settings.")
+		case .unsafeArchive:
+			.localized("This backup contains unsafe file paths.")
+		case .insufficientSpace:
+			.localized("There isn't enough free space to do this safely.")
+		case .changedDuringBackup:
+			.localized("Something changed while the backup was being made. Try again.")
+		}
+	}
+}
+
+struct BackupManifest: Codable {
+	static let currentVersion = 1
+	
+	var formatVersion: Int
+	var createdAt: Date
+	var appVersion: String?
+	var includesApps: Bool
+	var includesDeveloperAccountKey: Bool
+	var certificates: [BackupCertificateRecord]
+	var standaloneP12s: [BackupStandaloneP12]
+	var sources: [BackupSourceRecord]
+	var settings: BackupSettingsPayload
+	var apps: [BackupAppRecord]
+	var appMetadata: [BackupAppMetadataRecord]
+	var developerAccountKey: Data?
+	var entries: [BackupEntry]
+	
+	var totalPayloadSize: UInt64 {
+		entries.reduce(0) { total, entry in
+			let (sum, overflow) = total.addingReportingOverflow(entry.size)
+			return overflow ? UInt64.max : sum
+		}
+	}
+	
+	var appsSize: UInt64 {
+		entries.reduce(0) { total, entry in
+			guard entry.kind == .signedApp || entry.kind == .unsignedApp || entry.kind == .archive else {
+				return total
+			}
+			let (sum, overflow) = total.addingReportingOverflow(entry.size)
+			return overflow ? UInt64.max : sum
+		}
+	}
+	
+	var signingMemoryKeys: Set<String> {
+		Set(entries.compactMap { entry -> String? in
+			guard entry.kind == .signingMemory else { return nil }
+			let parts = entry.path.split(separator: "/", maxSplits: 2, omittingEmptySubsequences: false)
+			guard parts.count >= 2 else { return nil }
+			return "\(parts[0])/\(parts[1])"
+		})
+	}
+}
+
+struct BackupSettingsPayload: Codable {
+	var values: [String: Data]
+}
+
+struct BackupCertificateRecord: Codable {
+	var uuid: String
+	var date: Date
+	var password: String?
+	var nickname: String?
+	var ppQCheck: Bool
+	var expiration: Date
+	var revoked: Bool?
+	var isDefault: Bool?
+	var p12Fingerprint: String?
+}
+
+struct BackupStandaloneP12: Codable {
+	var filename: String
+	var password: String
+	var secretName: String
+}
+
+struct BackupSourceRecord: Codable {
+	var identifier: String
+	var date: Date
+	var name: String?
+	var sourceURL: URL?
+	var iconURL: URL?
+}
+
+enum BackupAppKind: String, Codable {
+	case imported
+	case signed
+}
+
+struct BackupAppRecord: Codable {
+	var kind: BackupAppKind
+	var uuid: String
+	var date: Date
+	var identifier: String?
+	var name: String?
+	var version: String?
+	var icon: String?
+	var sourceURL: URL?
+	var certificateUUID: String?
+}
+
+struct BackupAppMetadataRecord: Codable {
+	var appKind: String
+	var appUUID: String
+	var createdAt: Date
+	var sourceAppDownloadURL: URL?
+	var sourceAppIdentifier: String
+	var sourceAppName: String?
+	var sourceAppVersion: String?
+	var sourceAppVersionDate: Date?
+	var sourceRepositoryIdentifier: String?
+	var sourceRepositoryName: String?
+	var sourceRepositoryURL: URL?
+	var sourceVersionID: String
+	var updatedAt: Date
+}
+
+enum BackupEntryKind: String, Codable, CaseIterable {
+	case certificate
+	case standaloneP12
+	case signingMemory
+	case signedApp
+	case unsignedApp
+	case archive
+}
+
+struct BackupEntry: Codable, Hashable {
+	var kind: BackupEntryKind
+	var ownerUUID: String?
+	var path: String
+	var size: UInt64
+}
+
+struct BackupRestoreResult {
+	var certificates: Int
+	var sources: Int
+	var apps: Int
+	var signingMemories: Int
+	var settings: Int
+	var developerAccountKey: Bool
+	var skipped: Int
+}

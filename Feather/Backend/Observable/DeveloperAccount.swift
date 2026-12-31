@@ -153,6 +153,11 @@ final class DeveloperAccount: ObservableObject {
 		isLinked = false
 	}
 	
+	/// Updates the linked state after a backup restore changes the secret store.
+	func refreshLinkState() {
+		isLinked = SecretStore.read(Self._keyName) != nil
+	}
+
 	// MARK: Certificates
 	
 	/// The .p12 to make profiles with: any in Quill that's on the account, lasting longest first.

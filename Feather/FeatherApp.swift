@@ -172,6 +172,7 @@ class AppDelegate: NSObject, UIApplicationDelegate {
 		_createPipeline()
 		_createDocumentsDirectories()
 		LocalCertificate.syncBackup()
+		BackupStaging.cleanupInterrupted()
 		ResetView.clearWorkCache()
 		_addDefaultCertificates()
 		return true

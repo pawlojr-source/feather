@@ -40,6 +40,17 @@ class OptionsManager: ObservableObject {
 		options = Options.defaultOptions
 		saveOptions()
 	}
+
+	/// Reloads options after a restore changes the stored data.
+	func reload() {
+		guard
+			let data = UserDefaults.standard.data(forKey: _key),
+			let savedOptions = Options.decode(data)
+		else {
+			return
+		}
+		options = savedOptions
+	}
 }
 
 // MARK: - Options
