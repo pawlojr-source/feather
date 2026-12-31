@@ -29,12 +29,21 @@ final class InstallCoordinator: ObservableObject {
 	private init() {}
 	
 	/// One install in flight: its view model, its server and its timers.
+	@MainActor
 	private final class _Attempt {
 		let viewModel: InstallerStatusViewModel
 		let installer: ServerInstaller?
 		var cancellables: [AnyCancellable] = []
 		var watchdog: Task<Void, Never>?
 		var poll: Task<Void, Never>?
+		/// The last time this install got anywhere
+		var lastMovement = Date()
+		/// Packaging is over; what follows depends on iOS or the network
+		var isPackaged = false
+		/// The person was told that packaging is taking a while
+		var saidSlow = false
+		/// iOS reported some progress of its own
+		var hasStartedInstalling = false
 		
 		init(viewModel: InstallerStatusViewModel, installer: ServerInstaller?) {
 			self.viewModel = viewModel
@@ -64,9 +73,9 @@ final class InstallCoordinator: ObservableObject {
 	func startInstall(_ app: AppInfoPresentable) {
 		guard let uuid = app.uuid, let name = app.name else { return }
 		let center = AppActivityCenter.shared
-		if let existing = center.activity(forAppUUID: uuid), existing.stage == .installing {
-			// already on it
-			return
+		if let existing = center.activity(forAppUUID: uuid), !existing.isSettled {
+			// already on it, unless it's the one waiting for the person
+			guard case .needsYou = existing.stage else { return }
 		}
 		let activity = center.registerInstall(appUUID: uuid, name: name, linkedApp: app)
 		install(app, activity: activity, ownsTurn: false)
@@ -80,7 +89,7 @@ final class InstallCoordinator: ObservableObject {
 			return
 		}
 		Task { @MainActor in
-			await AppActivityCenter.shared.acquireSignTurn(activity.id)
+			guard await AppActivityCenter.shared.acquireSignTurn(activity.id) else { return }
 			self._install(app: app, activity: activity)
 		}
 	}
@@ -89,6 +98,11 @@ final class InstallCoordinator: ObservableObject {
 	
 	private func _install(app: AppInfoPresentable, activity: AppActivity) {
 		let center = AppActivityCenter.shared
+		guard _isAlive(app) else {
+			// deleted from the Library while it waited
+			center.remove(activity.id)
+			return
+		}
 		center.installing(activity.id)
 		
 		guard app.identifier != Bundle.main.bundleIdentifier! || _installationMethod == 1 else {
@@ -101,7 +115,13 @@ final class InstallCoordinator: ObservableObject {
 		}
 		
 		guard QuillReadiness.snapshotInstallReady else {
-			center.needsYou(activity.id, message: .localized("Quill needs installation set up before it can continue."))
+			let uuid = app.uuid ?? ""
+			center.needsYou(
+				activity.id,
+				message: .localized("Quill needs installation set up before it can continue.")
+			) { [weak self] in
+				self?.retryInstall(uuid: uuid)
+			}
 			center.releaseSignTurn(activity.id)
 			QuillReadiness.shared.presentBlocked(requireInstall: true)
 			return
@@ -171,6 +191,7 @@ final class InstallCoordinator: ObservableObject {
 		guard _isAlive(app) else {
 			_fail(
 				activity,
+				attempt: nil,
 				appUUID: activity.appUUID ?? "",
 				message: .localized("This app is no longer in the Library, so it can't be installed.")
 			)
@@ -191,6 +212,7 @@ final class InstallCoordinator: ObservableObject {
 			} catch {
 				_fail(
 					activity,
+					attempt: nil,
 					appUUID: appUUID,
 					message: .localized("Quill couldn't start the server it needs to install. %@", arguments: String(describing: error))
 				)
@@ -212,22 +234,31 @@ final class InstallCoordinator: ObservableObject {
 			viewModel.$packageProgress
 				.receive(on: DispatchQueue.main)
 				.sink { [weak self] progress in
-					guard let self else { return }
-					self._packageProgress(progress, activity: activity)
+					guard let self, let current = self._attempt, current.viewModel === viewModel else { return }
+					self._packageProgress(progress, activity: activity, attempt: current)
+				},
+			viewModel.$uploadProgress
+				.receive(on: DispatchQueue.main)
+				.sink { [weak self] progress in
+					guard let self, let current = self._attempt, current.viewModel === viewModel else { return }
+					self._uploadProgress(progress, activity: activity, attempt: current)
 				},
 			viewModel.$installProgress
 				.receive(on: DispatchQueue.main)
 				.sink { [weak self] progress in
-					guard let self else { return }
-					self._installProgress(progress, activity: activity)
+					guard let self, let current = self._attempt, current.viewModel === viewModel else { return }
+					self._installProgress(progress, activity: activity, attempt: current)
 				}
 		]
+		_watch(attempt, snapshot: snapshot, activity: activity)
 		
 		Task { @MainActor in
 			do {
 				let handler = ArchiveHandler(app: app, viewModel: viewModel)
 				try await handler.move()
 				let packageUrl = try await handler.archive(compressed: false)
+				attempt.isPackaged = true
+				attempt.lastMovement = Date()
 				
 				if isIdevice {
 					let proxy = await InstallationProxy(viewModel: viewModel)
@@ -241,11 +272,16 @@ final class InstallCoordinator: ObservableObject {
 				installer?.packageUrl = packageUrl
 				viewModel.status = .ready
 			} catch {
+				// a late error must not disturb whatever is installing by now
+				guard self._attempt === attempt else { return }
 				HeartbeatManager.shared.start(true)
 				self._fail(
 					activity,
+					attempt: attempt,
 					appUUID: appUUID,
-					message: .localized("Quill couldn't package the app for installing. %@", arguments: String(describing: error))
+					message: attempt.isPackaged
+						? .localized("Quill couldn't install the app. %@", arguments: String(describing: error))
+						: .localized("Quill couldn't package the app for installing. %@", arguments: String(describing: error))
 				)
 			}
 		}
@@ -260,7 +296,13 @@ final class InstallCoordinator: ObservableObject {
 		attempt: _Attempt
 	) {
 		let center = AppActivityCenter.shared
-		_watchdog(status, snapshot: snapshot, activity: activity, attempt: attempt)
+		attempt.lastMovement = Date()
+		if case .none = status {
+			// packaging; the package progress drives the card
+			return
+		}
+		// the last step's bar says nothing about this one
+		activity.progress = nil
 		
 		switch status {
 		case .sendingPayload, .installing, .completed:
@@ -271,7 +313,6 @@ final class InstallCoordinator: ObservableObject {
 		
 		switch status {
 		case .none:
-			// packaging; the package progress drives the card
 			break
 			
 		case .ready:
@@ -280,7 +321,7 @@ final class InstallCoordinator: ObservableObject {
 			center.installDetail(activity.id, note: .localized("Handing over to iOS"))
 			if _serverMethod == 0, ServerInstaller.getUrl("server", ext: "crt") == nil {
 				// Fully Local needs its certificate before iOS will talk to us
-				_stall(activity, snapshot: snapshot, installer: installer, offerServerSwitch: true)
+				_stall(activity, snapshot: snapshot, attempt: attempt, offerServerSwitch: true)
 				return
 			}
 			if _serverMethod == 0 {
@@ -301,7 +342,10 @@ final class InstallCoordinator: ObservableObject {
 		case .installing:
 			center.installDetail(activity.id, note: .localized("iOS is installing"))
 			if attempt.poll == nil, let bundleID = snapshot.identifier {
-				attempt.poll = _startPolling(bundleID: bundleID, viewModel: attempt.viewModel)
+				attempt.poll = _startPolling(bundleID: bundleID, viewModel: attempt.viewModel) { [weak attempt] in
+					attempt?.lastMovement = Date()
+					attempt?.hasStartedInstalling = true
+				}
 			}
 			
 		case .completed:
@@ -323,58 +367,66 @@ final class InstallCoordinator: ObservableObject {
 			center.done(activity.id, note: .localized("Installed"))
 			
 		case .broken(let error):
-			_fail(activity, appUUID: snapshot.uuid ?? "", message: error.localizedDescription)
+			_fail(activity, attempt: attempt, appUUID: snapshot.uuid ?? "", message: error.localizedDescription)
 		}
 	}
 	
-	private func _packageProgress(_ progress: Double, activity: AppActivity) {
-		guard let attempt = _attempt, case .none = attempt.viewModel.status else { return }
-		activity.progress = progress
-		activity.moved()
+	private func _packageProgress(_ progress: Double, activity: AppActivity, attempt: _Attempt) {
+		guard case .none = attempt.viewModel.status else { return }
+		_moved(to: progress, activity: activity, attempt: attempt)
+		if attempt.saidSlow, Date().timeIntervalSince(attempt.lastMovement) < 1 {
+			attempt.saidSlow = false
+			activity.progressNote = .localized("Packaging the app")
+		}
 	}
 	
-	private func _installProgress(_ progress: Double, activity: AppActivity) {
-		guard let attempt = _attempt, case .installing = attempt.viewModel.status else { return }
+	/// Only the iDevice method reports this
+	private func _uploadProgress(_ progress: Double, activity: AppActivity, attempt: _Attempt) {
+		guard case .sendingPayload = attempt.viewModel.status else { return }
+		_moved(to: progress, activity: activity, attempt: attempt)
+	}
+	
+	private func _installProgress(_ progress: Double, activity: AppActivity, attempt: _Attempt) {
+		guard case .installing = attempt.viewModel.status else { return }
+		_moved(to: progress, activity: activity, attempt: attempt)
+	}
+	
+	/// Hearing the same number again isn't progress.
+	private func _moved(to progress: Double, activity: AppActivity, attempt: _Attempt) {
+		guard progress > 0, activity.progress != progress else { return }
 		activity.progress = progress
 		activity.moved()
+		attempt.lastMovement = Date()
 	}
 	
 	// MARK: Keeping an eye on the time
 	
-	/// Every wait has a way out: if a step that depends on iOS or the network
-	/// goes quiet for two minutes, the card says it's stuck.
-	private func _watchdog(
-		_ status: InstallerStatusViewModel.InstallerStatus,
-		snapshot: _AppSnapshot,
-		activity: AppActivity,
-		attempt: _Attempt
-	) {
-		attempt.watchdog?.cancel()
-		
-		let installer = attempt.installer
-		let tracksActivity: Bool
-		switch status {
-		case .sendingPayload:
-			tracksActivity = installer != nil
-		case .ready, .sendingManifest:
-			tracksActivity = false
-		case .installing, .completed, .broken, .none:
-			return
-		}
-		
-		let started = Date()
-		attempt.watchdog = Task { @MainActor in
+	/// Two minutes without any movement means something is wrong. Packaging is
+	/// the exception: it happens on this device and can be slow with a big app,
+	/// so it's only mentioned, and it keeps its turn until it's really over.
+	/// Everything after that fails, so the next app gets its turn.
+	private func _watch(_ attempt: _Attempt, snapshot: _AppSnapshot, activity: AppActivity) {
+		attempt.watchdog = Task { @MainActor [weak self, weak attempt] in
 			while !Task.isCancelled {
 				try? await Task.sleep(nanoseconds: 1_000_000_000)
-				guard !Task.isCancelled else { return }
-				let last = tracksActivity
-					? max(started, installer?.lastActivity ?? started)
-					: started
-				if Date().timeIntervalSince(last) >= 120 {
-					guard !activity.isSettled else { return }
-					self._stall(activity, snapshot: snapshot, installer: installer, offerServerSwitch: false)
-					return
+				guard !Task.isCancelled, let self, let attempt, self._attempt === attempt else { return }
+				
+				var last = attempt.lastMovement
+				if case .sendingPayload = attempt.viewModel.status, let installer = attempt.installer {
+					last = max(last, installer.lastActivity)
 				}
+				guard Date().timeIntervalSince(last) >= 120 else { continue }
+				
+				if !attempt.isPackaged {
+					if !attempt.saidSlow {
+						attempt.saidSlow = true
+						activity.progressNote = .localized("Taking longer than usual")
+						activity.log.note("Packaging is taking longer than usual")
+					}
+					continue
+				}
+				self._stall(activity, snapshot: snapshot, attempt: attempt, offerServerSwitch: false)
+				return
 			}
 		}
 	}
@@ -383,9 +435,21 @@ final class InstallCoordinator: ObservableObject {
 	private func _stall(
 		_ activity: AppActivity,
 		snapshot: _AppSnapshot,
-		installer: ServerInstaller?,
+		attempt: _Attempt,
 		offerServerSwitch: Bool
 	) {
+		if case .installing = attempt.viewModel.status {
+			_fail(
+				activity,
+				attempt: attempt,
+				appUUID: snapshot.uuid ?? "",
+				message: attempt.hasStartedInstalling
+					? .localized("iOS started installing, then stopped making progress. Check your Home Screen before trying again.")
+					: .localized("iOS didn't start installing. An older copy may already be installed. It may have been signed differently; iOS won't replace it, so it has to be deleted first, which erases its data.")
+			)
+			return
+		}
+		
 		let relation = InstalledAppTracker.shared.relation(bundleID: snapshot.identifier, version: snapshot.version)
 		let extra: String
 		switch relation {
@@ -397,8 +461,8 @@ final class InstallCoordinator: ObservableObject {
 			extra = ""
 		}
 		
-		let verdict = installer?.log.verdict ?? .localized("The install stopped responding.")
-		_fail(activity, appUUID: snapshot.uuid ?? "", message: verdict + extra)
+		let verdict = attempt.installer?.log.verdict ?? .localized("The install stopped responding.")
+		_fail(activity, attempt: attempt, appUUID: snapshot.uuid ?? "", message: verdict + extra)
 		
 		if offerServerSwitch {
 			let uuid = snapshot.uuid ?? ""
@@ -406,19 +470,21 @@ final class InstallCoordinator: ObservableObject {
 				title: .localized("Switch to Semi Local"),
 				action: { [weak self] in
 					UserDefaults.standard.set(1, forKey: "Feather.serverMethod")
-					self?._retryInstall(uuid: uuid)
+					self?.retryInstall(uuid: uuid)
 				}
 			)
 		}
 	}
 	
-	/// Watching iOS finish the install, with its own way out if it never starts
-	/// or never moves.
-	private func _startPolling(bundleID: String, viewModel: InstallerStatusViewModel) -> Task<Void, Never> {
+	/// Watches iOS finish the install, and says whenever iOS gets any further.
+	private func _startPolling(
+		bundleID: String,
+		viewModel: InstallerStatusViewModel,
+		onMovement: @escaping @MainActor @Sendable () -> Void
+	) -> Task<Void, Never> {
 		Task.detached(priority: .background) {
 			var hasStarted = false
 			var lastProgress = 0.0
-			var lastChange = Date()
 			
 			while !Task.isCancelled {
 				let rawProgress = await UIApplication.installProgress(for: bundleID) ?? 0.0
@@ -428,19 +494,7 @@ final class InstallCoordinator: ObservableObject {
 				}
 				if abs(rawProgress - lastProgress) > 0.0001 {
 					lastProgress = rawProgress
-					lastChange = Date()
-				}
-				if Date().timeIntervalSince(lastChange) > 120, !hasStarted {
-					await MainActor.run {
-						viewModel.status = .broken(NSError(domain: "QuillInstall", code: 1, userInfo: [NSLocalizedDescriptionKey: String.localized("iOS didn't start installing. An older copy may already be installed. It may have been signed differently; iOS won't replace it, so it has to be deleted first, which erases its data.")]))
-					}
-					break
-				}
-				if Date().timeIntervalSince(lastChange) > 120, hasStarted, rawProgress > 0 {
-					await MainActor.run {
-						viewModel.status = .broken(NSError(domain: "QuillInstall", code: 2, userInfo: [NSLocalizedDescriptionKey: String.localized("Installing stopped making progress.")]))
-					}
-					break
+					await onMovement()
 				}
 				
 				let progress = await hasStarted
@@ -468,7 +522,11 @@ final class InstallCoordinator: ObservableObject {
 	
 	// MARK: Endings
 	
-	private func _fail(_ activity: AppActivity, appUUID: String, message: String) {
+	private func _fail(_ activity: AppActivity, attempt: _Attempt?, appUUID: String, message: String) {
+		if let attempt, attempt !== _attempt {
+			// this install was already given up on; another may be running by now
+			return
+		}
 		// the install log, when the install got far enough to make one
 		if let url = _attempt?.installer?.log.fileURL {
 			activity.logExtras = [url]
@@ -483,21 +541,20 @@ final class InstallCoordinator: ObservableObject {
 		
 		AppActivityCenter.shared.releaseSignTurn(activity.id)
 		AppActivityCenter.shared.failed(activity.id, message: message) { [weak self] in
-			self?._retryInstall(uuid: appUUID)
+			self?.retryInstall(uuid: appUUID)
 		}
 	}
 	
-	/// Try Again after an install went wrong. The app may have been deleted
-	/// while the card was showing what happened.
-	func _retryInstall(uuid: String) {
+	/// Try Again after an install went wrong, or Continue once setup is done. The
+	/// app may have been deleted while the card was showing what happened.
+	func retryInstall(uuid: String) {
 		let center = AppActivityCenter.shared
 		guard
-			let app: AppInfoPresentable = Storage.shared.getSigned(uuid) ?? Storage.shared.getImported(uuid),
+			let app = Storage.shared.getLibraryApp(uuid),
 			let name = app.name
 		else {
 			let activity = center.registerInstall(appUUID: uuid, name: .localized("Unknown"), linkedApp: nil)
 			center.failed(activity.id, message: .localized("This app is no longer in the Library, so it can't be installed."))
-			center.releaseSignTurn(activity.id)
 			return
 		}
 		

@@ -56,10 +56,12 @@ final class AppActivity: ObservableObject, Identifiable {
 	@Published var lastMovement = Date()
 	/// Steps this app has already finished, in the order they happened
 	@Published private(set) var stepsDone: [String] = []
-	/// The user asked to stop seeing this activity; never cancels anything
-	@Published private(set) var isCleared = false
 	/// What Try Again does, when there is a way out
 	var retry: (() -> Void)?
+	/// What Continue does while the app needs the person
+	var onContinue: (() -> Void)?
+	/// Tidies up what was only kept for Try Again, once the card is cleared
+	var onClear: (() -> Void)?
 	/// A second way out, offered beside Try Again when it makes sense
 	@Published var secondary: (title: String, action: () -> Void)?
 	
@@ -134,11 +136,6 @@ final class AppActivity: ObservableObject, Identifiable {
 	func moved() {
 		lastMovement = Date()
 	}
-	
-	/// The user asked to stop seeing this activity. Never cancels anything.
-	func clear() {
-		isCleared = true
-	}
 }
 
 /// The single place that knows what Quill is doing to which app.
@@ -154,7 +151,7 @@ final class AppActivityCenter: ObservableObject {
 	
 	/// The one app allowed to sign and install right now, by activity id
 	private var _turnID: String?
-	private var _turnWaiters: [(id: String, resume: CheckedContinuation<Void, Never>?)] = []
+	private var _turnWaiters: [(id: String, resume: CheckedContinuation<Bool, Never>)] = []
 	
 	private init() {}
 	
@@ -165,12 +162,11 @@ final class AppActivityCenter: ObservableObject {
 	var frontActivity: AppActivity? {
 		if
 			let pinnedID,
-			let pinned = activities.first(where: { $0.id == pinnedID && !$0.isCleared })
+			let pinned = activities.first(where: { $0.id == pinnedID })
 		{
 			return pinned
 		}
-		return activities.first(where: { !$0.isCleared && !$0.isSettled })
-			?? activities.first(where: { !$0.isCleared })
+		return activities.first(where: { !$0.isSettled }) ?? activities.first
 	}
 	
 	func activity(for id: String) -> AppActivity? {
@@ -178,7 +174,22 @@ final class AppActivityCenter: ObservableObject {
 	}
 	
 	func activity(forAppUUID uuid: String) -> AppActivity? {
-		activities.first(where: { $0.appUUID == uuid && !$0.isCleared })
+		let matches = activities.filter { $0.appUUID == uuid }
+		return matches.first(where: { !$0.isSettled }) ?? matches.first
+	}
+	
+	/// The activity still working on this app. One that already ended makes way,
+	/// so new work always starts on a fresh card.
+	private func _working(id: String, appUUID: String? = nil) -> AppActivity? {
+		let matches = activities.filter {
+			$0.id == id || (appUUID != nil && $0.appUUID == appUUID)
+		}
+		let working = matches.filter { !$0.isSettled }
+		if let found = working.first(where: { $0.id == id }) ?? working.first {
+			return found
+		}
+		matches.forEach { _remove($0) }
+		return nil
 	}
 	
 	// MARK: Registration
@@ -187,7 +198,7 @@ final class AppActivityCenter: ObservableObject {
 	/// step of the same app updates the same card.
 	@discardableResult
 	func registerDownload(_ download: Download) -> AppActivity {
-		if let existing = activity(for: download.id) {
+		if let existing = _working(id: download.id) {
 			return existing
 		}
 		
@@ -213,7 +224,7 @@ final class AppActivityCenter: ObservableObject {
 		appUUID: String,
 		linkedApp: AppInfoPresentable?
 	) -> AppActivity {
-		if let existing = activity(for: id) ?? activity(forAppUUID: appUUID) {
+		if let existing = _working(id: id, appUUID: appUUID) {
 			_keepIdentity(existing, appUUID: appUUID, name: name, linkedApp: linkedApp)
 			return existing
 		}
@@ -242,6 +253,8 @@ final class AppActivityCenter: ObservableObject {
 		name: String?,
 		linkedApp: AppInfoPresentable?
 	) {
+		// Library cells look activities up by app, so they have to look again
+		objectWillChange.send()
 		activity.appUUID = appUUID
 		if let linkedApp {
 			activity.linkedApp = linkedApp
@@ -333,14 +346,15 @@ final class AppActivityCenter: ObservableObject {
 	
 	/// An install that begins on its own, from a tap in the Library.
 	@discardableResult
-	func registerInstall(appUUID: String, name: String, linkedApp: AppInfoPresentable) -> AppActivity {
-		if let existing = activity(forAppUUID: appUUID) {
+	func registerInstall(appUUID: String, name: String, linkedApp: AppInfoPresentable?) -> AppActivity {
+		let id = "QuillInstall_\(appUUID)"
+		if let existing = _working(id: id, appUUID: appUUID) {
 			_keepIdentity(existing, appUUID: appUUID, name: name, linkedApp: linkedApp)
 			return existing
 		}
 		
 		let activity = AppActivity(
-			id: "QuillInstall_\(appUUID)",
+			id: id,
 			name: name,
 			stage: .installing,
 			appUUID: appUUID,
@@ -365,6 +379,7 @@ final class AppActivityCenter: ObservableObject {
 		
 		Task { @MainActor in
 			try? await Task.sleep(nanoseconds: 4_000_000_000)
+			guard case .done = activity.stage else { return }
 			self._remove(activity)
 		}
 	}
@@ -378,25 +393,47 @@ final class AppActivityCenter: ObservableObject {
 		activity.progressNote = nil
 		activity.retry = retry
 		activity.log.failed(message)
+		_reveal(activity)
 	}
 	
-	/// Quill can't continue without the person using it; the text says what's needed.
-	func needsYou(_ id: String, message: String) {
+	/// Quill can't continue without the person using it; the text says what's needed
+	/// and `onContinue` picks the work up again afterwards.
+	func needsYou(_ id: String, message: String, onContinue: @escaping () -> Void) {
 		guard let activity = activity(for: id), !activity.isSettled else { return }
+		activity.onContinue = onContinue
 		activity.stage = .needsYou(message)
 		activity.progress = nil
 		activity.progressNote = nil
 		activity.log.note(message)
+		_reveal(activity)
+	}
+	
+	/// Hiding was for the work going well; a problem has to be seen.
+	private func _reveal(_ activity: AppActivity) {
+		pinnedID = activity.id
+		isCardHidden = false
 	}
 	
 	/// The work stopped without a story to tell, like a cancelled download.
 	func remove(_ id: String) {
 		guard let activity = activity(for: id) else { return }
-		if _turnID == activity.id {
-			releaseSignTurn(activity.id)
-		}
-		_turnWaiters.removeAll { $0.id == activity.id }
 		_remove(activity)
+	}
+	
+	/// The user is finished with a card that failed or needs them.
+	func clear(_ activity: AppActivity) {
+		let tidyUp = activity.onClear
+		activity.onClear = nil
+		_remove(activity)
+		tidyUp?()
+	}
+	
+	/// Runs the activity's Continue, after the user did what was needed.
+	func resume(_ activity: AppActivity) {
+		guard case .needsYou = activity.stage, let onContinue = activity.onContinue else { return }
+		activity.onContinue = nil
+		activity.stage = .preparing
+		onContinue()
 	}
 	
 	/// Runs the activity's Try Again, if there is one.
@@ -420,48 +457,54 @@ final class AppActivityCenter: ObservableObject {
 	
 	/// Moves to the next activity, so every waiting or failed card can be seen.
 	func showNext(after activity: AppActivity) {
-		let visible = activities.filter { !$0.isCleared }
-		guard !visible.isEmpty else { return }
-		
-		if let index = visible.firstIndex(where: { $0.id == activity.id }) {
-			pinnedID = visible[(index + 1) % visible.count].id
+		if let index = activities.firstIndex(where: { $0 === activity }) {
+			pinnedID = activities[(index + 1) % activities.count].id
 		} else {
-			pinnedID = visible.first?.id
+			pinnedID = activities.first?.id
 		}
 	}
 	
 	private func _remove(_ activity: AppActivity) {
-		activities.removeAll { $0.id == activity.id }
+		// an old card going away must not touch a newer one for the same app
+		guard let index = activities.firstIndex(where: { $0 === activity }) else { return }
+		activities.remove(at: index)
+		activity.onContinue = nil
 		if pinnedID == activity.id {
 			pinnedID = nil
 		}
-		if _turnID == activity.id {
-			releaseSignTurn(activity.id)
+		if activities.isEmpty {
+			// hiding lasts as long as the work it was meant for
+			isCardHidden = false
 		}
-		_turnWaiters.removeAll { $0.id == activity.id }
+		if let waiting = _turnWaiters.firstIndex(where: { $0.id == activity.id }) {
+			_turnWaiters.remove(at: waiting).resume.resume(returning: false)
+			_refreshWaitingStages()
+		}
+		releaseSignTurn(activity.id)
 	}
 	
 	// MARK: One at a time
 	
 	/// Takes the single sign-and-install turn. While this waits, the card
 	/// shows that the app is waiting its turn.
-	func acquireSignTurn(_ id: String) async {
-		if _turnID == nil || _turnID == id {
-			_turnID = id
-			return
+	/// - Returns: False if there is nothing to do: the app was removed while
+	/// waiting, or it already has the turn or a place in line
+	func acquireSignTurn(_ id: String) async -> Bool {
+		guard
+			activity(for: id) != nil,
+			_turnID != id,
+			!_turnWaiters.contains(where: { $0.id == id })
+		else {
+			return false
 		}
 		
-		if !_turnWaiters.contains(where: { $0.id == id }) {
-			_turnWaiters.append((id: id, resume: nil))
-		}
-		_refreshWaitingStages()
-		
-		await withCheckedContinuation { (continuation: CheckedContinuation<Void, Never>) in
-			if let index = _turnWaiters.firstIndex(where: { $0.id == id }) {
-				_turnWaiters[index].resume = continuation
+		return await withCheckedContinuation { (continuation: CheckedContinuation<Bool, Never>) in
+			if _turnID == nil {
+				_turnID = id
+				continuation.resume(returning: true)
 			} else {
-				// the turn was handed over while setting up
-				continuation.resume()
+				_turnWaiters.append((id: id, resume: continuation))
+				_refreshWaitingStages()
 			}
 		}
 	}
@@ -472,7 +515,7 @@ final class AppActivityCenter: ObservableObject {
 		if let next = _turnWaiters.first {
 			_turnWaiters.removeFirst()
 			_turnID = next.id
-			next.resume?.resume()
+			next.resume.resume(returning: true)
 		} else {
 			_turnID = nil
 		}
@@ -482,11 +525,11 @@ final class AppActivityCenter: ObservableObject {
 	private func _refreshWaitingStages() {
 		for (index, waiter) in _turnWaiters.enumerated() {
 			guard let activity = activity(for: waiter.id) else { continue }
-			switch activity.stage {
-			case .waiting, .preparing, .signing:
-				activity.stage = .waiting(position: index + 1)
-			default:
-				break
+			let stage = AppActivity.Stage.waiting(position: index + 1)
+			if activity.stage != stage {
+				activity.stage = stage
+				activity.progress = nil
+				activity.progressNote = nil
 			}
 		}
 	}

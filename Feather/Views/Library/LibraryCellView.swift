@@ -345,6 +345,7 @@ extension LibraryCellView {
 						FRInstallStatusPillView(installed: isInstalled)
 					}
 				}
+				.disabled(_isBeingInstalled)
 			} else {
 				Button {
 					_importedAction()
@@ -358,6 +359,13 @@ extension LibraryCellView {
 			}
 		}
 		.buttonStyle(.borderless)
+	}
+	
+	/// The card is already on it, so another tap would do nothing
+	private var _isBeingInstalled: Bool {
+		guard let activity = _activity else { return false }
+		if case .needsYou = activity.stage { return false }
+		return true
 	}
 	
 	private var _isUpdating: Bool {

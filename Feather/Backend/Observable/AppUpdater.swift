@@ -116,9 +116,7 @@ final class AppUpdater: ObservableObject {
 	/// Try Again for an update whose download went wrong. The app may have been
 	/// deleted while the card was showing what happened.
 	private func _restart(update: AppUpdate, oldUUID: String) {
-		let app: AppInfoPresentable? = Storage.shared.getSigned(oldUUID)
-			?? Storage.shared.getImported(oldUUID)
-		guard let app else {
+		guard let app = Storage.shared.getLibraryApp(oldUUID) else {
 			UIAlertController.showAlertWithOk(
 				title: .localized("App Deleted"),
 				message: .localized("This app is no longer in the Library, so the update can't be retried.")
@@ -236,7 +234,9 @@ final class AppUpdater: ObservableObject {
 			AppActivityCenter.shared.needsYou(
 				activity.id,
 				message: .localized("Quill needs signing set up before it can continue.")
-			)
+			) { [weak self] in
+				self?._retrySign(uuid: uuid, job: job, didSearch: false)
+			}
 			QuillReadiness.shared.presentBlocked(requireSigning: true)
 			return
 		}
@@ -245,7 +245,9 @@ final class AppUpdater: ObservableObject {
 			AppActivityCenter.shared.needsYou(
 				activity.id,
 				message: .localized("Quill needs installation set up before it can continue.")
-			)
+			) { [weak self] in
+				self?._retrySign(uuid: uuid, job: job, didSearch: false)
+			}
 			QuillReadiness.shared.presentBlocked(requireInstall: true)
 			return
 		}
@@ -282,7 +284,17 @@ final class AppUpdater: ObservableObject {
 		
 		// one app signs at a time; the card shows whose turn it is
 		Task { @MainActor in
-			await AppActivityCenter.shared.acquireSignTurn(activity.id)
+			guard await AppActivityCenter.shared.acquireSignTurn(activity.id) else {
+				// removed while it waited
+				self.busy.remove(job.uuid)
+				return
+			}
+			guard Storage.shared.getImported(uuid) != nil else {
+				// deleted from the Library while it waited
+				self.busy.remove(job.uuid)
+				AppActivityCenter.shared.remove(activity.id)
+				return
+			}
 			AppActivityCenter.shared.signing(activity.id)
 			self._signNow(
 				imported,
@@ -323,7 +335,7 @@ final class AppUpdater: ObservableObject {
 						activity.id,
 						message: message ?? String.localized("Signing failed.")
 					) { [weak self] in
-						self?._retrySign(uuid: uuid, job: job)
+						self?._retrySign(uuid: uuid, job: job, didSearch: true)
 					}
 					return
 				}
@@ -340,9 +352,9 @@ final class AppUpdater: ObservableObject {
 		}
 	}
 	
-	/// Try Again after a signing failure. The app may have been deleted while
-	/// the card was showing what happened.
-	private func _retrySign(uuid: String, job: Job) {
+	/// Try Again after a signing failure, or Continue once setup is done. The app
+	/// may have been deleted while the card was showing what happened.
+	private func _retrySign(uuid: String, job: Job, didSearch: Bool) {
 		guard let imported = Storage.shared.getImported(uuid) else {
 			let activity = AppActivityCenter.shared.registerSign(
 				id: job.activityID,
@@ -359,7 +371,7 @@ final class AppUpdater: ObservableObject {
 		
 		busy.insert(job.uuid)
 		let activity = _activity(for: job, linkedApp: imported)
-		_sign(imported, uuid: uuid, for: job, activity: activity, didSearch: true)
+		_sign(imported, uuid: uuid, for: job, activity: activity, didSearch: didSearch)
 	}
 	
 	private func _certificate(for identifier: String, remembered: String?) -> CertificatePair? {
@@ -389,9 +401,22 @@ final class AppUpdater: ObservableObject {
 		_awaitingSigning[uuid] = job
 		AppActivityCenter.shared.needsYou(
 			activity.id,
-			message: message ?? .localized("Quill needs you to pick how to sign this app; the signing screen is open.")
-		)
-		steps.append(.sign(uuid))
+			message: message ?? .localized("Open Library to pick how to sign this app.")
+		) { [weak self] in
+			guard let self else { return }
+			guard Storage.shared.getImported(uuid) != nil else {
+				self._awaitingSigning[uuid] = nil
+				AppActivityCenter.shared.failed(
+					activity.id,
+					message: .localized("This app is no longer in the Library, so it can't be signed.")
+				)
+				return
+			}
+			self._askToSign(uuid, for: job, activity: activity, message: message)
+		}
+		if !steps.contains(.sign(uuid)) {
+			steps.append(.sign(uuid))
+		}
 	}
 	
 	/// Finishes an update that was signed on the signing screen.
@@ -402,6 +427,15 @@ final class AppUpdater: ObservableObject {
 			let signedUUID,
 			let job = _awaitingSigning.removeValue(forKey: importedUUID)
 		else {
+			// signed by hand after all, so its card has nothing left to ask
+			let center = AppActivityCenter.shared
+			if
+				let importedUUID,
+				let activity = center.activity(forAppUUID: importedUUID),
+				case .needsYou = activity.stage
+			{
+				center.clear(activity)
+			}
 			return false
 		}
 		let activity = _activity(for: job)
@@ -422,6 +456,15 @@ final class AppUpdater: ObservableObject {
 		busy.remove(job.uuid)
 		UpdateManager.shared.clear(job.uuid)
 		
+		// from here the card belongs to the signed app, so its Library row shows the work
+		if let signed = Storage.shared.getSigned(signedUUID) {
+			AppActivityCenter.shared.attach(
+				id: activity.id,
+				appUUID: signedUUID,
+				name: signed.name,
+				linkedApp: signed
+			)
+		}
 		if let imported = Storage.shared.getImported(importedUUID) {
 			OriginalArchive.retire(imported)
 		}
@@ -447,7 +490,9 @@ final class AppUpdater: ObservableObject {
 			AppActivityCenter.shared.needsYou(
 				activity.id,
 				message: .localized("Quill needs installation set up before it can continue.")
-			)
+			) {
+				InstallCoordinator.shared.retryInstall(uuid: signedUUID)
+			}
 			QuillReadiness.shared.presentBlocked(requireInstall: true)
 			dropReplacedVersions()
 			return
@@ -504,6 +549,14 @@ extension Storage {
 		request.predicate = NSPredicate(format: "uuid == %@", uuid)
 		request.fetchLimit = 1
 		return try? context.fetch(request).first
+	}
+	
+	/// The app with this UUID, signed or not
+	func getLibraryApp(_ uuid: String) -> AppInfoPresentable? {
+		if let signed = getSigned(uuid) {
+			return signed
+		}
+		return getImported(uuid)
 	}
 	
 	/// Newest first

@@ -18,9 +18,11 @@ struct ProgressCardView: View {
 			if let front = _center.frontActivity {
 				if _center.isCardHidden {
 					ProgressPillView(activity: front)
+						.id(ObjectIdentifier(front))
 						.transition(.move(edge: .bottom).combined(with: .opacity))
 				} else {
 					ProgressCardBody(activity: front)
+						.id(ObjectIdentifier(front))
 						.transition(.move(edge: .bottom).combined(with: .opacity))
 				}
 			}
@@ -73,6 +75,16 @@ private struct ProgressCardBody: View {
 					.font(.caption)
 					.foregroundColor(.secondary)
 					.lineLimit(3)
+				if activity.onContinue != nil {
+					Button {
+						_center.resume(activity)
+					} label: {
+						Text(.localized("Continue"))
+							.font(.footnote.weight(.semibold))
+					}
+					.buttonStyle(.borderedProminent)
+					.controlSize(.mini)
+				}
 			default:
 				EmptyView()
 			}
@@ -234,7 +246,7 @@ private struct ProgressCardBody: View {
 	/// The other apps this one is queued behind or ahead of.
 	@ViewBuilder
 	private var _queueLine: some View {
-		let rest = _center.activities.filter { !$0.isCleared && $0.id != activity.id }
+		let rest = _center.activities.filter { $0.id != activity.id }
 		if !rest.isEmpty {
 			Button {
 				_center.showNext(after: activity)
@@ -258,7 +270,7 @@ private struct ProgressCardBody: View {
 		case .failed, .needsYou:
 			VStack(spacing: 8) {
 				_circleButton(icon: "xmark", label: .localized("Clear")) {
-					activity.clear()
+					_center.clear(activity)
 				}
 				_circleButton(icon: "chevron.down", label: .localized("Hide")) {
 					_center.hideCard()
@@ -334,7 +346,7 @@ private struct ProgressPillView: View {
 						.foregroundColor(.secondary)
 				}
 				
-				let rest = _center.activities.filter { !$0.isCleared && $0.id != activity.id }
+				let rest = _center.activities.filter { $0.id != activity.id }
 				if !rest.isEmpty {
 					Text(verbatim: rest.count == 1
 						? .localized("1 more")

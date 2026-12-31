@@ -63,7 +63,7 @@ final class ActivityLog: @unchecked Sendable {
 			"Quill Activity \(formatter.string(from: _created)) \(safeName).txt"
 		)
 		
-		guard !_lines.isEmpty else {
+		if _lines.isEmpty {
 			_lines.append("Nothing was recorded.")
 		}
 		do {

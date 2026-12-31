@@ -249,6 +249,33 @@ class DownloadManager: NSObject, ObservableObject {
 			try? handlePachageFile(url: item.url, dl: item.download)
 		}
 	}
+	
+	@MainActor
+	private func _retryKeptImports() {
+		guard QuillReadiness.snapshotReady else {
+			// the file is still kept, and the Library says so
+			QuillReadiness.shared.presentBlocked()
+			return
+		}
+		resumeWaitingImports()
+	}
+	
+	/// Says on the card that a download went wrong. Try Again starts it over,
+	/// unless whoever started it already has a better way.
+	private func _failDownload(_ download: Download, message: String) {
+		Task { @MainActor in
+			let center = AppActivityCenter.shared
+			let startOver: () -> Void = { [weak self] in
+				_ = self?.startDownload(
+					from: download.url,
+					id: download.id,
+					sourceProvenance: download.sourceProvenance
+				)
+			}
+			let retry = center.activity(for: download.id)?.retry ?? startOver
+			center.failed(download.id, message: message, retry: retry)
+		}
+	}
 
 	func cancelDownload(_ download: Download) {
 		download.task?.cancel()
@@ -324,17 +351,47 @@ extension DownloadManager: URLSessionDownloadDelegate {
 						AppActivityCenter.shared.remove(dl.id)
 					}
 				} else {
-					self._removePending(id: dl.id)
+					// a kept file stays until it's imported or its card is cleared
+					let isKept = self._waitingImports.contains(where: { $0.download.id == dl.id })
+					if isKept {
+						self._resumingImportIDs.remove(dl.id)
+					} else {
+						self._removePending(id: dl.id)
+					}
 					let generator = UINotificationFeedbackGenerator()
 					generator.notificationOccurred(.error)
 					let message = err.localizedDescription
 					Task { @MainActor in
-						AppActivityCenter.shared.failed(dl.id, message: message) { [weak self] in
+						let center = AppActivityCenter.shared
+						let importAgain: () -> Void = { [weak self] in
 							guard let self else { return }
+							if isKept {
+								self._retryKeptImports()
+								return
+							}
 							guard let fresh = self.startArchive(from: url, id: "FeatherManualDownload_\(UUID().uuidString)") else { return }
+							fresh.sourceProvenance = dl.sourceProvenance
 							try? self.handlePachageFile(url: url, dl: fresh)
 						}
+						let activity = center.activity(for: dl.id)
+						center.failed(dl.id, message: message, retry: activity?.retry ?? importAgain)
+						if isKept {
+							activity?.onClear = { [weak self] in
+								self?._removePending(id: dl.id)
+							}
+						}
 					}
+				}
+			} else if dl.importedUUID == nil {
+				// it unpacked, but there was no app inside
+				self._removePending(id: dl.id)
+				Task { @MainActor in
+					let center = AppActivityCenter.shared
+					center.failed(
+						dl.id,
+						message: .localized("The download isn't an app Quill can read."),
+						retry: center.activity(for: dl.id)?.retry
+					)
 				}
 			} else {
 				self._removePending(id: dl.id)
@@ -389,6 +446,10 @@ extension DownloadManager: URLSessionDownloadDelegate {
 		} catch {
 			print("Error handling downloaded file: \(error.localizedDescription)")
 			_tellUpdater(download, message: error.localizedDescription)
+			_failDownload(download, message: error.localizedDescription)
+			DispatchQueue.main.async {
+				self.downloads.removeAll { $0.id == download.id }
+			}
 		}
 	}
 	
@@ -432,11 +493,7 @@ extension DownloadManager: URLSessionDownloadDelegate {
 		_tellUpdater(download, message: isCancelled ? nil : error.localizedDescription)
 		
 		if !isCancelled {
-			Task { @MainActor in
-				AppActivityCenter.shared.failed(download.id, message: error.localizedDescription) { [weak self] in
-					self?.resumeDownload(download)
-				}
-			}
+			_failDownload(download, message: error.localizedDescription)
 		} else {
 			Task { @MainActor in
 				AppActivityCenter.shared.remove(download.id)
