@@ -54,6 +54,7 @@ struct SourcesAddView: View {
 	
 	@State private var _isImporting = false
 	@State private var _sourceURL = ""
+	@State private var _developer: GitHubDeveloper?
 	
 	// MARK: Body
 	var body: some View {
@@ -64,7 +65,7 @@ struct SourcesAddView: View {
 						.keyboardType(.URL)
 						.textInputAutocapitalization(.never)
 				} footer: {
-					Text(verbatim: .localized("Paste an AltStore source, or any link to a GitHub project that offers an .ipa."))
+					Text(verbatim: .localized("Paste an AltStore source or a link to a GitHub project that offers an .ipa. Or type a developer's GitHub name to pick from their projects."))
 					Text(verbatim: "[\(String.localized("Learn more about how to setup a repository..."))](https://faq.altstore.io/developers/make-a-source)")
 				}
 				
@@ -134,6 +135,10 @@ struct SourcesAddView: View {
 						placement: .confirmationAction,
 						isDisabled: _sourceURL.isEmpty
 					) {
+						if let name = GitHubSource.developer(from: _sourceURL) {
+							_developer = GitHubDeveloper(name: name)
+							return
+						}
 						_isImporting = true
 						FR.handleSource(_sourceURL, failure: { _isImporting = false }) {
 							dismiss()
@@ -143,6 +148,11 @@ struct SourcesAddView: View {
 					ToolbarItem(placement: .confirmationAction) {
 						ProgressView()
 					}
+				}
+			}
+			.sheet(item: $_developer) { developer in
+				GitHubPickerView(developer: developer.name) {
+					dismiss()
 				}
 			}
 			.animation(.default, value: _filteredRecommendedSourcesData.map { $0.data.id ?? "" })

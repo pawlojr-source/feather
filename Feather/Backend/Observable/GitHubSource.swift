@@ -36,6 +36,17 @@ actor GitHubSource {
 		}
 	}
 	
+	/// One of the projects a developer has on GitHub
+	struct Repo: Hashable, Identifiable {
+		let project: Project
+		let about: String
+		let isFork: Bool
+		/// Whether it looks like an iPhone app. Only checking its releases tells for sure.
+		let isLikelyApp: Bool
+		
+		var id: String { project.id }
+	}
+	
 	enum Failure: LocalizedError {
 		case notFound
 		case limited
@@ -44,7 +55,7 @@ actor GitHubSource {
 		
 		var errorDescription: String? {
 			switch self {
-			case .notFound: .localized("GitHub has no public project at that link.")
+			case .notFound: .localized("GitHub has nothing public by that name.")
 			case .limited: .localized("GitHub allows about 60 checks an hour. Try again later.")
 			case .noApp: .localized("That project doesn't have an .ipa.")
 			case .unreachable(let code): .localized("GitHub answered with error %@.", arguments: "\(code)")
@@ -80,12 +91,67 @@ actor GitHubSource {
 		return Project(owner: parts[0], name: name)
 	}
 	
+	/// Reads a developer's name out of a link to their page, or the name by itself
+	static func developer(from text: String) -> String? {
+		var name = text.trimmingCharacters(in: .whitespacesAndNewlines)
+		if let url = URL(string: name.contains("://") ? name : "https://\(name)"),
+		   let host = url.host?.lowercased(), host == "github.com" || host == "www.github.com" {
+			let parts = url.pathComponents.filter { $0 != "/" }
+			guard parts.count == 1 else { return nil }
+			name = parts[0]
+		}
+		if name.hasPrefix("@") {
+			name.removeFirst()
+		}
+		// what GitHub allows in a name; anything with a dot is some other link
+		return name.range(of: "^[A-Za-z0-9][A-Za-z0-9-]{0,38}$", options: .regularExpression) == nil ? nil : name
+	}
+	
+	/// Everything public a developer has, the most recently changed first
+	func repos(of developer: String) async throws -> [Repo] {
+		var found: [Repo] = []
+		for page in 1...3 {
+			let answer = try await _get("users/\(developer)/repos?per_page=100&sort=pushed&page=\(page)") as? [[String: Any]] ?? []
+			found += answer.compactMap(Self._repo)
+			if answer.count < 100 { break }
+		}
+		return found
+	}
+	
+	private static func _repo(_ answer: [String: Any]) -> Repo? {
+		guard
+			let name = answer["name"] as? String,
+			let owner = (answer["owner"] as? [String: Any])?["login"] as? String
+		else {
+			return nil
+		}
+		let about = answer["description"] as? String ?? ""
+		let language = answer["language"] as? String ?? ""
+		let words = Set(
+			([name, about] + (answer["topics"] as? [String] ?? []))
+				.joined(separator: " ")
+				.lowercased()
+				.split { !$0.isLetter }
+				.map(String.init)
+		)
+		return Repo(
+			project: Project(owner: owner, name: name),
+			about: about,
+			isFork: answer["fork"] as? Bool ?? false,
+			isLikelyApp: ["Swift", "Objective-C", "Objective-C++", "Logos"].contains(language)
+				|| !words.isDisjoint(with: ["ios", "ipa", "ipas", "iphone", "ipados", "sideload", "sideloading", "altstore", "sidestore", "trollstore"])
+		)
+	}
+	
 	// MARK: App list
 	
 	private var _cache: [String: (date: Date, apps: [[String: Any]])] = [:]
+	/// Adding a project reads its releases twice in a row, and GitHub counts every time
+	private var _releaseAnswers: [String: (date: Date, releases: [[String: Any]])] = [:]
 	
 	func invalidateCache() {
 		_cache.removeAll()
+		_releaseAnswers.removeAll()
 	}
 	
 	func appList() async throws -> Data {
@@ -254,20 +320,26 @@ actor GitHubSource {
 	
 	/// Newest first. Test releases only count if there's nothing else.
 	private func _releases(of project: Project) async throws -> [[String: Any]] {
+		if let kept = _releaseAnswers[project.id], kept.date.timeIntervalSinceNow > -300 {
+			return kept.releases
+		}
 		let all = (try await _get("repos/\(project.owner)/\(project.name)/releases?per_page=15") as? [[String: Any]] ?? [])
 			.filter { $0["draft"] as? Bool != true && !Self._files(in: $0).isEmpty }
 		let finished = all.filter { $0["prerelease"] as? Bool != true }
-		return finished.isEmpty ? all : finished
+		let releases = finished.isEmpty ? all : finished
+		_releaseAnswers[project.id] = (Date(), releases)
+		return releases
 	}
 	
 	private func _fileInProject(_ project: Project) async throws -> [String: Any] {
 		let path = "repos/\(project.owner)/\(project.name)"
 		guard
-			let details = try await _get(path) as? [String: Any],
-			let branch = details["default_branch"] as? String,
-			let tree = try await _get("\(path)/git/trees/\(branch)?recursive=1") as? [String: Any],
+			// the files come first, so a project without an app costs one check less
+			let tree = try await _get("\(path)/git/trees/HEAD?recursive=1") as? [String: Any],
 			let file = (tree["tree"] as? [[String: Any]])?.first(where: { Self._isApp($0["path"] as? String) }),
-			let filePath = (file["path"] as? String)?.addingPercentEncoding(withAllowedCharacters: .urlPathAllowed)
+			let filePath = (file["path"] as? String)?.addingPercentEncoding(withAllowedCharacters: .urlPathAllowed),
+			let details = try await _get(path) as? [String: Any],
+			let branch = details["default_branch"] as? String
 		else {
 			throw Failure.noApp
 		}
@@ -288,6 +360,8 @@ actor GitHubSource {
 		switch (response as? HTTPURLResponse)?.statusCode ?? 0 {
 		case 200..<300: return try JSONSerialization.jsonObject(with: data)
 		case 404, 451: throw Failure.notFound
+		// a project with nothing in it yet
+		case 409: throw Failure.noApp
 		case 403, 429: throw Failure.limited
 		case let code: throw Failure.unreachable(code)
 		}
@@ -417,8 +491,43 @@ enum SourceLink {
 		
 		var project = found
 		project.asset = try await GitHubSource.shared.mainFile(of: project)
-		GitHubSource.projects.append(project)
-		
+		try await _save([project])
+	}
+	
+	struct Added {
+		var projects: [GitHubSource.Project] = []
+		/// Projects without an .ipa, which were left out
+		var withoutApp: [String] = []
+		/// What stopped it before it got to all of them
+		var problem: Error?
+	}
+	
+	/// Checks each project for an app and adds the ones that have one.
+	static func add(_ found: [GitHubSource.Project], onCheck: (Int) -> Void) async throws -> Added {
+		var result = Added()
+		for (index, item) in found.enumerated() where !GitHubSource.projects.contains(where: { $0.id == item.id }) {
+			onCheck(index + 1)
+			do {
+				var project = item
+				project.asset = try await GitHubSource.shared.mainFile(of: project)
+				result.projects.append(project)
+			} catch GitHubSource.Failure.noApp, GitHubSource.Failure.notFound {
+				result.withoutApp.append(item.name)
+			} catch {
+				// the rest would fail the same way
+				result.problem = error
+				break
+			}
+		}
+		if !result.projects.isEmpty {
+			try await _save(result.projects)
+		}
+		return result
+	}
+	
+	/// Adds projects that were already checked, or none of them if the list can't be made.
+	private static func _save(_ projects: [GitHubSource.Project]) async throws {
+		GitHubSource.projects += projects
 		do {
 			let repository = try await _fetch(GitHubSource.url)
 			if let source = Storage.shared.getSources().first(where: { $0.identifier == GitHubSource.identifier }) {
@@ -427,7 +536,7 @@ enum SourceLink {
 				Storage.shared.addSource(GitHubSource.url, repository: repository, id: GitHubSource.identifier) { _ in }
 			}
 		} catch {
-			GitHubSource.projects.removeAll { $0.id == project.id }
+			GitHubSource.projects.removeAll { project in projects.contains { $0.id == project.id } }
 			throw error
 		}
 	}

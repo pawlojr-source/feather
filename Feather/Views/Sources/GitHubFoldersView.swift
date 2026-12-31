@@ -5,10 +5,19 @@
 
 import AltSourceKit
 import NimbleViews
-import NukeUI
 import SwiftUI
 
-/// A folder for each GitHub project, kept together by developer.
+struct GitHubDeveloper: Identifiable {
+	let name: String
+	var projects: [GitHubSource.Project] = []
+	
+	var id: String { name.lowercased() }
+	var link: String { "https://github.com/\(name)" }
+	var avatarURL: URL { URL(string: "\(link).png") ?? GitHubSource.iconURL }
+}
+
+// MARK: - Developers
+/// A folder for each developer, with their projects inside.
 struct GitHubFoldersView: View {
 	@Environment(\.dismiss) private var dismiss
 	
@@ -19,22 +28,11 @@ struct GitHubFoldersView: View {
 	@State private var _isAdding = false
 	@State private var _searchText = ""
 	
-	private struct Developer: Identifiable {
-		let name: String
-		let projects: [GitHubSource.Project]
-		var id: String { name.lowercased() }
-	}
-	
-	private var _developers: [Developer] {
+	private var _developers: [GitHubDeveloper] {
 		let shown = _projects.filter { _searchText.isEmpty || $0.id.localizedCaseInsensitiveContains(_searchText) }
 		return Dictionary(grouping: shown) { $0.owner.lowercased() }
 			.values
-			.map { group in
-				Developer(
-					name: group[0].owner,
-					projects: group.sorted { $0.name.localizedCaseInsensitiveCompare($1.name) == .orderedAscending }
-				)
-			}
+			.map { GitHubDeveloper(name: $0[0].owner, projects: $0) }
 			.sorted { $0.id < $1.id }
 	}
 	
@@ -42,24 +40,27 @@ struct GitHubFoldersView: View {
 	var body: some View {
 		List {
 			ForEach(_developers) { developer in
-				Section {
-					ForEach(developer.projects) { project in
-						_folder(project)
+				NavigationLink {
+					GitHubDeveloperView(developer: developer.name, source: source, viewModel: viewModel)
+				} label: {
+					FRIconCellView(
+						title: developer.name,
+						subtitle: developer.projects.count == 1
+							? developer.projects[0].name
+							: .localized("%@ projects", arguments: "\(developer.projects.count)"),
+						iconUrl: developer.avatarURL,
+						isCircle: true
+					)
+				}
+				.swipeActions {
+					_deleteButton(developer)
+				}
+				.contextMenu {
+					Button(.localized("Open on GitHub"), systemImage: "safari") {
+						UIApplication.open(developer.link)
 					}
-				} header: {
-					HStack(spacing: 8) {
-						LazyImage(url: developer.projects.first?.avatarURL) { state in
-							if let image = state.image {
-								image.resizable().scaledToFill()
-							} else {
-								Color(.tertiarySystemFill)
-							}
-						}
-						.frame(width: 22, height: 22)
-						.clipShape(Circle())
-						Text(verbatim: developer.name)
-							.textCase(nil)
-					}
+					Divider()
+					_deleteButton(developer)
 				}
 			}
 		}
@@ -80,9 +81,76 @@ struct GitHubFoldersView: View {
 		.sheet(isPresented: $_isAdding) {
 			SourcesAddView()
 		}
+		.onAppear {
+			_projects = GitHubSource.projects
+			_closeIfEmpty()
+		}
 		.onReceive(viewModel.$sources) { _ in
 			_projects = GitHubSource.projects
 		}
+	}
+	
+	private func _deleteButton(_ developer: GitHubDeveloper) -> some View {
+		Button(.localized("Delete"), systemImage: "trash", role: .destructive) {
+			// a search may be hiding some of them
+			GitHubSource.projects.removeAll { $0.owner.lowercased() == developer.id }
+			let removed = _projects.filter { $0.owner.lowercased() == developer.id }
+			_projects = GitHubSource.projects
+			viewModel.sources[source]?.apps.removeAll { app in removed.contains { $0.owns(app) } }
+			_closeIfEmpty()
+		}
+	}
+	
+	private func _closeIfEmpty() {
+		guard _projects.isEmpty else { return }
+		dismiss()
+		Storage.shared.deleteSource(for: source)
+	}
+}
+
+// MARK: - One developer
+/// The projects added from one developer.
+struct GitHubDeveloperView: View {
+	@Environment(\.dismiss) private var dismiss
+	
+	let developer: String
+	let source: AltSource
+	@ObservedObject var viewModel: SourcesViewModel
+	
+	@State private var _projects: [GitHubSource.Project] = []
+	@State private var _isPicking = false
+	
+	// MARK: Body
+	var body: some View {
+		List {
+			Section {
+				ForEach(_projects) { project in
+					_folder(project)
+				}
+			}
+			Section {
+				Button(.localized("Add More Projects"), systemImage: "plus") {
+					_isPicking = true
+				}
+			}
+		}
+		.navigationTitle(Text(verbatim: developer))
+		.refreshable {
+			await SourceLink.refreshProjects(in: source)
+		}
+		.sheet(isPresented: $_isPicking) {
+			GitHubPickerView(developer: developer) {}
+		}
+		.onAppear(perform: _load)
+		.onReceive(viewModel.$sources) { _ in
+			_load()
+		}
+	}
+	
+	private func _load() {
+		_projects = GitHubSource.projects
+			.filter { $0.owner.lowercased() == developer.lowercased() }
+			.sorted { $0.name.localizedCaseInsensitiveCompare($1.name) == .orderedAscending }
 	}
 	
 	private func _folder(_ project: GitHubSource.Project) -> some View {
@@ -124,18 +192,13 @@ struct GitHubFoldersView: View {
 	
 	private func _deleteButton(_ project: GitHubSource.Project) -> some View {
 		Button(.localized("Delete"), systemImage: "trash", role: .destructive) {
-			_delete(project)
-		}
-	}
-	
-	private func _delete(_ project: GitHubSource.Project) {
-		_projects.removeAll { $0.id == project.id }
-		GitHubSource.projects = _projects
-		if _projects.isEmpty {
-			dismiss()
-			Storage.shared.deleteSource(for: source)
-		} else {
+			GitHubSource.projects.removeAll { $0.id == project.id }
 			viewModel.sources[source]?.apps.removeAll { project.owns($0) }
+			_load()
+			// the list of developers removes the source when this was the last one
+			if _projects.isEmpty {
+				dismiss()
+			}
 		}
 	}
 }
