@@ -53,6 +53,7 @@ class DownloadManager: NSObject, ObservableObject {
 	@Published var downloads: [Download] = []
 	@Published private(set) var waitingImportCount = 0
 	private var _waitingImports: [(url: URL, download: Download)] = []
+	private var _resumingImportIDs: Set<String> = []
 	
 	private struct PendingImport: Codable {
 		let id: String
@@ -98,13 +99,17 @@ class DownloadManager: NSObject, ObservableObject {
 			let data = try? Data(contentsOf: Self._pendingIndex),
 			let records = try? JSONDecoder().decode([PendingImport].self, from: data)
 		else { return }
-		for record in records {
+		var seen: Set<String> = []
+		for record in records where seen.insert(record.id).inserted {
 			let url = Self._pendingFolder.appendingPathComponent(record.fileName)
 			guard FileManager.default.fileExists(atPath: url.path) else { continue }
 			let download = Download(id: record.id, url: url, onlyArchiving: true)
 			_waitingImports.append((url, download))
 		}
 		waitingImportCount = _waitingImports.count
+		if _waitingImports.count != records.count {
+			_savePendingIndex()
+		}
 	}
 	
 	private func _savePendingIndex() {
@@ -134,10 +139,21 @@ class DownloadManager: NSObject, ObservableObject {
 	}
 	
 	private func _removePending(id: String) {
-		guard let index = _waitingImports.firstIndex(where: { $0.download.id == id }) else { return }
-		let item = _waitingImports.remove(at: index)
-		waitingImportCount = _waitingImports.count
-		try? FileManager.default.removeItem(at: item.url)
+		_resumingImportIDs.remove(id)
+		if let index = _waitingImports.firstIndex(where: { $0.download.id == id }) {
+			let item = _waitingImports.remove(at: index)
+			waitingImportCount = _waitingImports.count
+			try? FileManager.default.removeItem(at: item.url)
+		} else if
+			let files = try? FileManager.default.contentsOfDirectory(
+				at: Self._pendingFolder,
+				includingPropertiesForKeys: nil
+			)
+		{
+			for file in files where file.lastPathComponent.hasPrefix("\(id)-") {
+				try? FileManager.default.removeItem(at: file)
+			}
+		}
 		_savePendingIndex()
 	}
 	
@@ -218,10 +234,10 @@ class DownloadManager: NSObject, ObservableObject {
 	@MainActor
 	func resumeWaitingImports() {
 		guard QuillReadiness.snapshotReady, !_waitingImports.isEmpty else { return }
-		let waiting = _waitingImports
-		_waitingImports.removeAll()
-		waitingImportCount = _waitingImports.count
-		for item in waiting {
+		for item in _waitingImports {
+			let id = item.download.id
+			guard !_resumingImportIDs.contains(id) else { continue }
+			_resumingImportIDs.insert(id)
 			try? handlePachageFile(url: item.url, dl: item.download)
 		}
 	}
@@ -274,6 +290,7 @@ extension DownloadManager: URLSessionDownloadDelegate {
 		guard QuillReadiness.snapshotReady else {
 			let keptURL = _keepPendingFile(url: url, id: dl.id) ?? url
 			DispatchQueue.main.async {
+				self._resumingImportIDs.remove(dl.id)
 				if !self._waitingImports.contains(where: { $0.download.id == dl.id }) {
 					self._waitingImports.append((keptURL, dl))
 					self.waitingImportCount = self._waitingImports.count
@@ -287,9 +304,15 @@ extension DownloadManager: URLSessionDownloadDelegate {
 			return
 		}
 		FR.handlePackageFile(url, download: dl) { err in
-			if err != nil {
-				let generator = UINotificationFeedbackGenerator()
-				generator.notificationOccurred(.error)
+			if let err {
+				if err is QuillNotReadyError {
+					self._resumingImportIDs.remove(dl.id)
+					self._savePendingIndex()
+				} else {
+					self._removePending(id: dl.id)
+					let generator = UINotificationFeedbackGenerator()
+					generator.notificationOccurred(.error)
+				}
 			} else {
 				self._removePending(id: dl.id)
 				NotificationCenter.default.post(name: Notification.Name("Quill.didImportApp"), object: nil)
