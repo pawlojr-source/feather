@@ -7,29 +7,35 @@
 
 import SwiftUI
 import NimbleViews
-import NimbleJSON
 import IDeviceSwift
 
 // MARK: - Extension: Model
 extension AboutView {
-	struct CreditsModel: Codable, Hashable {
-		let name: String?
-		let desc: String?
+	struct CreditsModel: Hashable {
+		let name: String
+		let desc: String
+		/// "owner" or "owner/repository"
 		let github: String
 	}
 }
 
 // MARK: - View
 struct AboutView: View {
-	private let _githubUrl = "https://github.com/pawlojr-source/feather"
+	private let _githubUrl = "https://github.com/pawlojr-source/quill"
 	
-	@State private var _credits: [CreditsModel] = [
-		.init(name: "C", desc: "Developer", github: "claration"),
-		.init(name: "Asami", desc: "Developer", github: "Nyasami"),
-		.init(name: "Lakhan Lothiyi", desc: "AltStore Repositories", github: "llsc12"),
+	private let _developer = CreditsModel(
+		name: "Kewp",
+		desc: .localized("Developer of Quill"),
+		github: "pawlojr-source"
+	)
+	
+	// other people's work that Quill is made from; they don't work on Quill itself
+	private let _credits: [CreditsModel] = [
+		.init(name: "Feather", desc: .localized("Original app · claration, Asami"), github: "claration/Feather"),
+		.init(name: "idevice", desc: .localized("Installing · jkcoxson"), github: "jkcoxson/idevice"),
+		.init(name: "zsign", desc: .localized("Signing · zhlynn"), github: "zhlynn/zsign"),
+		.init(name: "Lakhan Lothiyi", desc: .localized("AltStore Repositories"), github: "llsc12"),
 	]
-	
-	let pngURL = URL(string: "https://sponsors.claration.dev/sponsors.png")!
 	
 	// MARK: Body
 	var body: some View {
@@ -73,41 +79,16 @@ struct AboutView: View {
 					.foregroundStyle(.secondary)
 			}
 			
-			NBSection(.localized("Credits")) {
-				ForEach(_credits, id: \.github) { credit in
-					_credit(name: credit.name, desc: credit.desc, github: credit.github)
-				}
-				.transition(.slide)
+			NBSection(.localized("Developer")) {
+				_credit(_developer)
 			}
 			
-			NBSection(.localized("Sponsors")) {
-				Text(.localized("💜 This couldn't of been done without my sponsors!"))
-					.foregroundStyle(.secondary)
-					.padding(.vertical, 2)
-				AsyncImage(url: pngURL) { phase in
-					switch phase {
-					case .empty:
-						ProgressView()
-							.frame(maxWidth: .infinity)
-							.frame(height: 120)
-					case .success(let image):
-						image
-							.resizable()
-							.scaledToFit()
-							.frame(maxWidth: .infinity)
-							.listRowInsets(EdgeInsets())
-					case .failure:
-						Image(systemName: "photo")
-							.resizable()
-							.scaledToFit()
-							.frame(maxWidth: .infinity)
-							.foregroundColor(.gray)
-							.frame(height: 120)
-						
-					@unknown default:
-						EmptyView()
-					}
+			NBSection(.localized("Credits")) {
+				ForEach(_credits, id: \.github) { credit in
+					_credit(credit)
 				}
+			} footer: {
+				Text(.localized("Thank you to the developers and contributors whose open-source work made Quill possible. Quill is developed independently, so please don't contact them for support."))
 			}
 		}
 	}
@@ -180,19 +161,16 @@ extension AboutView {
 	}
 	
 	@ViewBuilder
-	private func _credit(
-		name: String?,
-		desc: String?,
-		github: String
-	) -> some View {
+	private func _credit(_ credit: CreditsModel) -> some View {
+		let owner = credit.github.split(separator: "/").first.map(String.init) ?? credit.github
 		Button {
-			UIApplication.open("https://github.com/\(github)")
+			UIApplication.open("https://github.com/\(credit.github)")
 		} label: {
 			HStack {
 				FRIconCellView(
-					title: name ?? github,
-					subtitle: desc ?? "",
-					iconUrl: URL(string: "https://github.com/\(github).png")!,
+					title: credit.name,
+					subtitle: credit.desc,
+					iconUrl: URL(string: "https://github.com/\(owner).png")!,
 					size: 45,
 					isCircle: true
 				)
