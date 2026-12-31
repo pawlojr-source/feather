@@ -98,11 +98,7 @@ struct CertificatesAddView: View {
 							placeholder: .localized("Enter Password"),
 							status: _passwordStatus,
 							onSubmit: {
-								if _isVerified {
-									_saveCertificate()
-								} else {
-									UIApplication.shared.sendAction(#selector(UIResponder.resignFirstResponder), to: nil, from: nil, for: nil)
-								}
+								UIApplication.shared.sendAction(#selector(UIResponder.resignFirstResponder), to: nil, from: nil, for: nil)
 							}
 						)
 					} footer: {

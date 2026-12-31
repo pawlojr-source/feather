@@ -49,11 +49,7 @@ struct ImportP12View: View {
 						placeholder: .localized("Enter Password"),
 						status: _passwordStatus,
 						onSubmit: {
-							if _isVerified {
-								_import()
-							} else {
-								UIApplication.shared.sendAction(#selector(UIResponder.resignFirstResponder), to: nil, from: nil, for: nil)
-							}
+							UIApplication.shared.sendAction(#selector(UIResponder.resignFirstResponder), to: nil, from: nil, for: nil)
 						}
 					)
 				} footer: {
