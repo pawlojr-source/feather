@@ -102,6 +102,22 @@ final class KwillVPN: ObservableObject {
 		return manager
 	}
 	
+	/// Turns it off and waits until it's really gone. iOS can't replace Kwill while this
+	/// is running, because it's part of Kwill. It may be left over from an earlier launch,
+	/// so this asks iOS instead of relying on `connect()` having been called.
+	func disconnect() async {
+		guard Self.isAvailable else { return }
+		_watcher?.cancel()
+		let saved = try? await NETunnelProviderManager.loadAllFromPreferences().first
+		guard let connection = (saved ?? _manager)?.connection else { return }
+		
+		connection.stopVPNTunnel()
+		let giveUp = Date().addingTimeInterval(5)
+		while connection.status != .disconnected, connection.status != .invalid, Date() < giveUp {
+			try? await Task.sleep(nanoseconds: 200_000_000)
+		}
+	}
+	
 	/// Other VPNs can't run at the same time, so this one leaves when the work is done.
 	private func _turnOffWhenIdle() {
 		_watcher?.cancel()

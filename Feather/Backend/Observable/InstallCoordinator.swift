@@ -579,6 +579,10 @@ final class InstallCoordinator: ObservableObject {
 			guard case .installing = attempt.viewModel.status else { return }
 			
 			Storage.shared.saveContext()
+			// iOS has the whole app by now and finishes without the connection. Letting go
+			// of the attempt keeps the lost connection from being reported as a failure.
+			self._attempt = nil
+			await KwillVPN.shared.disconnect()
 			// goes to the Home Screen first, so it doesn't look like a crash
 			UIApplication.shared.suspend()
 			try? await Task.sleep(nanoseconds: 2_000_000_000)
