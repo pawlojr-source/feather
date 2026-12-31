@@ -134,6 +134,12 @@ struct LibraryCellView: View {
 			return
 		}
 		let relation = installTracker.relation(bundleID: app.identifier, version: app.version)
+		let isReady = ReadyToInstall.check(app)
+		if isReady, relation != .same, relation != .older {
+			// it came signed, and iOS asks before replacing anything
+			InstallCoordinator.shared.startInstall(app)
+			return
+		}
 		switch relation {
 		case .same:
 			if let id = app.identifier { UIApplication.openApp(with: id) }
@@ -144,7 +150,13 @@ struct LibraryCellView: View {
 			UIApplication.topViewController()?.present(alert, animated: true)
 		case .older:
 			let alert = UIAlertController(title: .localized("Older Version"), message: .localized("This is older than the version installed. Going back may need the installed app deleted first, which erases its data."), preferredStyle: .alert)
-			alert.addAction(UIAlertAction(title: .localized("Continue"), style: .default) { _ in selectedSigningAppPresenting = AnyApp(base: app) })
+			alert.addAction(UIAlertAction(title: .localized("Continue"), style: .default) { _ in
+				if isReady {
+					InstallCoordinator.shared.startInstall(app)
+				} else {
+					selectedSigningAppPresenting = AnyApp(base: app)
+				}
+			})
 			alert.addAction(UIAlertAction(title: .localized("Cancel"), style: .cancel))
 			UIApplication.topViewController()?.present(alert, animated: true)
 		case .unknown:
@@ -300,6 +312,10 @@ extension LibraryCellView {
 				Button(.localized("Reinstall"), systemImage: "arrow.clockwise") {
 					selectedSigningAppPresenting = AnyApp(base: app)
 				}
+			} else if ReadyToInstall.check(app) {
+				Button(.localized("Sign"), systemImage: "signature") {
+					selectedSigningAppPresenting = AnyApp(base: app)
+				}
 			} else {
 				Button(relation == .newer ? .localized("Update") : .localized("Sign"), systemImage: "signature") {
 					_importedAction()
@@ -356,6 +372,7 @@ extension LibraryCellView {
 						expiration: nil
 					)
 				}
+				.disabled(_isBeingInstalled && ReadyToInstall.check(app))
 			}
 		}
 		.buttonStyle(.borderless)
@@ -378,7 +395,7 @@ extension LibraryCellView {
 		case .same: return .localized("Open")
 		case .newer: return .localized("Update")
 		case .older, .unknown: return .localized("Install")
-		case .notInstalled: return .localized("Sign")
+		case .notInstalled: return ReadyToInstall.check(app) ? .localized("Install") : .localized("Sign")
 		}
 	}
 }
