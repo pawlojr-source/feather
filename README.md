@@ -1,78 +1,76 @@
-# Feather
+<p align="center"><img src="Images/Quill.png" alt="Quill app icon" width="128"></p>
 
-[![GitHub Release](https://img.shields.io/github/v/release/claration/Feather?include_prereleases)](https://github.com/claration/Feather/releases)
-[![GitHub Downloads (all assets, all releases)](https://img.shields.io/github/downloads/claration/Feather/total)](https://github.com/claration/Feather/releases)
-[![GitHub License](https://img.shields.io/github/license/claration/Feather?color=%23C96FAD)](https://github.com/claration/Feather/blob/main/LICENSE)
-[![Sponsor Me](https://img.shields.io/static/v1?label=Sponsor&message=%E2%9D%A4&logo=GitHub&color=%23fe8e86)](https://github.com/sponsors/khcrysalis)
+<h1 align="center">Quill</h1>
 
-This app allows you to install and manage applications contained in a single app, using certificate pairs and various installation techniques to allow apps to install to your device. This is an entirely stock application and uses built-in features to be able to do this!
+<p align="center">Sign, install and update iPhone and iPad apps, right on your device.</p>
 
-<p align="center"><picture><source media="(prefers-color-scheme: dark)" srcset="Images/Image-dark.png"><source media="(prefers-color-scheme: light)" srcset="Images/Image-light.png"><img alt="Feather" src="Images/Image-light.png"></picture></p>
+<p align="center">
+  <a href="LICENSE"><img src="https://img.shields.io/badge/license-GPL--3.0-orange" alt="License: GPL-3.0"></a>
+  <img src="https://img.shields.io/badge/iOS%20%7C%20iPadOS-16%2B-orange" alt="iOS and iPadOS 16 or later">
+  <img src="https://img.shields.io/badge/version-0.9.0%20in%20testing-orange" alt="Version 0.9.0, in testing">
+</p>
 
-### Features
+Quill signs `.ipa` files with your own Apple developer certificate and installs them without a computer. It's an independent, modified version of [Feather](https://github.com/claration/Feather), developed by Kewp.
 
-- User friendly, and clean UI.
-- Sign and install applications.
-- Supports [AltStore](https://faq.altstore.io/distribute-your-apps/make-a-source#apps) repositories.
-- View detailed information about apps and your certificates.
-- Configurable signing options mainly for modifying the app, such as appearance and allowing support for the files app.
-  - This includes patching apps for compatibility and Liquid Glass.
-- Tweak support for advanced users, using [Ellekit](https://github.com/tealbathingsuit/ellekit) for injection. 
-  - Supports injecting `.deb` and `.dylib` files.
-- Actively maintained: always ensuring most apps get installed properly.
-- No tracking or analytics, ensuring user privacy.
-- Of course, open source and free.
+> [!NOTE]
+> Quill is still being tested on the way to 1.0, and there's no public download yet.
 
-## Download
+## Features
 
-Visit [releases](https://github.com/claration/Feather/releases) and get the latest `.ipa`.
+**Signing**
+- Sign and install apps with your own certificate and profile.
+- Autopilot signs an app as soon as you import it, the same way you signed it last time.
+- Change an app's name, icon, identifier and other options before signing.
+- Add tweaks (`.deb` and `.dylib`) using [ElleKit](https://github.com/tealbathingsuit/ellekit).
 
-<a href="https://celloserenity.github.io/altdirect/?url=https://raw.githubusercontent.com/claration/Feather/refs/heads/main/app-repo.json" target="_blank">
-   <img src="https://github.com/CelloSerenity/altdirect/blob/main/assets/png/AltSource_Blue.png?raw=true" alt="Add AltSource" width="200">
-</a>
-<a href="https://github.com/claration/Feather/releases/latest/download/Feather.ipa" target="_blank">
-   <img src="https://github.com/CelloSerenity/altdirect/blob/main/assets/png/Download_Blue.png?raw=true" alt="Download .ipa" width="200">
-</a>
+**Certificates**
+- Link your Apple developer account to create certificates and profiles inside Quill.
+- Quill picks the profile that fits each app and warns you before one runs out.
 
-## How does it work?
+**Apps and updates**
+- Add AltStore sources, or paste a link to a GitHub project that offers an `.ipa`.
+- Update an app with one tap. Quill downloads, signs and installs it.
+- Follow every download, signing and install on one progress card.
 
-Visit the [HOW IT WORKS](./HOW_IT_WORKS.md) page.
+**Backups**
+- Save your certificates, sources, settings and signing choices in one encrypted file.
 
-## Sponsors
+**In testing for 1.0**
+- On-Device installing, with no computer and no iOS pop-ups.
+- Separate profiles for app extensions, such as widgets and VPNs.
+- Renewing every app at once, going back to an older version, and updating Quill from inside Quill.
 
-| Thanks to all my [sponsors](https://github.com/sponsors/claration)!! |
-|:-:|
-| <img src="https://sponsors.claration.dev/sponsors.png"> |
-| _**"samara is cute" - Vendicated**_ |
+## What you need
 
-## Star History
+- An iPhone or iPad with iOS or iPadOS 16 or later.
+- A signing certificate (`.p12`) and a provisioning profile (`.mobileprovision`) that includes your device. A paid Apple Developer Program membership gives you both. Free Apple IDs aren't supported yet.
 
-<a href="https://star-history.com/#claration/Feather&Date">
- <picture>
-   <source media="(prefers-color-scheme: dark)" srcset="https://api.star-history.com/svg?repos=claration/Feather&type=Date&theme=dark" />
-   <source media="(prefers-color-scheme: light)" srcset="https://api.star-history.com/svg?repos=claration/Feather&type=Date" />
-   <img alt="Star History Chart" src="https://api.star-history.com/svg?repos=claration/Feather&type=Date" />
- </picture>
-</a>
+## Ways to install
 
-## Acknowledgements
+| Method | What it needs |
+|---|---|
+| **Server** | Nothing extra. iOS asks before each install. |
+| **iDevice** | A pairing file made once on a computer, and a local VPN app. |
+| **On-Device** (in testing) | iOS 27 and a local VPN app. Pairs from the device's own Settings. |
 
-- [Samara](https://github.com/claration) - The maker
-- [idevice](https://github.com/jkcoxson/idevice) - Backend for builds with this included, used for communication with `installd`.
-- [*.backloop.dev](https://backloop.dev/) - localhost with public CA signed SSL certificate
-- [Vapor](https://github.com/vapor/vapor) - A server-side Swift HTTP web framework.
-- [Zsign](https://github.com/zhlynn/zsign) - Allowing to sign on-device, reimplimented to work on other platforms such as iOS.
-- [LiveContainer](https://github.com/LiveContainer/LiveContainer) - Fixes/some help
-- [Nuke](https://github.com/kean/Nuke) - Image caching.
-- [Asspp](https://github.com/Lakr233/Asspp) - Some code for setting up the http server.
-- [plistserver](https://github.com/nekohaxx/plistserver) - Hosted on https://api.palera.in.
+## Credits
+
+Thank you to the developers and contributors whose open-source work made Quill possible. Quill is developed independently, so please don't contact them for support.
+
+- [Feather](https://github.com/claration/Feather) by claration, Asami and contributors: the app Quill is based on
+- [idevice](https://github.com/jkcoxson/idevice) by jkcoxson: pairing and installing
+- [Zsign](https://github.com/zhlynn/zsign) by zhlynn: app signing
+- [AltSourceKit](https://github.com/llsc12) by Lakhan Lothiyi: AltStore source support
+- [Vapor](https://github.com/vapor/vapor): the built-in install server
+- [Nuke](https://github.com/kean/Nuke): image loading
+- [LiveContainer](https://github.com/LiveContainer/LiveContainer): app compatibility fixes
+- [Asspp](https://github.com/Lakr233/Asspp): parts of the install server setup
+- [plistserver](https://github.com/nekohaxx/plistserver) and [backloop.dev](https://backloop.dev/): services used for Server installs
 
 ## Disclaimer
 
-Quill is provided as is, with no warranty. Only sign and install apps you made or have permission to use. You're responsible for the apps you install, your certificates, and following Apple's terms and your local laws. Quill doesn't host or provide any apps, and isn't affiliated with or endorsed by Apple.
+Quill is provided as is, with no warranty. Only sign and install apps you made or have permission to use. You're responsible for the apps you install, your certificates, and following Apple's terms and your local laws. Quill doesn't host or provide any apps, and isn't affiliated with or endorsed by Apple or the Feather project.
 
-## License 
+## License
 
-This project is licensed under the GPL-3.0 license. You can see the full details of the license [here](https://github.com/claration/Feather/blob/main/LICENSE). It's under this specific license because I wanted to make a project that is transparent to the user thats related to certificate paired sideloading, before this project there weren't any open source projects that filled in this gap.
-
-By contributing to this project, you agree to license your code under the GPL-3.0 license as well (including agreeing to license exceptions), ensuring that your work, like all other contributions, remains freely accessible and open.
+Quill is licensed under the [GNU General Public License v3.0](LICENSE), the same license as Feather. You can use, change and share it, as long as you share your changes under the same license.
