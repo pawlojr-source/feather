@@ -240,7 +240,9 @@ extension CertificatesView {
 	@ViewBuilder
 	private func _actions(for cert: CertificatePair) -> some View {
 		Button(.localized("Delete"), systemImage: "trash", role: .destructive) {
-			Storage.shared.deleteCertificate(for: cert)
+			WorkGuard.whenIdle {
+				Storage.shared.deleteCertificate(for: cert)
+			}
 		}
 	}
 	

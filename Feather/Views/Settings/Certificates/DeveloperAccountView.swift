@@ -230,7 +230,9 @@ struct DeveloperAccountView: View {
 			}
 			.alert(String.localized("Unlink Account?"), isPresented: $_isUnlinkPresenting) {
 				Button(String.localized("Unlink"), role: .destructive) {
-					_account.unlink()
+					WorkGuard.whenIdle {
+						_account.unlink()
+					}
 				}
 				Button(String.localized("Cancel"), role: .cancel) {}
 			} message: {

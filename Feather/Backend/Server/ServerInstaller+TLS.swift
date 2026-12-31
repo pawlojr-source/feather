@@ -101,34 +101,40 @@ extension ServerInstaller {
 	}
 	
 	static func getLocalAddress() -> String? {
-		var address: String?
-		var ifaddr: UnsafeMutablePointer<ifaddrs>?
+		_localAddresses().last { $0.interface == "en0" || $0.interface == "pdp_ip0" }?.address
+	}
+	
+	static func isThisDevice(_ address: String) -> Bool {
+		address.hasPrefix("127.") || _localAddresses().contains { $0.address == address }
+	}
+	
+	/// Every IPv4 address this device has right now
+	private static func _localAddresses() -> [(interface: String, address: String)] {
+		var first: UnsafeMutablePointer<ifaddrs>?
+		guard getifaddrs(&first) == 0 else { return [] }
+		defer { freeifaddrs(first) }
 		
-		if getifaddrs(&ifaddr) == 0 {
-			var ptr = ifaddr
-			while ptr != nil {
-				let interface = ptr!.pointee
-				let addrFamily = interface.ifa_addr.pointee.sa_family
-				
-				if addrFamily == UInt8(AF_INET) {
-					
-					let name = String(cString: interface.ifa_name)
-					if name == "en0" || name == "pdp_ip0" {
-						
-						var hostname = [CChar](repeating: 0, count: Int(NI_MAXHOST))
-						if getnameinfo(interface.ifa_addr, socklen_t(interface.ifa_addr.pointee.sa_len),
-						               &hostname, socklen_t(hostname.count),
-						               nil, socklen_t(0), NI_NUMERICHOST) == 0 {
-							address = String(cString: hostname)
-						}
-						
-					}
-				}
-				ptr = ptr!.pointee.ifa_next
+		var found: [(interface: String, address: String)] = []
+		var next = first
+		while let current = next {
+			next = current.pointee.ifa_next
+			// some interfaces have no address
+			guard
+				let address = current.pointee.ifa_addr,
+				address.pointee.sa_family == UInt8(AF_INET)
+			else {
+				continue
 			}
-			freeifaddrs(ifaddr)
+			var host = [CChar](repeating: 0, count: Int(NI_MAXHOST))
+			guard getnameinfo(
+				address, socklen_t(address.pointee.sa_len),
+				&host, socklen_t(host.count),
+				nil, 0, NI_NUMERICHOST
+			) == 0 else {
+				continue
+			}
+			found.append((String(cString: current.pointee.ifa_name), String(cString: host)))
 		}
-		
-		return address
+		return found
 	}
 }

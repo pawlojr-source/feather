@@ -160,6 +160,12 @@ struct BackupRestorePreviewView: View {
 	}
 	
 	private func _restore() {
+		WorkGuard.whenIdle {
+			_restoreNow()
+		}
+	}
+	
+	private func _restoreNow() {
 		let password = _password
 		let choices = _choices
 		_isWorking = true

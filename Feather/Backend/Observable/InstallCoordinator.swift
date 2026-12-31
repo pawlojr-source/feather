@@ -91,6 +91,10 @@ final class InstallCoordinator: ObservableObject {
 			// already on it, unless it's the one waiting for the person
 			guard case .needsYou = existing.stage else { return }
 		}
+		if app.identifier == Bundle.main.bundleIdentifier, WorkGuard.isAnythingRunning() {
+			WorkGuard.explainUpdateWaits()
+			return
+		}
 		let activity = center.registerInstall(appUUID: uuid, name: name, linkedApp: app)
 		install(app, activity: activity, ownsTurn: false)
 	}
@@ -120,6 +124,9 @@ final class InstallCoordinator: ObservableObject {
 			return
 		}
 		center.installing(activity.id)
+		if app.identifier == Bundle.main.bundleIdentifier, _isDirect {
+			center.lockForUpdate(activity)
+		}
 		
 		guard app.identifier != Bundle.main.bundleIdentifier! || _isDirect else {
 			UIAlertController.showAlertWithOk(

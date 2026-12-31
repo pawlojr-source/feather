@@ -28,6 +28,8 @@ struct FeatherApp: App {
 				ProgressCardView()
 					.padding(.horizontal, 16)
 					.padding(.bottom, Self._cardBottomPadding)
+				
+				KwillUpdateLockView()
 			}
 			.installWebview()
 			.onReceive(NotificationCenter.default.publisher(for: .heartbeatInvalidHost)) { _ in
@@ -95,6 +97,9 @@ struct FeatherApp: App {
 			return
 		}
 		
+		// it would be cut off when Kwill closes
+		guard !WorkGuard.isUpdatingKwill else { return }
+		
 		if url.scheme == "feather" {
 			/// feather://import-certificate?p12=<base64>&mobileprovision=<base64>&password=<base64>
 			if url.host == "import-certificate" {
@@ -131,17 +136,30 @@ struct FeatherApp: App {
 					return
 				}
 				
-				FR.handleCertificateFiles(
-					p12URL: p12URL,
-					provisionURL: provisionURL,
-					p12Password: password
-				) { error in
-					if let error = error {
-						UIAlertController.showAlertWithOk(title: .localized("Error"), message: error.localizedDescription, copyable: true)
-					} else {
-						generator.notificationOccurred(.success)
+				let name = CertificateReader(provisionURL).decoded?.Name ?? .localized("Unknown")
+				let alert = UIAlertController(
+					title: .localized("Add This Certificate?"),
+					message: .localized("A link wants to add “%@” to Kwill. Only continue if you were expecting it, because Kwill could sign your apps with it.", arguments: name),
+					preferredStyle: .alert
+				)
+				alert.addAction(UIAlertAction(title: .localized("Cancel"), style: .cancel) { _ in
+					try? FileManager.default.removeItem(at: p12URL)
+					try? FileManager.default.removeItem(at: provisionURL)
+				})
+				alert.addAction(UIAlertAction(title: .localized("Add"), style: .default) { _ in
+					FR.handleCertificateFiles(
+						p12URL: p12URL,
+						provisionURL: provisionURL,
+						p12Password: password
+					) { error in
+						if let error = error {
+							UIAlertController.showAlertWithOk(title: .localized("Error"), message: error.localizedDescription, copyable: true)
+						} else {
+							generator.notificationOccurred(.success)
+						}
 					}
-				}
+				})
+				UIApplication.topViewController()?.present(alert, animated: true)
 				
 				return
 			}
@@ -164,7 +182,15 @@ struct FeatherApp: App {
 			}
 			/// feather://source/<url>
 			if let fullPath = url.validatedScheme(after: "/source/") {
-				FR.handleSource(fullPath) { }
+				UIAlertController.showAlertWithCancel(
+					title: .localized("Add This Source?"),
+					message: .localized("A link wants to add this source. Only add sources you trust, because apps come from them:") + "\n\n\(fullPath)",
+					actions: [
+						UIAlertAction(title: .localized("Add"), style: .default) { _ in
+							FR.handleSource(fullPath) { }
+						}
+					]
+				)
 			}
 			/// feather://install/<url.ipa>
 			if

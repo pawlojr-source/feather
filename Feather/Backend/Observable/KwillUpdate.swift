@@ -74,6 +74,7 @@ enum KwillUpdate {
 		let folder = FileManager.default.temporaryDirectory
 			.appendingPathComponent("KwillUpdate_\(UUID().uuidString)", isDirectory: true)
 		try FileManager.default.createDirectory(at: folder, withIntermediateDirectories: true)
+		try ArchiveSafety.checkZip(at: file)
 		try Zip.unzipFile(file, destination: folder, overwrite: true, password: nil)
 		let files = FileManager.default.enumerator(at: folder, includingPropertiesForKeys: nil)?.allObjects as? [URL] ?? []
 		guard let app = files.first(where: { $0.pathExtension.lowercased() == "ipa" }) else {

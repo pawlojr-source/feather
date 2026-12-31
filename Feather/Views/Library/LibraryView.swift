@@ -449,8 +449,12 @@ extension LibraryView {
 			return _selectedAppUUIDs.contains(uuid)
 		}
 		
-		for app in selectedApps {
+		let isAnyInUse = selectedApps.contains { WorkGuard.isUsing($0.uuid) }
+		for app in selectedApps where !WorkGuard.isUsing(app.uuid) {
 			Storage.shared.deleteApp(for: app)
+		}
+		if isAnyInUse {
+			WorkGuard.explainInUse()
 		}
 		
 		_selectedAppUUIDs.removeAll()

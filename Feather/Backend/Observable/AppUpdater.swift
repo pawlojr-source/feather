@@ -18,6 +18,8 @@ final class AppUpdater: ObservableObject {
 		case sign(String)
 	}
 	
+	private static let _kwillPrefix = "KwillUpdate_"
+	
 	private struct Job {
 		let uuid: String
 		let identifier: String?
@@ -126,8 +128,19 @@ final class AppUpdater: ObservableObject {
 	
 	/// Imports a new Kwill, asks, signs it like this one and installs it over itself.
 	func updateKwill(from url: URL) {
+		guard !AppActivityCenter.shared.activities.contains(where: { $0.id.hasPrefix(Self._kwillPrefix) && !$0.isSettled }) else {
+			UIAlertController.showAlertWithOk(
+				title: .localized("Already Updating"),
+				message: .localized("Finish or cancel the update you started first.")
+			)
+			return
+		}
+		guard !WorkGuard.isAnythingRunning() else {
+			WorkGuard.explainUpdateWaits()
+			return
+		}
 		let manager = DownloadManager.shared
-		guard let download = manager.startArchive(from: url, id: "KwillUpdate_\(UUID().uuidString)") else { return }
+		guard let download = manager.startArchive(from: url, id: "\(Self._kwillPrefix)\(UUID().uuidString)") else { return }
 		_downloads[download.id] = Job(
 			uuid: download.id,
 			identifier: KwillUpdate.ownID,
@@ -173,6 +186,7 @@ final class AppUpdater: ObservableObject {
 			message += " " + String.localized("That's the build you already have.")
 		}
 		message += "\n\n" + String.localized("Kwill closes while iOS replaces it. Give it a minute, then open it again. Your apps and settings stay.")
+		message += "\n\n" + String.localized("Only use a file you built yourself or got from Kwill's GitHub page. It gets everything saved in Kwill, including your certificates.")
 		message += "\n\n" + String.localized("Last backup: %@", arguments: BackupHistory.lastText)
 		
 		let alert = UIAlertController(title: .localized("Update Kwill?"), message: message, preferredStyle: .alert)
@@ -217,6 +231,16 @@ final class AppUpdater: ObservableObject {
 			return
 		}
 		guard let imported = Storage.shared.getImported(uuid), let certificate = KwillUpdate.certificate else { return }
+		guard !WorkGuard.isAnythingRunning(besides: activity.id) else {
+			// the card keeps its Continue for later
+			center.needsYou(activity.id, message: .localized("Kwill is ready to update.")) { [weak self, weak activity] in
+				guard let self, let activity, let imported = Storage.shared.getImported(uuid) else { return }
+				self._confirmKwill(imported, uuid: uuid, for: job, activity: activity)
+			}
+			WorkGuard.explainUpdateWaits()
+			return
+		}
+		center.lockForUpdate(activity)
 		
 		_keepCurrent(activity, imported: imported)
 		// none of the choices made for other apps should end up in Kwill

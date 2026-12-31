@@ -280,7 +280,12 @@ extension LibraryCellView {
 	
 	@ViewBuilder
 	private func _actions(for app: AppInfoPresentable) -> some View {
-		Button(.localized("Delete"), systemImage: "trash", role: .destructive) {
+		// a destructive swipe hides the row even when nothing gets deleted
+		Button(.localized("Delete"), systemImage: "trash", role: WorkGuard.isUsing(app.uuid) ? nil : .destructive) {
+			guard !WorkGuard.isUsing(app.uuid) else {
+				WorkGuard.explainInUse()
+				return
+			}
 			Storage.shared.deleteApp(for: app)
 		}
 	}

@@ -171,7 +171,19 @@ enum FR {
 		}
 	}
 	
+	@MainActor
 	static func exportCertificateAndOpenUrl(using template: String) {
+		// The certificate and its password only go to LiveContainer, which this was made for.
+		// Listing what's not allowed wouldn't do: browsers have link types of their own too.
+		let scheme = template.prefix { $0 != ":" }.lowercased()
+		guard scheme.range(of: "^livecontainer[0-9]*$", options: .regularExpression) != nil else {
+			UIAlertController.showAlertWithOk(
+				title: .localized("Certificate Not Shared"),
+				message: .localized("A link asked for your certificate and its password. Kwill only shares them with LiveContainer, so nothing was sent.")
+			)
+			return
+		}
+		
 		// Helper that performs the export for a given certificate
 		func performExport(for certificate: CertificatePair) {
 			guard
@@ -194,7 +206,7 @@ enum FR {
 				.replacingOccurrences(of: "$(BASE64_CERT)", with: encodedCert)
 				.replacingOccurrences(of: "$(PASSWORD)", with: certificate.password ?? "")
 			
-			guard let callbackUrl = URL(string: urlStr) else {
+			guard let callbackUrl = URL(string: urlStr), callbackUrl.scheme?.lowercased() == scheme else {
 				return
 			}
 			
@@ -225,7 +237,7 @@ enum FR {
 			
 			UIAlertController.showAlertWithCancel(
 				title: .localized("Export Certificate"),
-				message: .localized("Do you want to export your certificate to an external app? That app will be able to sign apps using your certificate."),
+				message: .localized("LiveContainer wants your certificate and its password. It will be able to sign apps as you. Only continue if you just asked for this in LiveContainer."),
 				style: .alert,
 				actions: selectionActions
 			)

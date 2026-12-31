@@ -38,8 +38,10 @@ struct ResetView: View {
 			title: .localized("Proceed"),
 			style: .destructive
 		) { _ in
-			action()
-			UIApplication.shared.suspendAndReopen()
+			WorkGuard.whenIdle {
+				action()
+				UIApplication.shared.suspendAndReopen()
+			}
 		}
 		
 		let style: UIAlertController.Style = UIDevice.current.userInterfaceIdiom == .pad
@@ -86,7 +88,7 @@ extension ResetView {
 		Section {
 			Button(.localized("Reset Sources"), systemImage: "xmark.circle") {
 				Self.resetAlert(
-					title: .localized("Reset Signed Apps"),
+					title: .localized("Reset Sources"),
 					message: Storage.shared.countContent(for: AltSource.self)
 				) {
 					Self.resetSources()

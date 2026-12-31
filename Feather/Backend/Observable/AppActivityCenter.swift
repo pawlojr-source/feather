@@ -64,6 +64,8 @@ final class AppActivity: ObservableObject, Identifiable {
 	var onOpen: (() -> Void)?
 	/// Cancel was tapped, but the current step has to finish first
 	@Published var isCancelling = false
+	/// This is Kwill replacing itself, so nothing else can be used meanwhile
+	fileprivate(set) var updatesKwill = false
 	/// Tidies up what was only kept for Try Again, once the card is cleared
 	var onClear: (() -> Void)?
 	/// A second way out, offered beside Try Again when it makes sense
@@ -92,6 +94,12 @@ final class AppActivity: ObservableObject, Identifiable {
 		case .done, .failed: true
 		default: false
 		}
+	}
+	
+	/// Kwill is busy with it right now, rather than waiting for the person
+	var isWorking: Bool {
+		if case .needsYou = stage { return false }
+		return !isSettled
 	}
 	
 	/// The step in one word, for badges and lists
@@ -340,6 +348,13 @@ final class AppActivityCenter: ObservableObject {
 		activity.progressNote = .localized("Packaging the app")
 		activity.moved()
 		activity.log.note("Installing")
+	}
+	
+	/// From here on, Kwill is replacing itself.
+	func lockForUpdate(_ activity: AppActivity) {
+		guard !activity.updatesKwill else { return }
+		objectWillChange.send()
+		activity.updatesKwill = true
 	}
 	
 	/// Word-by-word detail of where in the install the app is.

@@ -15,17 +15,33 @@ struct ServerView: View {
 	@AppStorage("Feather.serverMethod") private var _serverMethod: Int = 0
 	private let _serverMethods: [String] = [.localized("Fully Local"), .localized("Semi Local")]
 	
+	private var _method: Binding<Int> {
+		Binding(
+			get: { _serverMethod },
+			set: { newValue in
+				guard newValue != _serverMethod else { return }
+				WorkGuard.whenIdle {
+					_serverMethod = newValue
+				}
+			}
+		)
+	}
+	
 	// MARK: Body
 	var body: some View {
 		Group {
 			Section {
-				Picker(.localized("Server Type"), systemImage: "server.rack", selection: $_serverMethod) {
+				Picker(.localized("Server Type"), systemImage: "server.rack", selection: _method) {
 					ForEach(_serverMethods.indices, id: \.description) { index in
 						Text(_serverMethods[index]).tag(index)
 					}
 				}
 				if _serverMethod == 1 {
 					Toggle(.localized("Only use localhost address"), systemImage: "lifepreserver", isOn: $_ipFix)
+				}
+			} footer: {
+				if _serverMethod == 1 {
+					Text(.localized("Semi Local gets help from a website, api.palera.in, which sees the name, ID and version of each app you install. The app itself stays on your device."))
 				}
 			}
 			

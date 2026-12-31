@@ -20,14 +20,33 @@ struct InstallationView: View {
 		.localized("idevice")
 	]
 	
+	/// Changing it halfway would confuse an install that's already going
+	private var _method: Binding<Int> {
+		Binding(
+			get: { _installationMethod },
+			set: { newValue in
+				guard newValue != _installationMethod else { return }
+				WorkGuard.whenIdle {
+					_installationMethod = newValue
+				}
+			}
+		)
+	}
+	
+	private var _vpnNote: String {
+		KwillVPN.isAvailable
+			? .localized("Kwill turns its own VPN on while it installs. It only connects your iPhone to itself.")
+			: .localized("Requires a local VPN app, such as LocalDevVPN, turned on while installing. It only connects your iPhone to itself.")
+	}
+	
 	private var _explanation: String {
 		switch _installationMethod {
 		case 0:
 			.localized("Recommended. Kwill hands apps to iOS from this iPhone, and iOS asks before each install. No VPN needed.")
 		case HeartbeatManager.onDeviceMethod:
-			.localized("Installs apps with no pop-ups. Requires a local VPN app, such as LocalDevVPN, turned on while installing. It only connects your iPhone to itself.")
+			String.localized("Installs apps with no pop-ups.") + " " + _vpnNote
 		default:
-			.localized("Installs apps with no pop-ups, using a pairing file made on a computer. Requires a local VPN app, such as LocalDevVPN, turned on while installing. It only connects your iPhone to itself.")
+			String.localized("Installs apps with no pop-ups, using a pairing file made on a computer.") + " " + _vpnNote
 		}
 	}
 	
@@ -51,7 +70,7 @@ struct InstallationView: View {
 				}
 			}
 			Section {
-				Picker(.localized("Installation Type"), systemImage: "arrow.down.app", selection: $_installationMethod) {
+				Picker(.localized("Installation Type"), systemImage: "arrow.down.app", selection: _method) {
 					ForEach(_installationMethods.indices, id: \.description) { index in
 						Text(_installationMethods[index]).tag(index)
 					}

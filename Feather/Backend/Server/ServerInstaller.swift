@@ -99,6 +99,11 @@ class ServerInstaller: Identifiable, ObservableObject {
 	private func _configureRoutes() throws {
 		_server?.get("*") { [weak self] req in
 			guard let self else { return Response(status: .badGateway) }
+			// Semi Local can be reached from the whole Wi-Fi, but only this device installs from it
+			guard let address = req.remoteAddress?.ipAddress, Self.isThisDevice(address) else {
+				self.log.note("Turned away \(req.remoteAddress?.ipAddress ?? "an unknown device"), which isn't this device")
+				return Response(status: .forbidden)
+			}
 			let agent = req.headers.first(name: .userAgent) ?? "unknown"
 			switch req.url.path {
 			case plistEndpoint.path:
