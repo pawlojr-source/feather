@@ -25,9 +25,7 @@ enum BackupSettingsPolicy {
 		"Feather.sortOptionRawValue",
 		"Feather.sortAscending",
 		"Feather.tabCustomization",
-		"Quill.localAddress",
-		"Quill.expiryReminders",
-		"feather.didImportDefaultCertificates"
+		"Quill.expiryReminders"
 	]
 	
 	static let allowedSet = Set(allowedKeys)
@@ -69,6 +67,9 @@ enum BackupValidation {
 		
 		for entry in manifest.entries {
 			guard entry.size <= maximumPayloadSize else { throw BackupError.unsafeArchive }
+			guard let permissions = entry.permissions, permissions <= 0o777 else {
+				throw BackupError.unsafeArchive
+			}
 			let (sum, overflow) = total.addingReportingOverflow(entry.size)
 			guard !overflow, sum <= maximumPayloadSize else { throw BackupError.unsafeArchive }
 			total = sum
@@ -128,6 +129,8 @@ enum BackupValidation {
 			try checkPathComponent(cert.uuid)
 			try checkOptional(cert.password)
 			try checkOptional(cert.nickname)
+			try checkOptional(cert.p12Fingerprint)
+			try checkOptional(cert.provisionFingerprint)
 		}
 		let allowedStandalone = [
 			"Quill.p12": "p12Password",

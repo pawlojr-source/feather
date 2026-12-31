@@ -3,6 +3,7 @@
 //  Quill
 //
 
+import CoreData
 import CryptoKit
 import Foundation
 
@@ -42,6 +43,7 @@ enum BackupService {
 		let certificates = storage.getAllCertificates().compactMap { cert -> BackupCertificateRecord? in
 			guard let uuid = cert.uuid else { return nil }
 			let fingerprint = storage.getFile(.certificate, from: cert).flatMap { Self.p12Fingerprint(at: $0) }
+			let provisionFingerprint = storage.getFile(.provision, from: cert).flatMap { Self.p12Fingerprint(at: $0) }
 			if let directory = storage.getUuidDirectory(for: cert) {
 				roots.append(BackupPendingRoot(kind: .certificate, ownerUUID: uuid, url: directory, ipaOnly: false))
 			}
@@ -54,7 +56,8 @@ enum BackupService {
 				expiration: cert.expiration ?? Date(),
 				revoked: cert.revoked,
 				isDefault: cert.isDefault,
-				p12Fingerprint: fingerprint
+				p12Fingerprint: fingerprint,
+				provisionFingerprint: provisionFingerprint
 			)
 		}
 		
@@ -286,14 +289,21 @@ enum BackupService {
 					let current = completed + written
 					progress?(min(0.95, 0.95 * Double(current) / Double(total)))
 				}
+				let permissions = Int(entry.permissions ?? 0o644)
+				try FileManager.default.setAttributes(
+					[.posixPermissions: permissions],
+					ofItemAtPath: destination.path
+				)
 				completed += entry.size
 				staged.append(destination)
 			}
 			try reader.finishPayload()
 			reader.close()
-			let result = try await MainActor.run {
-				try BackupRestorer.apply(manifest: manifest, staged: staged)
-			}
+			let result = try await BackupRestorer.apply(
+				manifest: manifest,
+				staged: staged,
+				staging: staging
+			)
 			progress?(1)
 			return result
 		}.value
@@ -356,8 +366,17 @@ enum BackupService {
 			let values = try url.resourceValues(forKeys: Set(keys))
 			guard values.isSymbolicLink != true, values.isRegularFile == true else { return }
 			let size = UInt64(values.fileSize ?? 0)
+			let attributes = try? manager.attributesOfItem(atPath: url.path)
+			let storedPermissions = (attributes?[.posixPermissions] as? NSNumber)?.uint16Value ?? 0o644
+			let permissions = storedPermissions & 0o777
 			result.append(ResolvedBackupFile(
-				entry: BackupEntry(kind: kind, ownerUUID: ownerUUID, path: path, size: size),
+				entry: BackupEntry(
+					kind: kind,
+					ownerUUID: ownerUUID,
+					path: path,
+					size: size,
+					permissions: permissions
+				),
 				url: url
 			))
 		}

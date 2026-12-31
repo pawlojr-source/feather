@@ -101,6 +101,7 @@ struct BackupCertificateRecord: Codable {
 	var revoked: Bool?
 	var isDefault: Bool?
 	var p12Fingerprint: String?
+	var provisionFingerprint: String?
 }
 
 struct BackupStandaloneP12: Codable {
@@ -164,6 +165,7 @@ struct BackupEntry: Codable, Hashable {
 	var ownerUUID: String?
 	var path: String
 	var size: UInt64
+	var permissions: UInt16?
 }
 
 struct BackupRestoreResult {

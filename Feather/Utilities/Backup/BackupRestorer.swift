@@ -19,13 +19,18 @@ enum BackupRestorer {
 		let record: BackupCertificateRecord
 	}
 	
+	private struct Displacement {
+		let original: URL
+		let backup: URL
+	}
+	
 	private struct AppToCreate {
 		let uuid: String
 		let record: BackupAppRecord
 	}
 	
 	@MainActor
-	static func apply(manifest: BackupManifest, staged: [URL]) throws -> BackupRestoreResult {
+	static func apply(manifest: BackupManifest, staged: [URL], staging: URL) async throws -> BackupRestoreResult {
 		guard staged.count == manifest.entries.count else {
 			throw BackupError.damagedData
 		}
@@ -33,6 +38,7 @@ enum BackupRestorer {
 		let manager = FileManager.default
 		let storage = Storage.shared
 		let context = storage.context
+		let expiryWasEnabled = UserDefaults.standard.bool(forKey: ExpiryReminders.enabledKey)
 		var skipped = 0
 		var result = BackupRestoreResult(
 			certificates: 0,
@@ -44,7 +50,7 @@ enum BackupRestorer {
 			skipped: 0
 		)
 		
-		// Validate settings before touching anything.
+		// Validate and prepare settings before touching anything.
 		var settingsToApply: [(String, Any)] = []
 		for (key, data) in manifest.settings.values {
 			guard BackupSettingsPolicy.allowedSet.contains(key) else {
@@ -53,7 +59,21 @@ enum BackupRestorer {
 			do {
 				let value = try PropertyListSerialization.propertyList(from: data, options: [], format: nil)
 				_ = try PropertyListSerialization.data(fromPropertyList: value, format: .binary, options: 0)
-				settingsToApply.append((key, value))
+				switch key {
+				case ExpiryReminders.enabledKey:
+					guard boolValue(value) != nil else { throw BackupError.unsafeArchive }
+					settingsToApply.append((key, value))
+				case "Quill.githubProjects":
+					guard let raw = value as? Data else { throw BackupError.unsafeArchive }
+					let merged = try mergedGitHubProjects(backup: raw)
+					settingsToApply.append((key, merged))
+				case "signing_options":
+					guard let raw = value as? Data else { throw BackupError.unsafeArchive }
+					let merged = try mergedSigningOptions(backup: raw)
+					settingsToApply.append((key, merged))
+				default:
+					settingsToApply.append((key, value))
+				}
 			} catch {
 				throw BackupError.unsafeArchive
 			}
@@ -83,11 +103,10 @@ enum BackupRestorer {
 		for cert in existingCerts {
 			guard let uuid = cert.uuid else { continue }
 			certByUUID[uuid] = cert
-			if
-				let url = storage.getFile(.certificate, from: cert),
-				let fingerprint = fingerprint(at: url)
-			{
-				certByFingerprint[fingerprint] = uuid
+			let p12 = storage.getFile(.certificate, from: cert).flatMap { fingerprint(at: $0) }
+			let provision = storage.getFile(.provision, from: cert).flatMap { fingerprint(at: $0) }
+			if let key = certificateKey(p12: p12, provision: provision) {
+				certByFingerprint[key] = uuid
 			}
 		}
 		
@@ -109,10 +128,8 @@ enum BackupRestorer {
 		var certsToCreate: [CertToCreate] = []
 		var newCertIDs: Set<String> = []
 		for record in manifest.certificates {
-			if
-				let fingerprint = record.p12Fingerprint,
-				let existingUUID = certByFingerprint[fingerprint]
-			{
+			let key = certificateKey(p12: record.p12Fingerprint, provision: record.provisionFingerprint)
+			if let key, let existingUUID = certByFingerprint[key] {
 				certMap[record.uuid] = existingUUID
 				skipped += 1
 				continue
@@ -127,8 +144,8 @@ enum BackupRestorer {
 			}
 			certMap[record.uuid] = uuid
 			newCertIDs.insert(uuid)
-			if let fingerprint = record.p12Fingerprint {
-				certByFingerprint[fingerprint] = uuid
+			if let key {
+				certByFingerprint[key] = uuid
 			}
 			certsToCreate.append(CertToCreate(uuid: uuid, record: record))
 		}
@@ -136,25 +153,25 @@ enum BackupRestorer {
 		var appMap: [String: String] = [:]
 		var appsToCreate: [AppToCreate] = []
 		var newAppIDs: [String: BackupAppKind] = [:]
+		var displacements: [Displacement] = []
 		for record in manifest.apps {
 			if existingAppUUIDs.contains(record.uuid) {
 				appMap[record.uuid] = record.uuid
 				skipped += 1
 				continue
 			}
-			var uuid = record.uuid
-			if appMap[record.uuid] != nil || newAppIDs[uuid] != nil {
-				uuid = UUID().uuidString
-			}
 			let directory = record.kind == .signed
-				? manager.signed(uuid)
-				: manager.unsigned(uuid)
+				? manager.signed(record.uuid)
+				: manager.unsigned(record.uuid)
 			if manager.fileExists(atPath: directory.path) {
-				uuid = UUID().uuidString
+				displacements.append(Displacement(
+					original: directory,
+					backup: staging.appendingPathComponent("Displaced-\(UUID().uuidString)", isDirectory: true)
+				))
 			}
-			appMap[record.uuid] = uuid
-			newAppIDs[uuid] = record.kind
-			appsToCreate.append(AppToCreate(uuid: uuid, record: record))
+			appMap[record.uuid] = record.uuid
+			newAppIDs[record.uuid] = record.kind
+			appsToCreate.append(AppToCreate(uuid: record.uuid, record: record))
 		}
 		
 		var moves: [PlannedMove] = []
@@ -291,10 +308,25 @@ enum BackupRestorer {
 			}
 		}
 		
+		func restoreDisplacements() {
+			for displacement in displacements.reversed() {
+				guard manager.fileExists(atPath: displacement.backup.path) else { continue }
+				try? manager.createDirectory(
+					at: displacement.original.deletingLastPathComponent(),
+					withIntermediateDirectories: true
+				)
+				try? manager.removeItem(at: displacement.original)
+				try? manager.moveItem(at: displacement.backup, to: displacement.original)
+			}
+		}
+		
 		var createdSecrets: [String] = []
 		var createdParents: [URL] = []
 		var contextSaved = false
 		do {
+			for displacement in displacements {
+				try manager.moveItem(at: displacement.original, to: displacement.backup)
+			}
 			for move in moves {
 				let parent = move.destination.deletingLastPathComponent()
 				if !manager.fileExists(atPath: parent.path) {
@@ -397,10 +429,15 @@ enum BackupRestorer {
 			for parent in createdParents.reversed() {
 				try? manager.removeItem(at: parent)
 			}
+			restoreDisplacements()
 			for name in createdSecrets {
 				SecretStore.remove(name)
 			}
 			throw error
+		}
+		
+		for displacement in displacements {
+			try? manager.removeItem(at: displacement.backup)
 		}
 		
 		// Settings are validated above and cannot throw here.
@@ -412,10 +449,75 @@ enum BackupRestorer {
 			OptionsManager.shared.reload()
 		}
 		
+		if let expirySetting = settingsToApply.first(where: { $0.0 == ExpiryReminders.enabledKey }) {
+			if boolValue(expirySetting.1) == true, !expiryWasEnabled {
+				let granted = await ExpiryReminders.requestPermission()
+				if !granted {
+					UserDefaults.standard.set(false, forKey: ExpiryReminders.enabledKey)
+				}
+			}
+			ExpiryReminders.refresh()
+		}
+		
 		result.developerAccountKey = developerKeyToRestore != nil
 		DeveloperAccount.shared.refreshLinkState()
 		result.skipped = skipped
 		return result
+	}
+	
+	private static func certificateKey(p12: String?, provision: String?) -> String? {
+		guard let p12, let provision else { return nil }
+		return "\(p12)|\(provision)"
+	}
+	
+	private static func boolValue(_ value: Any) -> Bool? {
+		if let number = value as? NSNumber {
+			return number.boolValue
+		}
+		if let value = value as? Bool {
+			return value
+		}
+		return nil
+	}
+	
+	private static func mergedGitHubProjects(backup: Data) throws -> Data {
+		let incoming = try JSONDecoder().decode([GitHubSource.Project].self, from: backup)
+		let key = "Quill.githubProjects"
+		guard let existingData = UserDefaults.standard.data(forKey: key) else {
+			return try JSONEncoder().encode(incoming)
+		}
+		guard let existing = try? JSONDecoder().decode([GitHubSource.Project].self, from: existingData) else {
+			return existingData
+		}
+		var merged = existing
+		var ids = Set(existing.map(\.id))
+		for project in incoming {
+			if ids.insert(project.id).inserted {
+				merged.append(project)
+			}
+		}
+		return try JSONEncoder().encode(merged)
+	}
+	
+	private static func mergedSigningOptions(backup: Data) throws -> Data {
+		let backupOptions: Options
+		if let decoded = try? JSONDecoder().decode(Options.self, from: backup) {
+			backupOptions = decoded
+		} else if let decoded = Options.decode(backup) {
+			backupOptions = decoded
+		} else {
+			throw BackupError.unsafeArchive
+		}
+		
+		let current = OptionsManager.shared.options
+		var merged = backupOptions
+		for (key, value) in current.identifiers {
+			merged.identifiers[key] = value
+		}
+		for (key, value) in current.displayNames {
+			merged.displayNames[key] = value
+		}
+		return try JSONEncoder().encode(merged)
 	}
 	
 	private static func fingerprint(at url: URL) -> String? {

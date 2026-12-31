@@ -3,6 +3,7 @@
 //  Quill
 //
 
+import Foundation
 import SwiftUI
 import NimbleViews
 
@@ -101,7 +102,7 @@ struct BackupRestorePreviewView: View {
 		} header: {
 			Text(.localized("Contents"))
 		} footer: {
-			Text(.localized("Existing certificates, sources, apps, signing choices and settings not in this backup are kept."))
+			Text(.localized("Existing certificates, sources, apps and signing choices are kept. GitHub projects and signing-rule dictionaries are merged; other settings in this backup replace the current ones. Settings not in this backup are kept."))
 		}
 		
 		Section {

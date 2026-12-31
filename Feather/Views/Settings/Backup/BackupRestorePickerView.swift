@@ -3,6 +3,7 @@
 //  Quill
 //
 
+import Foundation
 import SwiftUI
 import NimbleViews
 

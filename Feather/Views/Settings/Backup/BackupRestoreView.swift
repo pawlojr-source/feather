@@ -30,7 +30,7 @@ struct BackupRestoreView: View {
 			} header: {
 				Text(.localized("Restore"))
 			} footer: {
-				Text(.localized("Restores a backup file without replacing apps, certificates, sources or settings that are already here."))
+				Text(.localized("Existing apps, certificates, sources and signing choices are kept. GitHub projects and signing-rule dictionaries are merged; other settings in the backup replace the current ones. Settings not in the backup are kept."))
 			}
 		}
 		.fullScreenCover(isPresented: $_isRestoring) {
