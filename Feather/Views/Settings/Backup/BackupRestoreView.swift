@@ -8,6 +8,7 @@ import NimbleViews
 
 struct BackupRestoreView: View {
 	@State private var _isRestoring = false
+	@State private var _lastBackup = BackupHistory.lastText
 	
 	var body: some View {
 		NBList(.localized("Backup & Restore")) {
@@ -15,6 +16,7 @@ struct BackupRestoreView: View {
 				NavigationLink(destination: BackupCreateView()) {
 					Label(.localized("Back Up"), systemImage: "square.and.arrow.up")
 				}
+				BackupInfoRow(title: .localized("Last Backup"), value: _lastBackup)
 			} header: {
 				Text(.localized("Back Up"))
 			} footer: {
@@ -30,8 +32,11 @@ struct BackupRestoreView: View {
 			} header: {
 				Text(.localized("Restore"))
 			} footer: {
-				Text(.localized("Apps, certificates, sources and remembered signing choices already on this device are kept. Your GitHub projects and saved name and bundle ID rules are added to what's already here, without overwriting existing entries. Other settings from the backup replace the current ones; settings the backup doesn't include stay as they are."))
+				Text(.localized("You choose which apps to restore, and whether they replace the copies you already have. Certificates, sources and remembered signing choices already on this device are kept. Your GitHub projects and saved name and bundle ID rules are added to what's already here, without overwriting existing entries. Other settings from the backup replace the current ones; settings the backup doesn't include stay as they are."))
 			}
+		}
+		.onAppear {
+			_lastBackup = BackupHistory.lastText
 		}
 		.fullScreenCover(isPresented: $_isRestoring) {
 			BackupRestorePickerView()

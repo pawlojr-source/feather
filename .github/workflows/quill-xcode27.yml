@@ -31,15 +31,17 @@ jobs:
         run: |
           agvtool new-version -all $(git rev-parse HEAD)
           make iphoneos DERIVED_DATA=
-          echo "SHORT_SHA=$(git rev-parse --short=7 HEAD)" >> "$GITHUB_ENV"
+          VERSION=$(sed -n 's/^FEATHER_PROJECT_VERSION=//p' Feather.xcconfig | tr -d '[:space:]')
+          test -n "$VERSION"
+          echo "VERSION=$VERSION" >> "$GITHUB_ENV"
           mkdir upload
           for ipa in packages/*.ipa; do
-            mv "$ipa" "upload/$(basename "$ipa" .ipa)-$(git rev-parse --short=7 HEAD).ipa"
+            mv "$ipa" "upload/$(basename "$ipa" .ipa)-$VERSION.ipa"
           done
 
       - name: Upload IPA artifact
         uses: actions/upload-artifact@v4
         with:
-          name: Kwill-ipa-${{ env.SHORT_SHA }}
+          name: Kwill-${{ env.VERSION }}
           path: upload/*
           if-no-files-found: error

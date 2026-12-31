@@ -139,17 +139,31 @@ final class InstalledAppTracker: ObservableObject {
 		return UTType(Self.bundleTypeIdentifier(for: bundleID)) != nil
 	}
 	
+	/// The Library asks for every app on every redraw, and the Keychain is slow
+	private static var _keptHistory: [String: Record]?
+	private static let _historyLock = NSLock()
+	
 	private static func _history() -> [String: Record] {
+		_historyLock.lock()
+		defer { _historyLock.unlock() }
+		if let _keptHistory { return _keptHistory }
 		guard
 			let data = SecretStore.read(_historyName),
 			let records = try? JSONDecoder().decode([String: Record].self, from: data)
-		else { return [:] }
+		else {
+			// not kept, because it may only be out of reach for now
+			return [:]
+		}
+		_keptHistory = records
 		return records
 	}
 	
 	private static func _saveHistory(_ records: [String: Record]) {
 		guard let data = try? JSONEncoder().encode(records) else { return }
+		_historyLock.lock()
+		defer { _historyLock.unlock() }
 		try? SecretStore.save(data, as: _historyName)
+		_keptHistory = records
 	}
 	
 	func rememberInstalled(uuid: String?, bundleID: String?, version: String?) {

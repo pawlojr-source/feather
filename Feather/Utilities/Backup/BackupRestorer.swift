@@ -37,7 +37,12 @@ enum BackupRestorer {
 	}
 	
 	@MainActor
-	static func apply(manifest: BackupManifest, staged: [URL], staging: URL) async throws -> BackupRestoreResult {
+	static func apply(
+		manifest: BackupManifest,
+		staged: [URL],
+		staging: URL,
+		choices: BackupRestoreChoices
+	) async throws -> BackupRestoreResult {
 		guard staged.count == manifest.entries.count else {
 			throw BackupError.damagedData
 		}
@@ -58,7 +63,8 @@ enum BackupRestorer {
 			settingsChanged: false,
 			developerAccountKey: false,
 			existingDeveloperAccountKey: false,
-			appsNeedingSign: 0
+			appsNeedingSign: 0,
+			replacedApps: 0
 		)
 		
 		// Validate and prepare settings before touching anything.
@@ -97,7 +103,7 @@ enum BackupRestorer {
 		var stagedPatterns: [String: String] = [:]
 		var expiredBackupApps: Set<String> = []
 		for (index, entry) in manifest.entries.enumerated() {
-			guard index < staged.count else { continue }
+			guard index < staged.count, !choices.skips(entry) else { continue }
 			if
 				entry.kind == .certificate,
 				entry.path.lowercased().hasSuffix(".mobileprovision"),
@@ -219,7 +225,7 @@ enum BackupRestorer {
 		var appsToCreate: [AppToCreate] = []
 		var newAppIDs: [String: BackupAppKind] = [:]
 		var displacements: [Displacement] = []
-		for record in manifest.apps {
+		for record in manifest.apps where !choices.skippedApps.contains(record.uuid) {
 			if existingAppUUIDs.contains(record.uuid) {
 				appMap[record.uuid] = record.uuid
 				result.existingApps += 1
@@ -237,6 +243,24 @@ enum BackupRestorer {
 			appMap[record.uuid] = record.uuid
 			newAppIDs[record.uuid] = record.kind
 			appsToCreate.append(AppToCreate(uuid: record.uuid, record: record))
+		}
+		
+		// Other copies of the restored apps, which go once everything is in place
+		var replaced: [AppInfoPresentable] = []
+		if choices.replacesApps {
+			let backupUUIDs = Set(manifest.apps.map(\.uuid))
+			@MainActor
+			func others(of kind: BackupAppKind, in apps: [AppInfoPresentable]) -> [AppInfoPresentable] {
+				let identifiers = Set(appsToCreate.filter { $0.record.kind == kind }.compactMap(\.record.identifier))
+				return apps.filter { app in
+					guard let uuid = app.uuid, let identifier = app.identifier, !identifier.isEmpty else { return false }
+					return identifiers.contains(identifier)
+						&& identifier != KwillUpdate.ownID
+						&& !backupUUIDs.contains(uuid)
+						&& !AppUpdater.shared.isInUse(uuid)
+				}
+			}
+			replaced = others(of: .signed, in: storage.getAllSigned()) + others(of: .imported, in: existingImported)
 		}
 		
 		var moves: [PlannedMove] = []
@@ -264,7 +288,7 @@ enum BackupRestorer {
 		
 		var metadataToCreate: [BackupAppMetadataRecord] = []
 		var seenMetadataUUIDs = existingMetadataUUIDs
-		for item in manifest.appMetadata {
+		for item in manifest.appMetadata where !choices.skippedApps.contains(item.appUUID) {
 			let mapped = appMap[item.appUUID] ?? item.appUUID
 			if seenMetadataUUIDs.insert(mapped).inserted {
 				var copy = item
@@ -289,7 +313,7 @@ enum BackupRestorer {
 			}
 		}
 		
-		for (index, entry) in manifest.entries.enumerated() {
+		for (index, entry) in manifest.entries.enumerated() where !choices.skips(entry) {
 			let destination: URL
 			let root: URL
 			switch entry.kind {
@@ -507,6 +531,10 @@ enum BackupRestorer {
 		
 		for displacement in displacements {
 			try? manager.removeItem(at: displacement.backup)
+		}
+		for app in replaced {
+			storage.deleteApp(for: app)
+			result.replacedApps += 1
 		}
 		
 		// Settings are validated above and cannot throw here.

@@ -34,6 +34,18 @@ enum KwillTheme {
 		return colorHex(for: UIApplication.shared.alternateIconName)
 	}
 	
+	/// Black or white, whichever is easier to read on the tint
+	static var onTint: Color {
+		var red: CGFloat = 0, green: CGFloat = 0, blue: CGFloat = 0
+		guard UIColor(Color(hex: currentHex)).getRed(&red, green: &green, blue: &blue, alpha: nil) else { return .white }
+		func linear(_ value: CGFloat) -> CGFloat {
+			value <= 0.03928 ? value / 12.92 : pow((value + 0.055) / 1.055, 2.4)
+		}
+		let luminance = 0.2126 * linear(red) + 0.7152 * linear(green) + 0.0722 * linear(blue)
+		// dark text wins well before this, but white looks better on purple and blue
+		return luminance > 0.39 ? .black : .white
+	}
+	
 	@MainActor
 	static func applyToWindow() {
 		for window in _windows() {

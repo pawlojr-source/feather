@@ -28,12 +28,13 @@ Kwill signs `.ipa` files with your own Apple developer certificate and installs 
 - Kwill picks the profile that fits each app and warns you before one runs out.
 
 **Apps and updates**
-- Add AltStore sources, or paste a link to a GitHub project that offers an `.ipa`.
+- Add AltStore sources, paste a link to a GitHub project that offers an `.ipa`, or type a developer's GitHub name and pick from their projects.
 - Update an app with one tap. Kwill downloads, signs and installs it.
 - Follow every download, signing and install on one progress card.
 
 **Backups**
-- Save your certificates, sources, settings and signing choices in one encrypted file.
+- Save your certificates, sources, settings and signing choices in one encrypted file. Apps are optional.
+- Choose which apps come back, and whether they replace the copies you have.
 
 **In testing for 1.0**
 - On-Device installing, with no computer and no iOS pop-ups.
@@ -50,8 +51,10 @@ Kwill signs `.ipa` files with your own Apple developer certificate and installs 
 | Method | What it needs |
 |---|---|
 | **Server** | Nothing extra. iOS asks before each install. |
-| **iDevice** | A pairing file made once on a computer, and a local VPN app. |
-| **On-Device** (in testing) | iOS 27 and a local VPN app. Pairs from the device's own Settings. |
+| **iDevice** | A pairing file made once on a computer. |
+| **On-Device** (in testing) | iOS 27. Pairs from the device's own Settings. |
+
+iDevice and On-Device also need a local VPN, and Kwill has its own. It only leads back to your device, and Kwill turns it on and off by itself. It needs a developer account, because Apple wants a profile with VPN permission for it. Without one, use an app like [LocalDevVPN](https://github.com/jkcoxson/LocalDevVPN).
 
 ## Credits
 

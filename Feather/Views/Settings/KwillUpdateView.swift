@@ -16,12 +16,14 @@ struct KwillUpdateView: View {
 	var body: some View {
 		NBList(.localized("Update Kwill")) {
 			Section {
-				HStack {
-					Text(.localized("Version"))
-					Spacer()
-					Text(verbatim: "\(Bundle.main.version) (\(KwillUpdate.build))")
-						.foregroundColor(.secondary)
+				BackupInfoRow(title: .localized("Version"), value: KwillUpdate.fullVersion)
+				if let date = KwillUpdate.lastUpdated {
+					BackupInfoRow(
+						title: .localized("Last Updated"),
+						value: date.formatted(date: .abbreviated, time: .shortened)
+					)
 				}
+				BackupInfoRow(title: .localized("Last Backup"), value: BackupHistory.lastText)
 			}
 			
 			if let blocker = _blocker {
@@ -47,14 +49,11 @@ struct KwillUpdateView: View {
 			}
 			
 			Section {
-				NavigationLink(destination: BackupCreateView()) {
-					Label(.localized("Back Up First"), systemImage: "externaldrive")
-				}
 				Button {
 					_isPicking = true
 				} label: {
 					HStack {
-						Label(.localized("Choose File"), systemImage: "arrow.down.app")
+						Label(.localized("Update"), systemImage: "arrow.down.app")
 						if _isOpening {
 							Spacer()
 							ProgressView()
@@ -63,7 +62,7 @@ struct KwillUpdateView: View {
 				}
 				.disabled(_blocker != nil || _isOpening)
 			} footer: {
-				Text(.localized("Pick a new Kwill .ipa, or the .zip GitHub gives you. Kwill signs it the way it's signed now, then iOS installs it over this one."))
+				Text(.localized("Pick a new Kwill .ipa, or the .zip GitHub gives you. Kwill checks it, offers a backup, then signs and installs it over this one."))
 				if !KwillVPN.isAvailable {
 					Text(.localized("Turn on your local VPN app first."))
 				}

@@ -27,7 +27,7 @@ final class OnDevicePairing: NSObject, ObservableObject {
 	static let shared = OnDevicePairing()
 	
 	/// What Settings calls Kwill
-	static let hostName = "Kwill"
+	nonisolated static let hostName = "Kwill"
 	
 	nonisolated static var isSupported: Bool {
 		if #available(iOS 27.0, *) { true } else { false }

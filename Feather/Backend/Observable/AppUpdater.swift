@@ -5,6 +5,7 @@
 
 import Combine
 import CoreData
+import SwiftUI
 import UIKit
 
 /// Downloads an update, signs it the way the app was signed last time and hands it to
@@ -172,13 +173,39 @@ final class AppUpdater: ObservableObject {
 			message += " " + String.localized("That's the build you already have.")
 		}
 		message += "\n\n" + String.localized("Kwill closes while iOS replaces it. Give it a minute, then open it again. Your apps and settings stay.")
+		message += "\n\n" + String.localized("Last backup: %@", arguments: BackupHistory.lastText)
 		
 		let alert = UIAlertController(title: .localized("Update Kwill?"), message: message, preferredStyle: .alert)
 		alert.addAction(UIAlertAction(title: .localized("Cancel"), style: .cancel) { _ in discard() })
-		alert.addAction(UIAlertAction(title: .localized("Update"), style: .default) { [weak self] _ in
-			self?._signKwill(uuid: uuid, for: job, activity: activity)
+		alert.addAction(UIAlertAction(title: .localized("Back Up First"), style: .default) { [weak self] _ in
+			self?._backUp { isSaved in
+				guard let self, let imported = Storage.shared.getImported(uuid) else { return }
+				if isSaved {
+					self._signKwill(uuid: uuid, for: job, activity: activity)
+				} else {
+					self._confirmKwill(imported, uuid: uuid, for: job, activity: activity)
+				}
+			}
 		})
+		let update = UIAlertAction(title: .localized("Update"), style: .default) { [weak self] _ in
+			self?._signKwill(uuid: uuid, for: job, activity: activity)
+		}
+		alert.addAction(update)
+		alert.preferredAction = update
 		UIApplication.topViewController()?.present(alert, animated: true)
+	}
+	
+	/// Shows the backup screen and says whether a backup was saved.
+	private func _backUp(then next: @escaping @MainActor (Bool) -> Void) {
+		let host = UIHostingController(rootView: AnyView(EmptyView()))
+		host.rootView = AnyView(BackupStepView { [weak host] isSaved in
+			host?.presentingViewController?.dismiss(animated: true) {
+				next(isSaved)
+			}
+		})
+		// only its own buttons close it, so there's always an answer
+		host.isModalInPresentation = true
+		UIApplication.topViewController()?.present(host, animated: true)
 	}
 	
 	private func _signKwill(uuid: String, for job: Job, activity: AppActivity) {
@@ -937,20 +964,20 @@ final class AppUpdater: ObservableObject {
 		guard let current = copies.first(where: { InstalledAppTracker.shared.isInstalled(uuid: $0.uuid) }) else { return }
 		
 		// a newer one that isn't installed yet stays
-		for copy in copies where copy.uuid != current.uuid && !_isInUse(copy.uuid) {
+		for copy in copies where copy.uuid != current.uuid && !isInUse(copy.uuid) {
 			let isOlder = (copy.date ?? .distantPast) < (current.date ?? .distantPast)
 			if isOlder || KwillUpdate.buildNumber(of: copy) == KwillUpdate.build {
 				Storage.shared.deleteApp(for: copy)
 			}
 		}
-		for copy in Storage.shared.getAllImported() where copy.identifier == ownID && !_isInUse(copy.uuid) {
+		for copy in Storage.shared.getAllImported() where copy.identifier == ownID && !isInUse(copy.uuid) {
 			if KwillUpdate.buildNumber(of: copy) == KwillUpdate.build {
 				Storage.shared.deleteApp(for: copy)
 			}
 		}
 	}
 	
-	private func _isInUse(_ uuid: String?) -> Bool {
+	func isInUse(_ uuid: String?) -> Bool {
 		guard let uuid else { return true }
 		return busy.contains(uuid) || AppActivityCenter.shared.activity(forAppUUID: uuid) != nil
 	}

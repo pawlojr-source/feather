@@ -90,7 +90,7 @@ struct DeveloperAccountView: View {
 			Label {
 				VStack(alignment: .leading, spacing: 2) {
 					Text(.localized("Reinstalling Kwill"))
-					Text(verbatim: _secretHealth.status.message ?? .localized("Checking whether secrets will survive reinstalling Kwill…"))
+					Text(verbatim: _secretHealth.status.message ?? .localized("Checking whether your saved keys will survive reinstalling Kwill…"))
 						.font(.footnote)
 						.foregroundColor(.secondary)
 				}
@@ -99,7 +99,7 @@ struct DeveloperAccountView: View {
 					.foregroundColor(_secretHealth.status.survival == .survives ? .green : .orange)
 			}
 		} header: {
-			Text(.localized("Secrets"))
+			Text(.localized("Saved Keys"))
 		}
 	}
 

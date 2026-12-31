@@ -46,7 +46,7 @@ struct FeatherApp: App {
 				guard let message = note.object as? String else { return }
 				DispatchQueue.main.async {
 					UIAlertController.showAlertWithOk(
-						title: .localized("Secrets and Reinstalling Kwill"),
+						title: .localized("Saved Keys and Reinstalling Kwill"),
 						message: message
 					)
 				}
@@ -58,9 +58,23 @@ struct FeatherApp: App {
 				KwillReadiness.shared.refresh()
 				InstalledAppTracker.shared.backfillFromLibrary()
 				AppUpdater.shared.removeOldKwillCopies()
+				_reportDamagedLibrary()
+				KwillUpdate.reportResult()
 				Task { await KwillVPN.shared.turnOffLeftover() }
 				Task { await SecretHealth.shared.check() }
 			}
+		}
+	}
+	
+	/// Kwill had to start a new Library, and an empty one with no reason given would be alarming.
+	private func _reportDamagedLibrary() {
+		guard UserDefaults.standard.bool(forKey: Storage.damagedKey) else { return }
+		UserDefaults.standard.removeObject(forKey: Storage.damagedKey)
+		DispatchQueue.main.asyncAfter(deadline: .now() + 0.8) {
+			UIAlertController.showAlertWithOk(
+				title: .localized("Your Library Couldn't Be Opened"),
+				message: .localized("Its database was damaged, so Kwill started a new one. Restore a backup to get your certificates and settings back. The old files were kept, not deleted.")
+			)
 		}
 	}
 	

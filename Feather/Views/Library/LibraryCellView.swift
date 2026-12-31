@@ -250,10 +250,17 @@ struct LibraryCellView: View {
 
 // MARK: - Extension: View
 extension LibraryCellView {
+	/// Work in progress, or what went wrong with it
+	private var _badgeActivity: AppActivity? {
+		guard let uuid = app.uuid, let activity = _activityCenter.activity(forAppUUID: uuid) else { return nil }
+		if case .done = activity.stage { return nil }
+		return activity
+	}
+	
 	private func _appIcon(for app: AppInfoPresentable) -> some View {
 		FRAppIconView(app: app, size: 57)
 			.overlay(alignment: .topTrailing) {
-				if let activity = _activity {
+				if let activity = _badgeActivity {
 					ActivityBadgeView(activity: activity)
 				} else if updateManager.update(for: app) != nil {
 					Image(systemName: "arrow.down.circle.fill")
@@ -421,7 +428,7 @@ private struct ActivityBadgeView: View {
 	@ObservedObject var activity: AppActivity
 	
 	var body: some View {
-		if activity.isSettled {
+		if case .done = activity.stage {
 			EmptyView()
 		} else {
 			switch activity.stage {

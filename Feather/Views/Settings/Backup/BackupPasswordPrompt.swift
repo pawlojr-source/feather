@@ -96,6 +96,7 @@ struct BackupPasswordPrompt: View {
 			} label: {
 				Text(needsConfirmation ? .localized("Use Password") : .localized("Unlock"))
 					.frame(maxWidth: .infinity)
+					.foregroundColor(KwillTheme.onTint)
 			}
 			.buttonStyle(.borderedProminent)
 			.disabledAppearance(!_isValid)

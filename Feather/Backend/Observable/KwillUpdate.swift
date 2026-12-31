@@ -95,6 +95,96 @@ enum KwillUpdate {
 		return String((info["CFBundleVersion"] as? String ?? "").prefix(7))
 	}
 	
+	// MARK: Afterwards
+	
+	/// The copy iOS was asked to install, kept so the next launch can tell if it did
+	private struct Pending: Codable {
+		let uuid: String
+		let from: String
+	}
+	
+	private static let _pendingKey = "Kwill.pendingUpdate"
+	private static let _lastBuildKey = "Kwill.lastBuild"
+	private static let _lastUpdatedKey = "Kwill.lastUpdated"
+	private static var _didCheck = false
+	
+	static var fullVersion: String { "\(Bundle.main.version) (\(build))" }
+	
+	static var lastUpdated: Date? {
+		UserDefaults.standard.object(forKey: _lastUpdatedKey) as? Date ?? _runningCopy?.date
+	}
+	
+	/// The Library's copy of the Kwill that's running, when Kwill installed it itself
+	private static var _runningCopy: Signed? {
+		Storage.shared.getAllSigned().first { copy in
+			guard let uuid = copy.uuid else { return false }
+			return _isRunning(uuid)
+		}
+	}
+	
+	/// Every signed copy carries its own mark, so this is right even for the same version.
+	private static func _isRunning(_ uuid: String) -> Bool {
+		let marks = Bundle.main.infoDictionary?["UTExportedTypeDeclarations"] as? [[String: Any]] ?? []
+		let mark = InstalledAppTracker.typeIdentifier(for: uuid)
+		return marks.contains { $0["UTTypeIdentifier"] as? String == mark }
+	}
+	
+	static func willInstall(uuid: String?) {
+		guard let uuid, let data = try? JSONEncoder().encode(Pending(uuid: uuid, from: fullVersion)) else { return }
+		UserDefaults.standard.set(data, forKey: _pendingKey)
+	}
+	
+	static func didNotInstall() {
+		UserDefaults.standard.removeObject(forKey: _pendingKey)
+	}
+	
+	/// Says how the update went, the first time Kwill opens after one.
+	static func reportResult() {
+		guard !_didCheck else { return }
+		_didCheck = true
+		
+		let defaults = UserDefaults.standard
+		let pending = defaults.data(forKey: _pendingKey).flatMap { try? JSONDecoder().decode(Pending.self, from: $0) }
+		let lastBuild = defaults.string(forKey: _lastBuildKey)
+		let copy = _runningCopy
+		defaults.removeObject(forKey: _pendingKey)
+		defaults.set(build, forKey: _lastBuildKey)
+		
+		let isUpdated: Bool
+		if let pending, _isRunning(pending.uuid) {
+			isUpdated = true
+		} else if let lastBuild {
+			// also catches one that was installed some other way
+			isUpdated = lastBuild != build
+		} else {
+			// versions before this one didn't keep track; a new Kwill has no copy of itself yet
+			isUpdated = copy != nil
+		}
+		
+		let title: String
+		let message: String
+		if isUpdated {
+			defaults.set(copy?.date ?? Date(), forKey: _lastUpdatedKey)
+			title = .localized("Update Complete")
+			if let from = pending?.from, from != fullVersion {
+				message = .localized("Kwill went from %@ to %@.", arguments: from, fullVersion)
+			} else {
+				message = .localized("You're on Kwill %@.", arguments: fullVersion)
+			}
+		} else if pending != nil {
+			title = .localized("Update Didn't Finish")
+			message = .localized("You're still on Kwill %@. Try again, and let its icon finish loading before you open it.", arguments: fullVersion)
+		} else {
+			return
+		}
+		
+		Task { @MainActor in
+			// lets the first screen settle
+			try? await Task.sleep(nanoseconds: 800_000_000)
+			UIAlertController.showAlertWithOk(title: title, message: message)
+		}
+	}
+	
 	enum Failure: LocalizedError {
 		case noApp
 		

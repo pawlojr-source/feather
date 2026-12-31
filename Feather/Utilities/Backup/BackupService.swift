@@ -265,6 +265,7 @@ enum BackupService {
 	static func restore(
 		url: URL,
 		password: String,
+		choices: BackupRestoreChoices = BackupRestoreChoices(),
 		progress: (@Sendable (Double) -> Void)? = nil
 	) async throws -> BackupRestoreResult {
 		let scoped = url.startAccessingSecurityScopedResource()
@@ -279,7 +280,10 @@ enum BackupService {
 			defer { reader.close() }
 			let manifest = reader.manifest
 			try BackupValidation.validate(manifest)
-			try BackupStaging.ensureFreeSpace(at: staging, additionalBytes: manifest.totalPayloadSize)
+			// skipped files are read one at a time and thrown away
+			let skipped = manifest.entries.filter { choices.skips($0) }.map(\.size)
+			let needed = manifest.totalPayloadSize - skipped.reduce(0, +) + (skipped.max() ?? 0)
+			try BackupStaging.ensureFreeSpace(at: staging, additionalBytes: needed)
 			
 			let total = max(manifest.totalPayloadSize, 1)
 			var completed: UInt64 = 0
@@ -298,13 +302,17 @@ enum BackupService {
 				)
 				completed += entry.size
 				staged.append(destination)
+				if choices.skips(entry) {
+					try? FileManager.default.removeItem(at: destination)
+				}
 			}
 			try reader.finishPayload()
 			reader.close()
 			let result = try await BackupRestorer.apply(
 				manifest: manifest,
 				staged: staged,
-				staging: staging
+				staging: staging,
+				choices: choices
 			)
 			await MainActor.run {
 				NotificationCenter.default.post(name: .kwillDidRestoreBackup, object: nil)

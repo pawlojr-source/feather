@@ -53,37 +53,74 @@ final class Storage: ObservableObject {
 		return "\((try? context.count(for: request)) ?? 0)"
 	}
 
+	/// Set when the database couldn't be opened and a new one was started
+	static let damagedKey = "Kwill.libraryWasDamaged"
+	
 	private func _loadPersistentStoreAggressively() {
-		container.loadPersistentStores { description, error in
-			if error != nil {
-				self._destroyStore(at: description.url)
-				self.container.loadPersistentStores { _, error in
-					if let error {
-						fatalError("Core Data unrecoverable: \(error)")
-					}
-				}
-			}
-		}
-	}
-
-	private func _destroyStore(at url: URL?) {
-		guard let url else { return }
-
-		let base = url.deletingPathExtension()
-		let fm = FileManager.default
-
-		let files = [
-			base.appendingPathExtension("sqlite"),
-			base.appendingPathExtension("sqlite-wal"),
-			base.appendingPathExtension("sqlite-shm")
-		]
-
-		for file in files {
-			try? fm.removeItem(at: file)
+		guard let (first, url) = _load() else { return }
+		// some problems pass by themselves
+		guard let (error, _) = _load() else { return }
+		
+		// The database is fine, but iOS can't open it right now. Stopping loses nothing.
+		if _isTemporary(first) || _isTemporary(error) || _isLocked(url) {
+			fatalError("Kwill's database can't be opened right now: \(error)")
 		}
 		
-		try? FileManager.default.removeFileIfNeeded(at: FileManager.default.signed)
-		try? FileManager.default.removeFileIfNeeded(at: FileManager.default.unsigned)
-		try? FileManager.default.removeFileIfNeeded(at: FileManager.default.certificates)
+		_setAside(storeAt: url)
+		if let (error, _) = _load() {
+			fatalError("Core Data unrecoverable: \(error)")
+		}
+		UserDefaults.standard.set(true, forKey: Self.damagedKey)
+	}
+	
+	/// - Returns: What went wrong and where the database is, or nil when it opened
+	private func _load() -> (error: Error, url: URL?)? {
+		var problem: (error: Error, url: URL?)?
+		container.loadPersistentStores { description, error in
+			if let error {
+				problem = (error, description.url)
+			}
+		}
+		return problem
+	}
+	
+	/// Until the iPhone is unlocked for the first time, the file is there but can't be read.
+	private func _isLocked(_ url: URL?) -> Bool {
+		guard let url, FileManager.default.fileExists(atPath: url.path) else { return false }
+		return (try? FileHandle(forReadingFrom: url)) == nil
+	}
+	
+	/// The database is in use, or the iPhone is out of space.
+	private func _isTemporary(_ error: Error) -> Bool {
+		let error = error as NSError
+		if error.domain == NSCocoaErrorDomain, error.code == NSFileWriteOutOfSpaceError {
+			return true
+		}
+		// busy, locked, full
+		if let code = error.userInfo[NSSQLiteErrorDomain] as? Int, [5, 6, 13].contains(code & 0xff) {
+			return true
+		}
+		return (error.userInfo[NSUnderlyingErrorKey] as? Error).map { _isTemporary($0) } ?? false
+	}
+	
+	/// Makes room for a new database without deleting anything, so apps and certificates
+	/// can still be recovered.
+	private func _setAside(storeAt url: URL?) {
+		let manager = FileManager.default
+		let folder = URL.documentsDirectory.appendingPathComponent("Damaged Library \(UUID().uuidString.prefix(8))", isDirectory: true)
+		try? manager.createDirectory(at: folder, withIntermediateDirectories: true)
+		
+		var items = [manager.signed, manager.unsigned, manager.certificates]
+		if let url {
+			items += ["", "-wal", "-shm"].map {
+				url.deletingLastPathComponent().appendingPathComponent(url.lastPathComponent + $0)
+			}
+		}
+		for item in items where manager.fileExists(atPath: item.path) {
+			try? manager.moveItem(at: item, to: folder.appendingPathComponent(item.lastPathComponent))
+		}
+		for item in [manager.signed, manager.unsigned, manager.certificates] {
+			try? manager.createDirectory(at: item, withIntermediateDirectories: true)
+		}
 	}
 }

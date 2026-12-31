@@ -93,8 +93,12 @@ class DownloadManager: NSObject, ObservableObject {
 		if #unavailable(iOS 26.0){
 			if !downloads.isEmpty {
 				BackgroundAudioManager.shared.start()
-			} else  {
-				BackgroundAudioManager.shared.stop()
+			} else {
+				Task { @MainActor in
+					// an install may still need it
+					guard self.downloads.isEmpty, !InstallCoordinator.shared.isInstalling else { return }
+					BackgroundAudioManager.shared.stop()
+				}
 			}
 		}
 	}
@@ -459,6 +463,8 @@ extension DownloadManager: URLSessionDownloadDelegate {
 		
 		let tempDirectory = FileManager.default.temporaryDirectory
 		let customTempDir = tempDirectory.appendingPathComponent("FeatherDownloads", isDirectory: true)
+			// a folder each, because two apps can come with the same file name
+			.appendingPathComponent(UUID().uuidString, isDirectory: true)
 		
 		do {
 			// an error page isn't an app
@@ -469,13 +475,11 @@ extension DownloadManager: URLSessionDownloadDelegate {
 				throw DownloadResponseError(status: response.statusCode)
 			}
 			
-			try FileManager.default.createDirectoryIfNeeded(at: customTempDir)
-			
 			// Use the server-suggested filename if available, otherwise fallback
 			let suggestedFileName = downloadTask.response?.suggestedFilename ?? download.fileName
 			let destinationURL = customTempDir.appendingPathComponent(suggestedFileName)
 			
-			try FileManager.default.removeFileIfNeeded(at: destinationURL)
+			try FileManager.default.createDirectory(at: customTempDir, withIntermediateDirectories: true)
 			try FileManager.default.moveItem(at: location, to: destinationURL)
 			
 			Task { @MainActor in
