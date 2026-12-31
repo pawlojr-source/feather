@@ -46,70 +46,72 @@ struct BackupPasswordPrompt: View {
 	}
 	
 	var body: some View {
-		NBNavigationView(title, displayMode: .inline) {
-			Form {
-				Section {
-					PasswordField(
-						text: $_password,
-						placeholder: .localized("Password"),
-						status: _passwordStatus,
-						autoFocus: true,
-						onSubmit: {
-							if needsConfirmation {
-								_focusConfirmation = true
-							} else {
-								_submit()
-							}
-						}
-					)
-					.offset(x: _shake)
+		VStack(alignment: .leading, spacing: 16) {
+			HStack {
+				Text(title)
+					.font(.headline)
+				Spacer()
+				Button(.localized("Cancel")) {
+					dismiss()
+				}
+				.disabled(_isWorking)
+			}
+			PasswordField(
+				text: $_password,
+				placeholder: .localized("Password"),
+				status: _passwordStatus,
+				autoFocus: true,
+				onSubmit: {
 					if needsConfirmation {
-						PasswordField(
-							text: $_confirmation,
-							placeholder: .localized("Confirm Password"),
-							status: _confirmationStatus,
-							autoFocus: _focusConfirmation,
-							onSubmit: _submit
-						)
-						.offset(x: _shake)
-					}
-				} footer: {
-					Text(.localized("The password encrypts the backup. Quill can't recover it if you forget it."))
-				}
-				
-				Section {
-					Button {
+						_focusConfirmation = true
+					} else {
 						_submit()
-					} label: {
-						HStack {
-							Text(needsConfirmation ? .localized("Use Password") : .localized("Unlock"))
-							if _isWorking {
-								Spacer()
-								ProgressView()
-							}
-						}
-					}
-					.disabledAppearance(!_isValid)
-					.disabled(!_isValid)
-				} footer: {
-					if _isWorking {
-						Text(.localized("Checking Password"))
 					}
 				}
+			)
+			.offset(x: _shake)
+			if needsConfirmation {
+				PasswordField(
+					text: $_confirmation,
+					placeholder: .localized("Confirm Password"),
+					status: _confirmationStatus,
+					autoFocus: _focusConfirmation,
+					onSubmit: _submit
+				)
+				.offset(x: _shake)
+				Text(.localized("Quill can't recover the password if you forget it."))
+					.font(.footnote)
+					.foregroundColor(.secondary)
 			}
-			.toolbar {
-				NBToolbarButton(role: .cancel)
-			}
-			.disabled(_isWorking)
-			.interactiveDismissDisabled(_isWorking)
-			.onChange(of: _password) { value in
-				if !value.isEmpty, !_errorMessage.isEmpty {
-					_errorMessage = ""
+			if _isWorking {
+				HStack(spacing: 8) {
+					ProgressView()
+					Text(.localized("Checking Password"))
+						.font(.footnote)
+						.foregroundColor(.secondary)
 				}
+			}
+			Button {
+				_submit()
+			} label: {
+				Text(needsConfirmation ? .localized("Use Password") : .localized("Unlock"))
+					.frame(maxWidth: .infinity)
+			}
+			.buttonStyle(.borderedProminent)
+			.disabledAppearance(!_isValid)
+			.disabled(!_isValid)
+			Spacer(minLength: 0)
+		}
+		.padding(20)
+		.interactiveDismissDisabled(_isWorking)
+		.onChange(of: _password) { value in
+			if !value.isEmpty, !_errorMessage.isEmpty {
+				_errorMessage = ""
 			}
 		}
+		.presentationDetents([.height(needsConfirmation ? 330 : 220)])
+		.presentationDragIndicator(.visible)
 	}
-	
 	private func _submit() {
 		guard _isValid else { return }
 		if needsConfirmation {
