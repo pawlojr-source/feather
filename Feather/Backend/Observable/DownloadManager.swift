@@ -84,7 +84,7 @@ class DownloadManager: NSObject, ObservableObject {
 		sourceProvenance: SourceAppProvenance? = nil
 	) -> Download? {
 		guard QuillReadiness.snapshotReady else {
-			DispatchQueue.main.async { QuillReadiness.shared.presentBlocked() }
+			Task { @MainActor in QuillReadiness.shared.presentBlocked() }
 			return nil
 		}
 		let requestHasSourceProvenance = sourceProvenance != nil
@@ -119,7 +119,7 @@ class DownloadManager: NSObject, ObservableObject {
 		id: String = UUID().uuidString
 	) -> Download? {
 		guard QuillReadiness.snapshotReady else {
-			DispatchQueue.main.async { QuillReadiness.shared.presentBlocked() }
+			Task { @MainActor in QuillReadiness.shared.presentBlocked() }
 			return nil
 		}
 		let download = Download(id: id, url: url, onlyArchiving: true)

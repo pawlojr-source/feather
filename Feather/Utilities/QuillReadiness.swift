@@ -7,6 +7,7 @@ import Combine
 import CoreData
 import Foundation
 import UIKit
+import IDeviceSwift
 
 extension Notification.Name {
 	static let quillReadinessDidBecomeReady = Notification.Name("Quill.readinessDidBecomeReady")
@@ -48,29 +49,30 @@ final class QuillReadiness: ObservableObject {
 	@Published private(set) var issues: [QuillReadinessIssue] = []
 	@Published private(set) var isReady = true
 	
-	private static let _snapshotLock = NSLock()
-	private static var _snapshotReady = true
-	private static var _snapshotSigningReady = true
-	private static var _snapshotInstallReady = true
+	private static let _snapshot = Snapshot()
 	
-	static var snapshotReady: Bool {
-		_snapshotLock.lock()
-		defer { _snapshotLock.unlock() }
-		return _snapshotReady
+	nonisolated static var snapshotReady: Bool { _snapshot.ready }
+	nonisolated static var snapshotSigningReady: Bool { _snapshot.signingReady }
+	nonisolated static var snapshotInstallReady: Bool { _snapshot.installReady }
+	
+	private final class Snapshot: @unchecked Sendable {
+		private let lock = NSLock()
+		private var _ready = true
+		private var _signingReady = true
+		private var _installReady = true
+		
+		var ready: Bool { lock.lock(); defer { lock.unlock() }; return _ready }
+		var signingReady: Bool { lock.lock(); defer { lock.unlock() }; return _signingReady }
+		var installReady: Bool { lock.lock(); defer { lock.unlock() }; return _installReady }
+		
+		func update(ready: Bool, signing: Bool, install: Bool) {
+			lock.lock()
+			_ready = ready
+			_signingReady = signing
+			_installReady = install
+			lock.unlock()
+		}
 	}
-	
-	static var snapshotSigningReady: Bool {
-		_snapshotLock.lock()
-		defer { _snapshotLock.unlock() }
-		return _snapshotSigningReady
-	}
-	
-	static var snapshotInstallReady: Bool {
-		_snapshotLock.lock()
-		defer { _snapshotLock.unlock() }
-		return _snapshotInstallReady
-	}
-	
 	private var _localCertificateStatus: LocalCertificate.Status?
 	private var _isCheckingLocal = false
 	private var _observers: [NSObjectProtocol] = []
@@ -120,11 +122,11 @@ final class QuillReadiness: ObservableObject {
 		let wasReady = isReady
 		issues = found
 		isReady = found.isEmpty
-		Self._snapshotLock.lock()
-		Self._snapshotReady = !found.contains(where: { $0.kind == .signing || $0.kind == .installation })
-		Self._snapshotSigningReady = !found.contains(where: { $0.kind == .signing })
-		Self._snapshotInstallReady = !found.contains(where: { $0.kind == .installation })
-		Self._snapshotLock.unlock()
+		Self._snapshot.update(
+			ready: !found.contains(where: { $0.kind == .signing || $0.kind == .installation }),
+			signing: !found.contains(where: { $0.kind == .signing }),
+			install: !found.contains(where: { $0.kind == .installation })
+		)
 		if isReady, !wasReady {
 			NotificationCenter.default.post(name: .quillReadinessDidBecomeReady, object: nil)
 		}

@@ -14,7 +14,7 @@ import UniformTypeIdentifiers
 /// exported type to each app's Info.plist. iOS registers the type when the app
 /// is installed and drops it when the app is removed or replaced.
 final class InstalledAppTracker: ObservableObject {
-	enum VersionRelation {
+	enum VersionRelation: Equatable {
 		case notInstalled
 		case same
 		case newer

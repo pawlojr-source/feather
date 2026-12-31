@@ -251,7 +251,7 @@ struct InstallPreviewView: View {
 			seconds = max(120, size / 1_000_000)
 		case .installing:
 			seconds = 120
-		case .completed, .broken:
+		case .completed, .broken(_):
 			return
 		case .none:
 			seconds = 300
@@ -271,7 +271,7 @@ struct InstallPreviewView: View {
 	}
 	
 	private var _isFailedState: Bool {
-		if case .broken = viewModel.status { return true }
+		if case .broken(_) = viewModel.status { return true }
 		if case .completed = viewModel.status { return true }
 		return false
 	}
