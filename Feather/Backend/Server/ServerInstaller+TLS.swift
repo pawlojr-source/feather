@@ -27,13 +27,12 @@ extension ServerInstaller {
 		app.threadPool = .init(numberOfThreads: 1)
 		
 		app.http.server.configuration.tcpNoDelay = true
-		if getServerMethod() == 1 {
-			// nothing outside this device can reach it on localhost
-			app.http.server.configuration.address = .hostname(usesWiFiAddress() ? "0.0.0.0" : "127.0.0.1", port: port)
-		} else {
-			// only LocalTLSServer talks to this one
-			app.http.server.configuration.address = .hostname("127.0.0.1", port: backendPort)
-		}
+		// Nothing outside this device can reach it on localhost. With Fully Local, only
+		// LocalTLSServer talks to it.
+		app.http.server.configuration.address = .hostname(
+			Self._localhost,
+			port: getServerMethod() == 1 ? port : backendPort
+		)
 		app.routes.defaultMaxBodySize = "128mb"
 		app.routes.caseInsensitive = false
 		
@@ -42,17 +41,12 @@ extension ServerInstaller {
 	
 	// MARK: Files/IP
 	func sni() -> String {
-		let localhost = "127.0.0.1"
-		
-		if getServerMethod() == 1 {
-			// Localhost works with and without Wi-Fi. A cellular address is never used, because
-			// it looks like it's out on the internet and iCloud Private Relay warns about it.
-			guard usesWiFiAddress(), Self.isOnWiFi else { return localhost }
-			return Self.getLocalAddress(on: "en0") ?? localhost
-		} else {
-			return Self.readCommonName() ?? localhost
-		}
+		// Semi Local works on localhost with and without Wi-Fi. Any other address needs Wi-Fi,
+		// or has iCloud Private Relay warning about it on cellular.
+		getServerMethod() == 1 ? Self._localhost : (Self.readCommonName() ?? Self._localhost)
 	}
+	
+	private static let _localhost = "127.0.0.1"
 	
 	static func tls() throws -> TLSConfiguration? {
 		guard
@@ -102,46 +96,24 @@ extension ServerInstaller {
 		LocalCertificate.url(for: "\(name).\(ext)")
 	}
 	
-	static func getLocalAddress(on interface: String) -> String? {
-		_localAddresses().last { $0.interface == interface }?.address
-	}
-	
 	/// Whether Wi-Fi is connected, even if it isn't what the internet goes through
 	static var isOnWiFi: Bool {
-		_localAddresses().contains { $0.interface == "en0" }
-	}
-	
-	static func isThisDevice(_ address: String) -> Bool {
-		address.hasPrefix("127.") || _localAddresses().contains { $0.address == address }
-	}
-	
-	/// Every IPv4 address this device has right now
-	private static func _localAddresses() -> [(interface: String, address: String)] {
 		var first: UnsafeMutablePointer<ifaddrs>?
-		guard getifaddrs(&first) == 0 else { return [] }
+		guard getifaddrs(&first) == 0 else { return false }
 		defer { freeifaddrs(first) }
 		
-		var found: [(interface: String, address: String)] = []
 		var next = first
 		while let current = next {
 			next = current.pointee.ifa_next
 			// some interfaces have no address
-			guard
+			if
 				let address = current.pointee.ifa_addr,
-				address.pointee.sa_family == UInt8(AF_INET)
-			else {
-				continue
+				address.pointee.sa_family == UInt8(AF_INET),
+				String(cString: current.pointee.ifa_name) == "en0"
+			{
+				return true
 			}
-			var host = [CChar](repeating: 0, count: Int(NI_MAXHOST))
-			guard getnameinfo(
-				address, socklen_t(address.pointee.sa_len),
-				&host, socklen_t(host.count),
-				nil, 0, NI_NUMERICHOST
-			) == 0 else {
-				continue
-			}
-			found.append((String(cString: current.pointee.ifa_name), String(cString: host)))
 		}
-		return found
+		return false
 	}
 }

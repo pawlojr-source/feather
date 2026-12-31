@@ -99,12 +99,6 @@ class ServerInstaller: Identifiable, ObservableObject {
 	private func _configureRoutes() throws {
 		_server?.get("*") { [weak self] req in
 			guard let self else { return Response(status: .badGateway) }
-			// With the Wi-Fi address, Semi Local can be reached from the whole network, but only
-			// this device installs from it
-			guard let address = req.remoteAddress?.ipAddress, Self.isThisDevice(address) else {
-				self.log.note("Turned away \(req.remoteAddress?.ipAddress ?? "an unknown device"), which isn't this device")
-				return Response(status: .forbidden)
-			}
 			let agent = req.headers.first(name: .userAgent) ?? "unknown"
 			switch req.url.path {
 			case plistEndpoint.path:
@@ -186,10 +180,5 @@ class ServerInstaller: Identifiable, ObservableObject {
 		
 	func getServerMethod() -> Int {
 		UserDefaults.standard.integer(forKey: "Feather.serverMethod")
-	}
-	
-	/// Off unless someone's iOS won't install from localhost
-	func usesWiFiAddress() -> Bool {
-		UserDefaults.standard.bool(forKey: "Kwill.usesWiFiAddress")
 	}
 }
