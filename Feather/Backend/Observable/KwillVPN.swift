@@ -65,22 +65,58 @@ final class KwillVPN: ObservableObject {
 	func connect() async throws {
 		guard Self.isAvailable, let extensionID = Self._extensionID else { throw Failure.unavailable }
 		
-		let manager = try await _loadManager(for: extensionID)
-		_manager = manager
-		isAllowed = true
+		// the last one's countdown shouldn't turn this one off
+		_watcher?.cancel()
 		
-		if manager.connection.status != .connected {
-			try manager.connection.startVPNTunnel()
-			let giveUp = Date().addingTimeInterval(15)
-			while manager.connection.status != .connected {
-				guard Date() < giveUp else {
-					manager.connection.stopVPNTunnel()
-					throw Failure.didNotConnect
+		// The first try can fail for no lasting reason, such as right after Kwill was
+		// updated or another VPN was on, and the next one works.
+		var problem: Error = Failure.didNotConnect
+		for _ in 1...3 {
+			// read again every time, because iOS refuses to start an outdated one
+			let manager = try await _loadManager(for: extensionID)
+			_manager = manager
+			isAllowed = true
+			do {
+				if try await _start(manager.connection) {
+					_turnOffWhenIdle()
+					return
 				}
-				try await Task.sleep(nanoseconds: 200_000_000)
+				problem = Failure.didNotConnect
+			} catch let error as CancellationError {
+				throw error
+			} catch {
+				problem = error
 			}
+			manager.connection.stopVPNTunnel()
+			try await Task.sleep(nanoseconds: 500_000_000)
 		}
-		_turnOffWhenIdle()
+		throw problem
+	}
+	
+	/// One try. False when it stopped by itself or took too long.
+	private func _start(_ connection: NEVPNConnection) async throws -> Bool {
+		// one that's still turning off ignores being started
+		let settled = Date().addingTimeInterval(5)
+		while connection.status == .disconnecting, Date() < settled {
+			try await Task.sleep(nanoseconds: 100_000_000)
+		}
+		if connection.status == .connected { return true }
+		
+		try connection.startVPNTunnel()
+		let started = Date()
+		var hasBegun = false
+		while Date().timeIntervalSince(started) < 7 {
+			switch connection.status {
+			case .connected:
+				return true
+			case .disconnected, .invalid:
+				if hasBegun || Date().timeIntervalSince(started) > 2 { return false }
+			default:
+				hasBegun = true
+			}
+			try await Task.sleep(nanoseconds: 100_000_000)
+		}
+		return false
 	}
 	
 	private func _loadManager(for extensionID: String) async throws -> NETunnelProviderManager {
