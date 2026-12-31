@@ -22,6 +22,8 @@ class ServerInstaller: Identifiable, ObservableObject {
 	let log = InstallLog()
 	private var _needsShutdown = false
 	private var _front: LocalTLSServer?
+	private let _activityLock = NSLock()
+	private var _lastActivity = Date()
 	
 	var packageUrl: URL?
 	var app: AppInfoPresentable
@@ -82,6 +84,18 @@ class ServerInstaller: Identifiable, ObservableObject {
 		log.note("Handing over to iOS")
 	}
 		
+	func markActivity() {
+		_activityLock.lock()
+		_lastActivity = Date()
+		_activityLock.unlock()
+	}
+	
+	var lastActivity: Date {
+		_activityLock.lock()
+		defer { _activityLock.unlock() }
+		return _lastActivity
+	}
+	
 	private func _configureRoutes() throws {
 		_server?.get("*") { [weak self] req in
 			guard let self else { return Response(status: .badGateway) }
@@ -102,26 +116,42 @@ class ServerInstaller: Identifiable, ObservableObject {
 					"Content-Type": "image/png",
 				], body: .init(data: displayImageLargeData))
 			case payloadEndpoint.path:
-				guard let packageUrl = packageUrl else {
+				guard
+					let packageUrl,
+					let attributes = try? FileManager.default.attributesOfItem(atPath: packageUrl.path),
+					let fileSize = (attributes[.size] as? NSNumber)?.intValue
+				else {
 					return Response(status: .notFound)
 				}
 				
 				self.log.payloadRequested(by: agent)
 				self._updateStatus(.sendingPayload)
+				self.markActivity()
 				
-				return req.fileio.streamFile(
-					at: packageUrl.path
-				) { result in
-					switch result {
-					case .success:
-						self.log.payloadDelivered()
-						self._updateStatus(.installing)
-					case .failure(let error):
-						self.log.note("App download failed, \(error)")
-						self._updateStatus(.broken(error))
-					}
-
-				}
+				return Response(
+					status: .ok,
+					headers: ["Content-Type": "application/octet-stream"],
+					body: .init(stream: { writer in
+						req.fileio.readFile(at: packageUrl.path, chunkSize: 16 * 1024) { chunk in
+							self.markActivity()
+							return writer.write(.buffer(chunk)).map {
+								self.markActivity()
+							}
+						}.whenComplete { result in
+							self.markActivity()
+							switch result {
+							case .success:
+								writer.write(.end, promise: nil)
+								self.log.payloadDelivered()
+								self._updateStatus(.installing)
+							case .failure(let error):
+								writer.write(.error(error), promise: nil)
+								self.log.note("App download failed, \(error)")
+								self._updateStatus(.broken(error))
+							}
+						}
+					}, count: fileSize)
+				)
 			case "/install":
 				self.log.note("Install page opened by \(agent)")
 				var headers = HTTPHeaders()

@@ -253,32 +253,29 @@ struct InstallPreviewView: View {
 	
 	private func _watchdog(for status: InstallerStatusViewModel.InstallerStatus) {
 		_stallTask?.cancel()
-		let seconds: TimeInterval
+		let tracksActivity: Bool
 		switch status {
-		case .ready:
-			seconds = 60
-		case .sendingManifest:
-			seconds = 60
+		case .ready, .sendingManifest:
+			tracksActivity = false
 		case .sendingPayload:
-			let size = (try? FileManager.default.attributesOfItem(atPath: installer.packageUrl?.path ?? "")[.size] as? NSNumber)?.doubleValue ?? 0
-			seconds = max(180, size / 10_000)
-		case .installing:
+			tracksActivity = true
+		case .installing, .completed, .broken(_), .none:
 			return
-		case .completed, .broken(_):
-			return
-		case .none:
-			seconds = 300
 		}
+		let started = Date()
 		_stallTask = Task { @MainActor in
-			try? await Task.sleep(nanoseconds: UInt64(seconds * 1_000_000_000))
-			guard !Task.isCancelled else { return }
-			switch status {
-			case .ready, .sendingManifest, .sendingPayload, .installing:
-				if !_isFailedState {
-					_isStalledPresenting = true
+			while !Task.isCancelled {
+				try? await Task.sleep(nanoseconds: 1_000_000_000)
+				guard !Task.isCancelled else { return }
+				let activity = tracksActivity
+					? max(started, installer.lastActivity)
+					: started
+				if Date().timeIntervalSince(activity) >= 120 {
+					if !_isFailedState {
+						_isStalledPresenting = true
+					}
+					return
 				}
-			default:
-				break
 			}
 		}
 	}
@@ -417,7 +414,7 @@ struct InstallPreviewView: View {
 					lastProgress = rawProgress
 					lastChange = Date()
 				}
-				if Date().timeIntervalSince(lastChange) > 300, !hasStarted {
+				if Date().timeIntervalSince(lastChange) > 120, !hasStarted {
 					await MainActor.run {
 						viewModel.status = .broken(NSError(domain: "QuillInstall", code: 1, userInfo: [NSLocalizedDescriptionKey: String.localized("iOS didn't start installing. An older copy may already be installed. It may have been signed differently; iOS won't replace it, so it has to be deleted first, which erases its data.")]))
 					}
