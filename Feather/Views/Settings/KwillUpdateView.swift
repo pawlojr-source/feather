@@ -63,7 +63,10 @@ struct KwillUpdateView: View {
 				}
 				.disabled(_blocker != nil || _isOpening)
 			} footer: {
-				Text(.localized("Pick a new Kwill .ipa, or the .zip GitHub gives you. Kwill signs it the way it's signed now, then iOS installs it over this one. Turn on your local VPN app first."))
+				Text(.localized("Pick a new Kwill .ipa, or the .zip GitHub gives you. Kwill signs it the way it's signed now, then iOS installs it over this one."))
+				if !KwillVPN.isAvailable {
+					Text(.localized("Turn on your local VPN app first."))
+				}
 			}
 		}
 		.onAppear {

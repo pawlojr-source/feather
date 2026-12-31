@@ -60,7 +60,11 @@ struct TunnelView: View {
 				Button(.localized("Pairing File Guide"), systemImage: "questionmark.circle") {
 					UIApplication.open("https://github.com/claration/Impactor#pairing-file")
 				}
-				if isLocalDevVpnAvailable {
+				if KwillVPN.isAvailable {
+					Text(.localized("Kwill turns on its own local VPN while it installs. It only connects your iPhone to itself."))
+						.font(.footnote)
+						.foregroundColor(.secondary)
+				} else if isLocalDevVpnAvailable {
 					Button(.localized("Connect to LocalDevVPN"), systemImage: "link") {
 						UIApplication.open("localdevvpn://enable?scheme=kwill")
 					}

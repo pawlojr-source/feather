@@ -36,7 +36,15 @@ $(PLATFORMS):
 	mkdir -p _build/Payload
 	cp -R _build/Applications/*.app _build/Payload/Feather.app
 	chmod -R 0755 _build/Payload/Feather.app
-	codesign --force --sign - --timestamp=none _build/Payload/Feather.app
+	# the entitlements tell whoever signs this for real that it has a VPN
+	@if [ -d _build/Payload/Feather.app/PlugIns ]; then \
+		for part in _build/Payload/Feather.app/PlugIns/*.appex; do \
+			codesign --force --sign - --timestamp=none --entitlements KwillTunnel/VPN.entitlements "$$part" || exit 1; \
+		done; \
+		codesign --force --sign - --timestamp=none --entitlements KwillTunnel/VPN.entitlements _build/Payload/Feather.app; \
+	else \
+		codesign --force --sign - --timestamp=none _build/Payload/Feather.app; \
+	fi
 
 	mkdir -p packages
 

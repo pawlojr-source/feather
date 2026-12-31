@@ -13,6 +13,7 @@ import IDeviceSwift
 /// Kwill makes itself.
 struct OnDeviceView: View {
 	@ObservedObject private var _pairing = OnDevicePairing.shared
+	@ObservedObject private var _vpn = KwillVPN.shared
 	@State private var _isReachable: Bool?
 	@State private var _isChecking = false
 	@State private var _hasLocalDevVPN = false
@@ -24,14 +25,14 @@ struct OnDeviceView: View {
 			Section {
 				LocalSetupRow(
 					number: 1,
-					title: .localized("Connect Your VPN"),
-					state: _isReachable == true ? .done : .current,
+					title: KwillVPN.isAvailable ? .localized("Allow Kwill's VPN") : .localized("Connect Your VPN"),
+					state: _isReachable == true || _vpn.isAllowed ? .done : .current,
 					isWorking: _isChecking,
-					detail: _hasLocalDevVPN
-						? .localized("Tap to turn on LocalDevVPN.")
-						: .localized("Turn on your local VPN app, then tap to check again.")
+					detail: _vpnDetail
 				) {
-					if _hasLocalDevVPN {
+					if KwillVPN.isAvailable {
+						_testVPN()
+					} else if _hasLocalDevVPN {
 						UIApplication.open("localdevvpn://enable?scheme=kwill")
 					} else {
 						_check()
@@ -74,6 +75,9 @@ struct OnDeviceView: View {
 		} message: {
 			Text(.localized("Kwill won't be able to install with On-Device until you pair again."))
 		}
+		.task {
+			await _vpn.refresh()
+		}
 		.onAppear {
 			_pairing.refresh()
 			_hasLocalDevVPN = URL(string: "localdevvpn://").map { UIApplication.shared.canOpenURL($0) } ?? false
@@ -81,6 +85,29 @@ struct OnDeviceView: View {
 		}
 		.onReceive(NotificationCenter.default.publisher(for: UIApplication.didBecomeActiveNotification)) { _ in
 			_check()
+		}
+	}
+	
+	private var _vpnDetail: String {
+		if KwillVPN.isAvailable {
+			return .localized("Tap to allow and test it. It only connects this iPhone to itself, and Kwill turns it on just while it installs.")
+		}
+		return _hasLocalDevVPN
+			? .localized("Tap to turn on LocalDevVPN.")
+			: .localized("Turn on your local VPN app, then tap to check again.")
+	}
+	
+	private func _testVPN() {
+		guard !_isChecking else { return }
+		_isChecking = true
+		Task { @MainActor in
+			defer { _isChecking = false }
+			do {
+				try await KwillVPN.shared.connect()
+				_isReachable = await Task.detached { HeartbeatManager.shared.isTunnelReachable() }.value
+			} catch {
+				UIAlertController.showAlertWithOk(title: .localized("VPN"), message: error.localizedDescription)
+			}
 		}
 	}
 	

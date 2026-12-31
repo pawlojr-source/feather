@@ -149,10 +149,10 @@ final class InstallCoordinator: ObservableObject {
 		let isDirect = _isDirect
 		Task { @MainActor in
 			if isDirect {
-				let isReachable = await Task.detached { HeartbeatManager.shared.isTunnelReachable() }.value
+				let (isReachable, problem) = await self._connect()
 				guard self._isCurrent(activity) else { return }
 				guard isReachable else {
-					self._needsVPN(uuid: app.uuid ?? "", activity: activity)
+					self._needsVPN(uuid: app.uuid ?? "", activity: activity, problem: problem)
 					return
 				}
 			}
@@ -170,15 +170,36 @@ final class InstallCoordinator: ObservableObject {
 		}
 	}
 	
+	/// Uses whichever local VPN is already on, or turns on Kwill's own.
+	private func _connect() async -> (isReachable: Bool, problem: String?) {
+		func isReachable() async -> Bool {
+			await Task.detached { HeartbeatManager.shared.isTunnelReachable() }.value
+		}
+		
+		if await isReachable() { return (true, nil) }
+		guard KwillVPN.isAvailable else { return (false, nil) }
+		do {
+			try await KwillVPN.shared.connect()
+		} catch {
+			return (false, error.localizedDescription)
+		}
+		// the route can take a moment after the VPN says it's connected
+		for _ in 0..<3 {
+			if await isReachable() { return (true, nil) }
+			try? await Task.sleep(nanoseconds: 500_000_000)
+		}
+		return (false, .localized("Kwill's VPN is on, but this iPhone didn't answer. Check that Wi-Fi is on."))
+	}
+	
 	/// Better to ask before packaging than to fail after it.
-	private func _needsVPN(uuid: String, activity: AppActivity) {
+	private func _needsVPN(uuid: String, activity: AppActivity, problem: String?) {
 		#if !targetEnvironment(macCatalyst)
 		BackgroundAudioManager.shared.stop()
 		#endif
 		let center = AppActivityCenter.shared
 		center.needsYou(
 			activity.id,
-			message: .localized("Turn on your local VPN app and Kwill will continue.")
+			message: problem ?? .localized("Turn on your local VPN app and Kwill will continue.")
 		) { [weak self] in
 			self?.retryInstall(uuid: uuid)
 		}

@@ -60,6 +60,7 @@ Thank you to the developers and contributors whose open-source work made Kwill p
 - [Feather](https://github.com/claration/Feather) by claration, Asami and contributors: the app Kwill is based on
 - [idevice](https://github.com/jkcoxson/idevice) by jkcoxson: pairing and installing
 - [Zsign](https://github.com/zhlynn/zsign) by zhlynn: app signing
+- [LocalDevVPN](https://github.com/jkcoxson/LocalDevVPN) by the SideStore Team: the built-in VPN is based on it
 - [AltSourceKit](https://github.com/llsc12) by Lakhan Lothiyi: AltStore source support
 - [Vapor](https://github.com/vapor/vapor): the built-in install server
 - [Nuke](https://github.com/kean/Nuke): image loading
