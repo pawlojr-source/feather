@@ -17,6 +17,7 @@ struct CreateCertificateView: View {
 	@State private var _password = ""
 	@State private var _repeated = ""
 	@State private var _isWorking = false
+	@ObservedObject private var _account = DeveloperAccount.shared
 	@State private var _focusRepeat = false
 	
 	private var _isReady: Bool {
@@ -32,6 +33,12 @@ struct CreateCertificateView: View {
 	var body: some View {
 		NBNavigationView(.localized("Create Certificate"), displayMode: .inline) {
 			Form {
+				if !_account.isLinked {
+					Section {
+						Text(.localized("Link a developer account first before creating a certificate."))
+							.foregroundColor(.secondary)
+					}
+				}
 				Section {
 					Picker(String.localized("Type"), selection: $_kind) {
 						ForEach(DeveloperAccount.Kind.allCases) { kind in
@@ -81,7 +88,7 @@ struct CreateCertificateView: View {
 						}
 					}
 					.disabledAppearance(!_isReady)
-					.disabled(!_isReady)
+					.disabled(!_isReady || !_account.isLinked)
 				} footer: {
 					Text(verbatim: .localized("This adds a certificate to your Apple developer account. Quill uses it for every profile it makes. The key is made on this device and never leaves it."))
 				}
@@ -94,6 +101,13 @@ struct CreateCertificateView: View {
 	}
 	
 	private func _create() {
+		guard _account.isLinked else {
+			UIAlertController.showAlertWithOk(
+				title: .localized("Link a Developer Account"),
+				message: .localized("A developer account must be linked before Quill can create a certificate.")
+			)
+			return
+		}
 		_isWorking = true
 		Task { @MainActor in
 			do {

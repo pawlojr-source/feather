@@ -25,6 +25,7 @@ struct DeveloperAccountView: View {
 	@State private var _isCreatingCertificate = false
 	@State private var _isImportingP12 = false
 	@State private var _isUnlinkPresenting = false
+	@State private var _isFinishPrompting = false
 	
 	// MARK: Body
 	var body: some View {
@@ -67,6 +68,20 @@ struct DeveloperAccountView: View {
 			CreateCertificateView {
 				Task { await _loadCertificate() }
 			}
+		}
+		.alert(.localized("Finish Certificate Setup"), isPresented: $_isFinishPrompting) {
+			Button(.localized("Import .p12")) {
+				_isImportingP12 = true
+			}
+			Button(.localized("Create Certificate")) {
+				_isCreatingCertificate = true
+			}
+			Button(.localized("I Already Have It")) {
+				_checkExistingP12()
+			}
+			Button(.localized("Later"), role: .cancel) {}
+		} message: {
+			Text(.localized("Your developer account is linked, but Quill doesn't have a working .p12 for it yet. Import one or create one to finish setup."))
 		}
 	}
 		
@@ -256,6 +271,10 @@ extension DeveloperAccountView {
 			_keyFileName = nil
 			_keyID = ""
 			_issuerID = ""
+			await _loadCertificate()
+			if _certificate == nil {
+				_isFinishPrompting = true
+			}
 		}
 	}
 		
