@@ -11,7 +11,7 @@ import SwiftUI
 struct AppearanceTintColorView: View {
 	@State private var _selectedColorHex: String? = UserDefaults.standard.string(forKey: QuillTheme.tintKey)
 	private let _tintOptions: [(name: String, hex: String)] = [
-		("Default", 		"#848ef9"),
+		("Violet", 			"#848ef9"),
 		("V2", 				"#B496DC"),
 		("Berry",   		"#ff7a83"),
 		("Cool Blue", 		"#4161F1"),
