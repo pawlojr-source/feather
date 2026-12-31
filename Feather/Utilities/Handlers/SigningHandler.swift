@@ -124,6 +124,15 @@ final class SigningHandler: NSObject {
 		if let error = handler.hadError {
 			throw error
 		}
+		if
+			_options.signingOption == .default,
+			!_options.removeProvisioning,
+			FileManager.default.fileExists(
+				atPath: movedAppPath.appendingPathComponent("embedded.mobileprovision").path
+			) == false
+		{
+			throw SigningFileHandlerError.signFailed
+		}
 		
 		try await self.move()
 		try await self.addToDatabase()
