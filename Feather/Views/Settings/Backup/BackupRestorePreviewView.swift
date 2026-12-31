@@ -102,7 +102,7 @@ struct BackupRestorePreviewView: View {
 		} header: {
 			Text(.localized("Contents"))
 		} footer: {
-			Text(.localized("Existing certificates, sources, apps and signing choices are kept. GitHub projects and signing-rule dictionaries are merged; other settings in this backup replace the current ones. Settings not in this backup are kept."))
+			Text(.localized("Apps, certificates, sources and remembered signing choices already on this device are kept. Your GitHub projects and saved name and bundle ID rules are added to what's already here, without overwriting existing entries. Other settings from this backup replace the current ones; settings this backup doesn't include stay as they are."))
 		}
 		
 		Section {
