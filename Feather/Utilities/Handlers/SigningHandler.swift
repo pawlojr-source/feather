@@ -176,6 +176,11 @@ final class SigningHandler: NSObject {
 				appIcon: bundle?.iconFileName
 			) { _ in
 				Logger.signing.info("[\(self._uuid)] Added to database")
+				InstalledAppTracker.shared.rememberInstalled(
+					uuid: self._uuid,
+					bundleID: bundle?.bundleIdentifier ?? self._options.appIdentifier,
+					version: bundle?.version
+				)
 			}
 			
 			Storage.shared.copySourceMetadata(
@@ -217,7 +222,7 @@ extension SigningHandler {
 			infoDictionary.removeObject(forKey: "UISupportedDevices")
 		}
 		
-		InstalledAppTracker.addMarker(to: infoDictionary, uuid: _uuid)
+		InstalledAppTracker.addMarker(to: infoDictionary, uuid: _uuid, bundleID: _options.appIdentifier ?? infoDictionary["CFBundleIdentifier"] as? String)
 		
 		// MARK: Prominant values
 		

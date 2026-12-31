@@ -104,6 +104,11 @@ struct InstallPreviewView: View {
 					InstalledAppTracker.shared.refresh()
 					if case .completed = newStatus {
 						installer.log.installed()
+						InstalledAppTracker.shared.rememberInstalled(
+							uuid: app.uuid,
+							bundleID: app.identifier,
+							version: app.version
+						)
 					}
 					progressTask?.cancel()
 					progressTask = nil
@@ -178,7 +183,8 @@ struct InstallPreviewView: View {
 				}
 				Button(.localized("OK"), role: .cancel) {}
 			} message: {
-				Text(installer.log.verdict)
+				let relation = InstalledAppTracker.shared.relation(bundleID: app.identifier, version: app.version)
+				Text(verbatim: installer.log.verdict + ((relation == .unknown || relation == .same) ? " " + .localized("The app may already be installed.") : ""))
 			}
 	}
 	

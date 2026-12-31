@@ -37,7 +37,8 @@ enum SecretStore {
 		"p12File",
 		"importedP12File",
 		"fullyLocal",
-		"settingsShortcut"
+		"settingsShortcut",
+		"installedApps"
 	]
 	
 	private static let _profile: Certificate? = Bundle.main

@@ -3,6 +3,7 @@
 //  Quill
 //
 
+import CryptoKit
 import Foundation
 import UIKit
 import UniformTypeIdentifiers
@@ -13,6 +14,22 @@ import UniformTypeIdentifiers
 /// exported type to each app's Info.plist. iOS registers the type when the app
 /// is installed and drops it when the app is removed or replaced.
 final class InstalledAppTracker: ObservableObject {
+	enum VersionRelation {
+		case notInstalled
+		case same
+		case newer
+		case older
+		case unknown
+	}
+	
+	private struct Record: Codable {
+		var bundleID: String
+		var version: String
+		var uuid: String
+	}
+	
+	private static let _historyName = "installedApps"
+	
 	static let shared = InstalledAppTracker()
 	
 	/// Changes whenever views should look the types up again.
@@ -84,19 +101,98 @@ final class InstalledAppTracker: ObservableObject {
 		"com.kewp.quill.installed.\(uuid.lowercased())"
 	}
 	
-	static func addMarker(to infoDictionary: NSMutableDictionary, uuid: String) {
+	static func bundleTypeIdentifier(for bundleID: String) -> String {
+		let hash = SHA256.hash(data: Data(bundleID.lowercased().utf8))
+			.prefix(12)
+			.map { String(format: "%02x", $0) }
+			.joined()
+		return "com.kewp.quill.installed.bundle.\(hash)"
+	}
+	
+	static func addMarker(to infoDictionary: NSMutableDictionary, uuid: String, bundleID: String?) {
 		let prefix = typeIdentifier(for: "")
 		var types = infoDictionary["UTExportedTypeDeclarations"] as? [[String: Any]] ?? []
 		
 		// drop markers left over from an earlier signing
-		types.removeAll { ($0["UTTypeIdentifier"] as? String)?.hasPrefix(prefix) == true }
+		types.removeAll { ($0["UTTypeIdentifier"] as? String)?.hasPrefix(prefix) == true || ($0["UTTypeIdentifier"] as? String)?.hasPrefix("com.kewp.quill.installed.bundle.") == true }
 		types.append([
 			"UTTypeIdentifier": typeIdentifier(for: uuid),
 			"UTTypeDescription": "Quill Install Marker",
 			"UTTypeConformsTo": ["public.data"],
 			"UTTypeTagSpecification": [String: Any]()
 		])
+		if let bundleID, !bundleID.isEmpty {
+			types.append([
+				"UTTypeIdentifier": bundleTypeIdentifier(for: bundleID),
+				"UTTypeDescription": "Quill Bundle Marker",
+				"UTTypeConformsTo": ["public.data"],
+				"UTTypeTagSpecification": [String: Any]()
+			])
+		}
 		
 		infoDictionary["UTExportedTypeDeclarations"] = types
+	}
+	
+	func isInstalled(bundleID: String?) -> Bool {
+		guard let bundleID, !bundleID.isEmpty else { return false }
+		return UTType(Self.bundleTypeIdentifier(for: bundleID)) != nil
+	}
+	
+	private static func _history() -> [String: Record] {
+		guard
+			let data = SecretStore.read(_historyName),
+			let records = try? JSONDecoder().decode([String: Record].self, from: data)
+		else { return [:] }
+		return records
+	}
+	
+	private static func _saveHistory(_ records: [String: Record]) {
+		guard let data = try? JSONEncoder().encode(records) else { return }
+		try? SecretStore.save(data, as: _historyName)
+	}
+	
+	func rememberInstalled(uuid: String?, bundleID: String?, version: String?) {
+		guard let bundleID, !bundleID.isEmpty, let uuid, !uuid.isEmpty else { return }
+		var records = Self._history()
+		records[bundleID.lowercased()] = Record(bundleID: bundleID, version: version ?? "", uuid: uuid)
+		Self._saveHistory(records)
+	}
+	
+	func installedRecord(for bundleID: String) -> (version: String, uuid: String)? {
+		guard let record = Self._history()[bundleID.lowercased()] else { return nil }
+		guard isInstalled(bundleID: bundleID) || isInstalled(uuid: record.uuid) else { return nil }
+		return (record.version, record.uuid)
+	}
+	
+	func relation(bundleID: String?, version: String?) -> VersionRelation {
+		guard let bundleID, !bundleID.isEmpty else { return .notInstalled }
+		let record = Self._history()[bundleID.lowercased()]
+		let markerInstalled = isInstalled(bundleID: bundleID) || (record != nil && isInstalled(uuid: record?.uuid))
+		guard markerInstalled else { return .notInstalled }
+		guard let record, !record.version.isEmpty, let version, !version.isEmpty else { return .unknown }
+		let installed = record.version
+		if version == installed { return .same }
+		let lhs = version.split(separator: ".").map { Int($0) ?? 0 }
+		let rhs = installed.split(separator: ".").map { Int($0) ?? 0 }
+		for i in 0..<max(lhs.count, rhs.count) {
+			let a = i < lhs.count ? lhs[i] : 0
+			let b = i < rhs.count ? rhs[i] : 0
+			if a != b { return a > b ? .newer : .older }
+		}
+		return .same
+	}
+	
+	@MainActor
+	func backfillFromLibrary() {
+		for app in Storage.shared.getAllSigned() {
+			guard
+				let uuid = app.uuid,
+				let bundleID = app.identifier,
+				isInstalled(uuid: uuid)
+			else { continue }
+			if Self._history()[bundleID.lowercased()] == nil {
+				rememberInstalled(uuid: uuid, bundleID: bundleID, version: app.version)
+			}
+		}
 	}
 }

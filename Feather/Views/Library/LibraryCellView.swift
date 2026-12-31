@@ -106,7 +106,27 @@ struct LibraryCellView: View {
 		if let update = updateManager.update(for: app) {
 			_updater.start(update, for: app)
 		} else if !app.isSigned {
-			selectedSigningAppPresenting = AnyApp(base: app)
+			switch installTracker.relation(bundleID: app.identifier, version: app.version) {
+			case .same:
+				if let id = app.identifier { UIApplication.openApp(with: id) }
+			case .newer:
+				let alert = UIAlertController(title: .localized("Update Available"), message: .localized("A newer version is already installed. Sign this one to update?"), preferredStyle: .alert)
+				alert.addAction(UIAlertAction(title: .localized("Update"), style: .default) { _ in selectedSigningAppPresenting = AnyApp(base: app) })
+				alert.addAction(UIAlertAction(title: .localized("Cancel"), style: .cancel))
+				UIApplication.topViewController()?.present(alert, animated: true)
+			case .older:
+				let alert = UIAlertController(title: .localized("Older Version"), message: .localized("This is older than the version already installed. Install it anyway?"), preferredStyle: .alert)
+				alert.addAction(UIAlertAction(title: .localized("Continue"), style: .default) { _ in selectedSigningAppPresenting = AnyApp(base: app) })
+				alert.addAction(UIAlertAction(title: .localized("Cancel"), style: .cancel))
+				UIApplication.topViewController()?.present(alert, animated: true)
+			case .unknown:
+				let alert = UIAlertController(title: .localized("App May Already Be Installed"), message: .localized("Quill can't tell which version is installed. Continue to sign it?"), preferredStyle: .alert)
+				alert.addAction(UIAlertAction(title: .localized("Continue"), style: .default) { _ in selectedSigningAppPresenting = AnyApp(base: app) })
+				alert.addAction(UIAlertAction(title: .localized("Cancel"), style: .cancel))
+				UIApplication.topViewController()?.present(alert, animated: true)
+			case .notInstalled:
+				selectedSigningAppPresenting = AnyApp(base: app)
+			}
 		} else if installTracker.isInstalled(uuid: app.uuid), !_certNeedsAttention, let id = app.identifier {
 			installTracker.open(identifier: id, uuid: app.uuid)
 		} else {

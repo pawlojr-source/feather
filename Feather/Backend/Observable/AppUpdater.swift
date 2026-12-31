@@ -103,6 +103,9 @@ final class AppUpdater: ObservableObject {
 		else {
 			return
 		}
+		if InstalledAppTracker.shared.relation(bundleID: imported.identifier, version: imported.version) == .same {
+			return
+		}
 		busy.insert(uuid)
 		_sign(imported, uuid: uuid, for: Job(
 			uuid: uuid,
