@@ -70,7 +70,9 @@ final class QuillReadiness: ObservableObject {
 	@Published private(set) var issues: [QuillReadinessIssue] = []
 	@Published private(set) var isReady = true
 	
-	private static var _snapshot: QuillReadinessSnapshot { quillReadinessSnapshot }
+	nonisolated static var snapshotReady: Bool { quillReadinessSnapshot.ready }
+	nonisolated static var snapshotSigningReady: Bool { quillReadinessSnapshot.signingReady }
+	nonisolated static var snapshotInstallReady: Bool { quillReadinessSnapshot.installReady }
 
 	private var _localCertificateStatus: LocalCertificate.Status?
 	private var _isCheckingLocal = false
@@ -133,7 +135,7 @@ final class QuillReadiness: ObservableObject {
 		let wasReady = isReady
 		issues = found
 		isReady = found.isEmpty
-		QuillReadiness._snapshot.update(
+		quillReadinessSnapshot.update(
 			ready: !found.contains(where: { $0.kind == .signing || $0.kind == .installation }),
 			signing: !found.contains(where: { $0.kind == .signing }),
 			install: !found.contains(where: { $0.kind == .installation })
