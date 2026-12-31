@@ -1,0 +1,132 @@
+//
+//  OnDeviceView.swift
+//  Quill
+//
+
+import SwiftUI
+import NimbleViews
+import NimbleExtensions
+import IDeviceSwift
+
+// MARK: - View
+/// Setup for the On-Device method: a VPN that leads back to this iPhone, and a pairing
+/// Quill makes itself.
+struct OnDeviceView: View {
+	@ObservedObject private var _pairing = OnDevicePairing.shared
+	@State private var _isReachable: Bool?
+	@State private var _isChecking = false
+	@State private var _hasLocalDevVPN = false
+	@State private var _isRemovePresenting = false
+	
+	// MARK: Body
+	var body: some View {
+		Group {
+			Section {
+				LocalSetupRow(
+					number: 1,
+					title: .localized("Connect Your VPN"),
+					state: _isReachable == true ? .done : .current,
+					isWorking: _isChecking,
+					detail: _hasLocalDevVPN
+						? .localized("Tap to turn on LocalDevVPN.")
+						: .localized("Turn on your local VPN app, then tap to check again.")
+				) {
+					if _hasLocalDevVPN {
+						UIApplication.open("localdevvpn://enable?scheme=quill")
+					} else {
+						_check()
+					}
+				}
+				
+				LocalSetupRow(
+					number: 2,
+					title: .localized("Pair This iPhone"),
+					state: _pairing.isPaired && !_pairing.isRunning ? .done : (OnDevicePairing.isSupported ? .current : .locked),
+					isWorking: _pairing.isRunning,
+					detail: .localized("Join Wi-Fi, then tap to start. Allow Notifications and Local Network if iOS asks.")
+				) {
+					_pairing.start()
+				}
+				
+				_progress
+			} header: {
+				Text(.localized("Setup"))
+			} footer: {
+				Text(.localized("Pairing only happens once. It's kept on this iPhone and left out of backups."))
+			}
+			
+			if _pairing.isPaired, !_pairing.isRunning {
+				Section {
+					Button(.localized("Pair Again"), systemImage: "arrow.clockwise") {
+						_pairing.start()
+					}
+					Button(.localized("Remove Pairing"), systemImage: "trash", role: .destructive) {
+						_isRemovePresenting = true
+					}
+				}
+			}
+		}
+		.alert(.localized("Remove Pairing"), isPresented: $_isRemovePresenting) {
+			Button(.localized("Remove"), role: .destructive) {
+				_pairing.removePairing()
+			}
+			Button(.localized("Cancel"), role: .cancel) {}
+		} message: {
+			Text(.localized("Quill won't be able to install with On-Device until you pair again."))
+		}
+		.onAppear {
+			_pairing.refresh()
+			_hasLocalDevVPN = URL(string: "localdevvpn://").map { UIApplication.shared.canOpenURL($0) } ?? false
+			_check()
+		}
+		.onReceive(NotificationCenter.default.publisher(for: UIApplication.didBecomeActiveNotification)) { _ in
+			_check()
+		}
+	}
+	
+	/// What to do in Settings while Quill waits
+	@ViewBuilder
+	private var _progress: some View {
+		switch _pairing.stage {
+		case .idle, .starting:
+			EmptyView()
+		case .waiting:
+			VStack(alignment: .leading, spacing: 6) {
+				Text(.localized("Open Settings, Privacy & Security, Developer Mode, and tap the option to pair with Quill."))
+				Text(.localized("Quill will send you a code to type in. Don't close Quill."))
+					.foregroundColor(.secondary)
+			}
+			.font(.footnote)
+			_cancelButton
+		case .code(let code):
+			VStack(alignment: .leading, spacing: 6) {
+				Text(verbatim: code)
+					.font(.system(.largeTitle, design: .monospaced).weight(.semibold))
+					.accessibilityLabel(code.map(String.init).joined(separator: " "))
+				Text(.localized("Enter this code in Settings."))
+					.font(.footnote)
+					.foregroundColor(.secondary)
+			}
+			_cancelButton
+		case .failed(let message):
+			Text(verbatim: message)
+				.font(.footnote)
+				.foregroundColor(.red)
+		}
+	}
+	
+	private var _cancelButton: some View {
+		Button(.localized("Cancel"), role: .cancel) {
+			_pairing.cancel()
+		}
+	}
+	
+	private func _check() {
+		guard !_isChecking else { return }
+		_isChecking = true
+		Task { @MainActor in
+			_isReachable = await Task.detached { HeartbeatManager.shared.isTunnelReachable() }.value
+			_isChecking = false
+		}
+	}
+}

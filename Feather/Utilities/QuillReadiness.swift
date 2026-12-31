@@ -241,6 +241,15 @@ final class QuillReadiness: ObservableObject {
 			}
 			return nil
 		}
+		if method == HeartbeatManager.onDeviceMethod {
+			guard OnDevicePairing.isSupported else {
+				return QuillReadinessIssue(id: "install", kind: .installation, message: .localized("On-Device needs iOS 27 or later. Choose another method in Installation."), fix: .installation)
+			}
+			guard FileManager.default.fileExists(atPath: HeartbeatManager.onDevicePairingFile.path) else {
+				return QuillReadinessIssue(id: "install", kind: .installation, message: .localized("Pair this iPhone in Installation to use On-Device."), fix: .installation)
+			}
+			return nil
+		}
 		if !FileManager.default.fileExists(atPath: HeartbeatManager.pairingFile()) {
 			return QuillReadinessIssue(id: "install", kind: .installation, message: .localized("Add a pairing file in Installation for the iDevice method."), fix: .installation)
 		}

@@ -1,0 +1,29 @@
+name: Build device library (free runner)
+
+# Runs on GitHub's own Mac runners, which cost nothing for public repositories.
+# Only needed when something in DeviceLib changes.
+on:
+  push:
+    branches: [device-library]
+
+permissions:
+  contents: write
+
+jobs:
+  build:
+    runs-on: macos-latest
+    timeout-minutes: 60
+    steps:
+      - uses: actions/checkout@v4
+
+      - name: Build
+        run: ./DeviceLib/build.sh a4a31b1f1e0406dd2c8f4236fb797a35cc434bd3
+
+      - name: Publish
+        env:
+          GH_TOKEN: ${{ github.token }}
+        run: |
+          gh release create device-library-0.1.69-1 DeviceLib/out/* \
+            --prerelease --target "$GITHUB_SHA" \
+            --title "Device library 0.1.69-1" \
+            --notes "A part Quill's builds download. Not an app. jkcoxson/idevice v0.1.69 (MIT) with DeviceLib/quill_pairing.rs added."

@@ -69,6 +69,11 @@ final class InstallCoordinator: ObservableObject {
 		UserDefaults.standard.integer(forKey: "Feather.installationMethod")
 	}
 	
+	/// The iDevice and On-Device methods, which talk to iOS directly
+	private var _isDirect: Bool {
+		_installationMethod != 0
+	}
+	
 	private var _serverMethod: Int {
 		UserDefaults.standard.integer(forKey: "Feather.serverMethod")
 	}
@@ -113,7 +118,7 @@ final class InstallCoordinator: ObservableObject {
 		}
 		center.installing(activity.id)
 		
-		guard app.identifier != Bundle.main.bundleIdentifier! || _installationMethod == 1 else {
+		guard app.identifier != Bundle.main.bundleIdentifier! || _isDirect else {
 			UIAlertController.showAlertWithOk(
 				title: .localized("Install"),
 				message: .localized("You cannot update '%@' with itself, please use an alternative tool to update it.", arguments: Bundle.main.name)
@@ -140,8 +145,17 @@ final class InstallCoordinator: ObservableObject {
 		#endif
 		
 		let appURL = Storage.shared.getAppDirectory(for: app)
-		let usesFullyLocal = _installationMethod == 0 && _serverMethod == 0
+		let usesFullyLocal = !_isDirect && _serverMethod == 0
+		let isDirect = _isDirect
 		Task { @MainActor in
+			if isDirect {
+				let isReachable = await Task.detached { HeartbeatManager.shared.isTunnelReachable() }.value
+				guard self._isCurrent(activity) else { return }
+				guard isReachable else {
+					self._needsVPN(uuid: app.uuid ?? "", activity: activity)
+					return
+				}
+			}
 			let (problems, needsSetup) = await Task.detached {
 				InstallCheck.problems(appURL: appURL, usesFullyLocal: usesFullyLocal)
 			}.value
@@ -154,6 +168,21 @@ final class InstallCoordinator: ObservableObject {
 			}
 			self._needsDecision(app: app, activity: activity, problems: problems, needsSetup: needsSetup)
 		}
+	}
+	
+	/// Better to ask before packaging than to fail after it.
+	private func _needsVPN(uuid: String, activity: AppActivity) {
+		#if !targetEnvironment(macCatalyst)
+		BackgroundAudioManager.shared.stop()
+		#endif
+		let center = AppActivityCenter.shared
+		center.needsYou(
+			activity.id,
+			message: .localized("Turn on your local VPN app, then tap Continue.")
+		) { [weak self] in
+			self?.retryInstall(uuid: uuid)
+		}
+		center.releaseSignTurn(activity.id)
 	}
 	
 	/// iOS would refuse this app; let the person decide.
@@ -305,7 +334,7 @@ final class InstallCoordinator: ObservableObject {
 		
 		let appUUID = app.uuid ?? ""
 		let snapshot = _AppSnapshot(uuid: app.uuid, identifier: app.identifier, version: app.version)
-		let isIdevice = _installationMethod == 1
+		let isIdevice = _isDirect
 		let viewModel = InstallerStatusViewModel(isIdevice: isIdevice)
 		
 		let installer: ServerInstaller?
@@ -393,11 +422,15 @@ final class InstallCoordinator: ObservableObject {
 					attempt: attempt,
 					appUUID: appUUID,
 					message: attempt.isPackaged
-						? .localized("Quill couldn't install the app. %@", arguments: String(describing: error))
+						? .localized("Quill couldn't install the app. %@", arguments: Self._describe(error))
 						: .localized("Quill couldn't package the app for installing. %@", arguments: String(describing: error))
 				)
 			}
 		}
+	}
+	
+	private static func _describe(_ error: Error) -> String {
+		(error as? LocalizedError)?.errorDescription ?? String(describing: error)
 	}
 	
 	// MARK: What the steps are called
@@ -450,7 +483,8 @@ final class InstallCoordinator: ObservableObject {
 			
 		case .installing:
 			center.installDetail(activity.id, note: .localized("iOS is installing"))
-			if attempt.poll == nil, let bundleID = snapshot.identifier {
+			// the direct methods hear from iOS themselves
+			if attempt.installer != nil, attempt.poll == nil, let bundleID = snapshot.identifier {
 				attempt.poll = _startPolling(bundleID: bundleID, viewModel: attempt.viewModel) { [weak attempt] in
 					attempt?.lastMovement = Date()
 					attempt?.hasStartedInstalling = true
@@ -531,6 +565,9 @@ final class InstallCoordinator: ObservableObject {
 	
 	private func _installProgress(_ progress: Double, activity: AppActivity, attempt: _Attempt) {
 		guard case .installing = attempt.viewModel.status else { return }
+		if progress > 0 {
+			attempt.hasStartedInstalling = true
+		}
 		_moved(to: progress, activity: activity, attempt: attempt)
 	}
 	

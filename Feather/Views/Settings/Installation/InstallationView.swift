@@ -7,6 +7,7 @@
 
 import SwiftUI
 import NimbleViews
+import IDeviceSwift
 
 // MARK: - View
 struct InstallationView: View {
@@ -18,6 +19,17 @@ struct InstallationView: View {
 		.localized("idevice")
 	]
 	
+	private var _explanation: String {
+		switch _installationMethod {
+		case 0:
+			.localized("Recommended. Quill hands apps to iOS from this iPhone, and iOS asks before each install. No VPN needed.")
+		case HeartbeatManager.onDeviceMethod:
+			.localized("Installs apps with no pop-ups. Requires a local VPN app, such as LocalDevVPN, turned on while installing. It only connects your iPhone to itself.")
+		default:
+			.localized("Installs apps with no pop-ups, using a pairing file made on a computer. Requires a local VPN app, such as LocalDevVPN, turned on while installing. It only connects your iPhone to itself.")
+		}
+	}
+	
 	// MARK: Body
 	var body: some View {
 		NBList(.localized("Installation")) {
@@ -26,15 +38,20 @@ struct InstallationView: View {
 					ForEach(_installationMethods.indices, id: \.description) { index in
 						Text(_installationMethods[index]).tag(index)
 					}
+					if OnDevicePairing.isSupported || _installationMethod == HeartbeatManager.onDeviceMethod {
+						Text(.localized("On-Device")).tag(HeartbeatManager.onDeviceMethod)
+					}
 				}
 			} footer: {
-				Text(.localized("Server (Recommended):\nUses a locally hosted server and itms-services:// to install applications.\n\nIDevice (advanced):\nUses a VPN and a pairing file. Writes to AFC and manually calls installd, while monitoring install progress by using a callback\nAdvantage: It is very reliable, does not need SSL certificates or a externally hosted server. Rather, works similarly to a computer."))
+				Text(verbatim: _explanation)
 			}
 			
 			if _installationMethod == 0 {
 				ServerView()
 			} else if _installationMethod == 1 {
 				TunnelView()
+			} else {
+				OnDeviceView()
 			}
 			Section {
 				NavigationLink(destination: InstallLogsView()) {

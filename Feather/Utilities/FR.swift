@@ -140,7 +140,7 @@ enum FR {
 	
 	static func movePairing(_ url: URL) {
 		let fileManager = FileManager.default
-		let dest = URL.documentsDirectory.appendingPathComponent("pairingFile.plist")
+		let dest = URL(fileURLWithPath: HeartbeatManager.importedPairingFile())
 		
 		try? fileManager.removeFileIfNeeded(at: dest)
 		

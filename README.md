@@ -67,6 +67,10 @@ Visit the [HOW IT WORKS](./HOW_IT_WORKS.md) page.
 - [Asspp](https://github.com/Lakr233/Asspp) - Some code for setting up the http server.
 - [plistserver](https://github.com/nekohaxx/plistserver) - Hosted on https://api.palera.in.
 
+## Disclaimer
+
+Quill is provided as is, with no warranty. Only sign and install apps you made or have permission to use. You're responsible for the apps you install, your certificates, and following Apple's terms and your local laws. Quill doesn't host or provide any apps, and isn't affiliated with or endorsed by Apple.
+
 ## License 
 
 This project is licensed under the GPL-3.0 license. You can see the full details of the license [here](https://github.com/claration/Feather/blob/main/LICENSE). It's under this specific license because I wanted to make a project that is transparent to the user thats related to certificate paired sideloading, before this project there weren't any open source projects that filled in this gap.

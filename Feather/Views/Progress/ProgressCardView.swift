@@ -138,6 +138,23 @@ private struct ProgressCardBody: View {
 			RoundedRectangle(cornerRadius: 22, style: .continuous)
 				.strokeBorder(Color.primary.opacity(0.08), lineWidth: 1)
 		)
+		.simultaneousGesture(
+			DragGesture(minimumDistance: 24)
+				.onEnded { drag in
+					guard
+						drag.translation.height > 30,
+						drag.translation.height > abs(drag.translation.width)
+					else {
+						return
+					}
+					// finished cards go away; anything else only gets smaller
+					if case .done = activity.stage {
+						_center.clear(activity)
+					} else {
+						_center.hideCard()
+					}
+				}
+		)
 	}
 	
 	// MARK: Stage line

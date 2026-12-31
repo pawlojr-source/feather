@@ -387,7 +387,7 @@ final class AppActivityCenter: ObservableObject {
 		activity.log.note(note)
 		
 		Task { @MainActor in
-			try? await Task.sleep(nanoseconds: onOpen == nil ? 4_000_000_000 : 10_000_000_000)
+			try? await Task.sleep(nanoseconds: onOpen == nil ? 4_000_000_000 : 5_000_000_000)
 			guard case .done = activity.stage else { return }
 			self._remove(activity)
 		}

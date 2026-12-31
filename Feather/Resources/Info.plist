@@ -144,6 +144,12 @@
 	<array>
 		<string>localdevvpn</string>
 	</array>
+	<key>NSBonjourServices</key>
+	<array>
+		<string>_remotepairing-pairable-host._tcp</string>
+	</array>
+	<key>NSLocalNetworkUsageDescription</key>
+	<string>Quill uses this to pair with this iPhone, so it can install apps without a pop-up.</string>
 	<key>UIBackgroundModes</key>
 	<array>
 		<string>audio</string>

@@ -63,6 +63,12 @@ struct AboutView: View {
 				}
 			}
 			
+			NBSection(.localized("Disclaimer")) {
+				Text(.localized("Quill is provided as is, with no warranty. Only sign and install apps you made or have permission to use. You're responsible for the apps you install, your certificates, and following Apple's terms and your local laws. Quill doesn't host or provide any apps, and isn't affiliated with or endorsed by Apple."))
+					.font(.footnote)
+					.foregroundStyle(.secondary)
+			}
+			
 			NBSection(.localized("Credits")) {
 				ForEach(_credits, id: \.github) { credit in
 					_credit(name: credit.name, desc: credit.desc, github: credit.github)
@@ -132,11 +138,11 @@ extension AboutView {
 			configurationSection += "- Install method: `Server`\n"
 			configurationSection += "  - Server type: `\(serverType)`\n"
 			configurationSection += "  - IP Fix: `\(ipFix)`\n"
-		case 1: // idevice
+		case 1, 2: // idevice, on-device
 			let pairingPath = HeartbeatManager.pairingFile()
 			let pairingExists = FileManager.default.fileExists(atPath: pairingPath)
 			let pairingStatus = pairingExists ? "`Present`" : "`Not Present`"
-			configurationSection += "- Install method: `idevice`\n"
+			configurationSection += "- Install method: `\(UserDefaults.standard.integer(forKey: "Feather.installationMethod") == 2 ? "On-Device" : "idevice")`\n"
 			configurationSection += "  - Pairing file: \(pairingStatus)\n"
 		default:
 			configurationSection += "- Install method: `Unknown`\n"

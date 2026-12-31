@@ -62,12 +62,12 @@ struct TunnelView: View {
 				}
 				if isLocalDevVpnAvailable {
 					Button(.localized("Connect to LocalDevVPN"), systemImage: "link") {
-						UIApplication.open("localdevvpn://enable?scheme=feather")
+						UIApplication.open("localdevvpn://enable?scheme=quill")
 					}
 				} else {
-					Button(.localized("Download LocalDevVPN"), systemImage: "arrow.down.app") {
-						UIApplication.open("https://apps.apple.com/us/app/localdevvpn/id6755608044")
-					}
+					Text(.localized("Requires a local VPN app, such as LocalDevVPN, turned on while installing. It only connects your iPhone to itself."))
+						.font(.footnote)
+						.foregroundColor(.secondary)
 				}
 			}
 		}
@@ -83,7 +83,7 @@ struct TunnelView: View {
 			.ignoresSafeArea()
 		}
 		.onAppear {
-			doesHavePairingFile = FileManager.default.fileExists(atPath: HeartbeatManager.pairingFile())
+			doesHavePairingFile = FileManager.default.fileExists(atPath: HeartbeatManager.importedPairingFile())
 				? true
 				: false
 			if let url = URL(string: "localdevvpn://") {
