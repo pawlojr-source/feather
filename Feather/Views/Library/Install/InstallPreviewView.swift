@@ -248,9 +248,9 @@ struct InstallPreviewView: View {
 			seconds = 60
 		case .sendingPayload:
 			let size = (try? FileManager.default.attributesOfItem(atPath: installer.packageUrl?.path ?? "")[.size] as? NSNumber)?.doubleValue ?? 0
-			seconds = max(120, size / 1_000_000)
+			seconds = max(180, size / 10_000)
 		case .installing:
-			seconds = 120
+			return
 		case .completed, .broken(_):
 			return
 		case .none:
@@ -404,7 +404,7 @@ struct InstallPreviewView: View {
 					lastProgress = rawProgress
 					lastChange = Date()
 				}
-				if Date().timeIntervalSince(lastChange) > 120, !hasStarted {
+				if Date().timeIntervalSince(lastChange) > 300, !hasStarted {
 					await MainActor.run {
 						viewModel.status = .broken(NSError(domain: "QuillInstall", code: 1, userInfo: [NSLocalizedDescriptionKey: String.localized("iOS didn't start installing. The app may already be installed.")]))
 					}
