@@ -45,6 +45,8 @@ final class InstallCoordinator: ObservableObject {
 		var isCancelled = false
 		/// The person was told that packaging is taking a while
 		var saidSlow = false
+		/// Ready for iOS, but Quill isn't on screen to ask
+		var isWaitingForReturn = false
 		/// iOS reported some progress of its own
 		var hasStartedInstalling = false
 		
@@ -435,11 +437,7 @@ final class InstallCoordinator: ObservableObject {
 				_stall(activity, snapshot: snapshot, attempt: attempt, offerServerSwitch: true)
 				return
 			}
-			if _serverMethod == 0 {
-				UIApplication.shared.open(URL(string: installer.iTunesLink)!)
-			} else {
-				webviewURL = installer.pageEndpoint
-			}
+			_handOver(installer, activity: activity, attempt: attempt)
 			
 		case .sendingManifest:
 			center.installDetail(activity.id, note: .localized("Sending app info to iOS"))
@@ -488,6 +486,34 @@ final class InstallCoordinator: ObservableObject {
 		}
 	}
 	
+	/// iOS only listens to the app on screen, so this waits for the person to
+	/// come back if they left Quill or locked the phone.
+	private func _handOver(_ installer: ServerInstaller, activity: AppActivity, attempt: _Attempt) {
+		guard UIApplication.shared.applicationState == .active else {
+			attempt.isWaitingForReturn = true
+			installer.log.note("Waiting for Quill to be on screen")
+			AppActivityCenter.shared.installDetail(activity.id, note: .localized("Continues when you're back in Quill"))
+			NotificationCenter.default.publisher(for: UIApplication.didBecomeActiveNotification)
+				.first()
+				.receive(on: DispatchQueue.main)
+				.sink { [weak self, weak attempt] _ in
+					guard let self, let attempt, self._attempt === attempt else { return }
+					attempt.isWaitingForReturn = false
+					attempt.lastMovement = Date()
+					AppActivityCenter.shared.installDetail(activity.id, note: .localized("Handing over to iOS"))
+					self._handOver(installer, activity: activity, attempt: attempt)
+				}
+				.store(in: &attempt.cancellables)
+			return
+		}
+		
+		if _serverMethod == 0 {
+			UIApplication.shared.open(URL(string: installer.iTunesLink)!)
+		} else {
+			webviewURL = installer.pageEndpoint
+		}
+	}
+	
 	private func _packageProgress(_ progress: Double, activity: AppActivity, attempt: _Attempt) {
 		guard case .none = attempt.viewModel.status, !attempt.isCancelled else { return }
 		_moved(to: progress, activity: activity, attempt: attempt)
@@ -524,9 +550,17 @@ final class InstallCoordinator: ObservableObject {
 	/// Everything after that fails, so the next app gets its turn.
 	private func _watch(_ attempt: _Attempt, snapshot: _AppSnapshot, activity: AppActivity) {
 		attempt.watchdog = Task { @MainActor [weak self, weak attempt] in
+			var lastTick = Date()
 			while !Task.isCancelled {
 				try? await Task.sleep(nanoseconds: 1_000_000_000)
 				guard !Task.isCancelled, let self, let attempt, self._attempt === attempt else { return }
+				
+				// iOS paused Quill for a while; that time says nothing about the install
+				if Date().timeIntervalSince(lastTick) > 10 {
+					attempt.lastMovement = Date()
+				}
+				lastTick = Date()
+				if attempt.isWaitingForReturn { continue }
 				
 				var last = attempt.lastMovement
 				if case .sendingPayload = attempt.viewModel.status, let installer = attempt.installer {

@@ -206,7 +206,9 @@ final class AppActivityCenter: ObservableObject {
 			return existing
 		}
 		
-		let name = download.sourceProvenance?.sourceAppName ?? download.fileName
+		let name = download.sourceProvenance?.sourceAppName
+			// a kept file has its id in front
+			?? download.fileName.replacingOccurrences(of: "\(download.id)-", with: "")
 		let activity = AppActivity(
 			id: download.id,
 			name: name,

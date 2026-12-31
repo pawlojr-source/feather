@@ -47,6 +47,21 @@ class Download: Identifiable, @unchecked Sendable {
 	}
 }
 
+private struct DownloadResponseError: LocalizedError {
+	let status: Int
+	
+	var errorDescription: String? {
+		switch status {
+		case 404, 410:
+			.localized("The file isn't at this link anymore.")
+		case 401, 403:
+			.localized("The website didn't allow this download. The link may have expired or need a sign-in.")
+		default:
+			.localized("The website couldn't send the file (error %@).", arguments: "\(status)")
+		}
+	}
+}
+
 class DownloadManager: NSObject, ObservableObject {
 	static let shared = DownloadManager()
 	
@@ -59,6 +74,8 @@ class DownloadManager: NSObject, ObservableObject {
 		let id: String
 		let fileName: String
 		let path: String
+		/// Missing in files kept by earlier versions
+		var sourceProvenance: SourceAppProvenance?
 	}
 	
 	private static var _pendingFolder: URL {
@@ -99,7 +116,7 @@ class DownloadManager: NSObject, ObservableObject {
 		for record in records where seen.insert(record.id).inserted {
 			let url = Self._pendingFolder.appendingPathComponent(record.fileName)
 			guard FileManager.default.fileExists(atPath: url.path) else { continue }
-			let download = Download(id: record.id, url: url, onlyArchiving: true)
+			let download = Download(id: record.id, url: url, onlyArchiving: true, sourceProvenance: record.sourceProvenance)
 			_waitingImports.append((url, download))
 		}
 		waitingImportCount = _waitingImports.count
@@ -110,7 +127,12 @@ class DownloadManager: NSObject, ObservableObject {
 	
 	private func _savePendingIndex() {
 		let records = _waitingImports.map {
-			PendingImport(id: $0.download.id, fileName: $0.url.lastPathComponent, path: $0.url.path)
+			PendingImport(
+				id: $0.download.id,
+				fileName: $0.url.lastPathComponent,
+				path: $0.url.path,
+				sourceProvenance: $0.download.sourceProvenance
+			)
 		}
 		guard let data = try? JSONEncoder().encode(records) else { return }
 		try? FileManager.default.createDirectory(at: Self._pendingFolder, withIntermediateDirectories: true)
@@ -277,6 +299,16 @@ class DownloadManager: NSObject, ObservableObject {
 		}
 	}
 
+	/// Lets go of what keeps a download running in the background
+	private func _downloadStopped(_ id: String) {
+		#if !targetEnvironment(macCatalyst)
+		_updateBackgroundAudioState()
+		if #available(iOS 26.0, *) {
+			BackgroundTaskManager.shared.stopTask(for: id, success: false)
+		}
+		#endif
+	}
+	
 	func cancelDownload(_ download: Download) {
 		download.task?.cancel()
 		_tellUpdater(download, message: nil)
@@ -429,6 +461,14 @@ extension DownloadManager: URLSessionDownloadDelegate {
 		let customTempDir = tempDirectory.appendingPathComponent("FeatherDownloads", isDirectory: true)
 		
 		do {
+			// an error page isn't an app
+			if
+				let response = downloadTask.response as? HTTPURLResponse,
+				!(200...299).contains(response.statusCode)
+			{
+				throw DownloadResponseError(status: response.statusCode)
+			}
+			
 			try FileManager.default.createDirectoryIfNeeded(at: customTempDir)
 			
 			// Use the server-suggested filename if available, otherwise fallback
@@ -449,6 +489,7 @@ extension DownloadManager: URLSessionDownloadDelegate {
 			_failDownload(download, message: error.localizedDescription)
 			DispatchQueue.main.async {
 				self.downloads.removeAll { $0.id == download.id }
+				self._downloadStopped(download.id)
 			}
 		}
 	}
@@ -504,6 +545,7 @@ extension DownloadManager: URLSessionDownloadDelegate {
 			if let index = self.getDownloadIndex(by: download.id) {
 				self.downloads.remove(at: index)
 			}
+			self._downloadStopped(download.id)
 		}
 	}
 }

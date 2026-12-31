@@ -85,6 +85,19 @@ private struct ProgressCardBody: View {
 					.buttonStyle(.borderedProminent)
 					.controlSize(.mini)
 				}
+			case .downloading:
+				Button {
+					if let download = DownloadManager.shared.getDownload(by: activity.id) {
+						DownloadManager.shared.cancelDownload(download)
+					} else {
+						_center.remove(activity.id)
+					}
+				} label: {
+					Text(.localized("Cancel"))
+						.font(.footnote.weight(.semibold))
+				}
+				.buttonStyle(.bordered)
+				.controlSize(.mini)
 			case .waiting, .installing:
 				if !activity.isCancelling {
 					Button {

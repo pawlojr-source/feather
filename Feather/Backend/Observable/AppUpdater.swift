@@ -158,7 +158,20 @@ final class AppUpdater: ObservableObject {
 		let relation = InstalledAppTracker.shared.relation(bundleID: imported.identifier, version: imported.version)
 		switch relation {
 		case .same:
-			activity.map { center.done($0.id, note: .localized("Imported")) }
+			// say why nothing was signed
+			if let activity {
+				var onOpen: (() -> Void)?
+				if let identifier = imported.identifier {
+					onOpen = {
+						InstalledAppTracker.shared.open(identifier: identifier, uuid: nil)
+					}
+				}
+				center.done(
+					activity.id,
+					note: .localized("Imported. This version is already installed."),
+					onOpen: onOpen
+				)
+			}
 			return
 		case .older:
 			UIAlertController.showAlertWithOk(
