@@ -176,11 +176,6 @@ final class SigningHandler: NSObject {
 				appIcon: bundle?.iconFileName
 			) { _ in
 				Logger.signing.info("[\(self._uuid)] Added to database")
-				InstalledAppTracker.shared.rememberInstalled(
-					uuid: self._uuid,
-					bundleID: bundle?.bundleIdentifier ?? self._options.appIdentifier,
-					version: bundle?.version
-				)
 			}
 			
 			Storage.shared.copySourceMetadata(

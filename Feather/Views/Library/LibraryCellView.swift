@@ -106,27 +106,7 @@ struct LibraryCellView: View {
 		if let update = updateManager.update(for: app) {
 			_updater.start(update, for: app)
 		} else if !app.isSigned {
-			switch installTracker.relation(bundleID: app.identifier, version: app.version) {
-			case .same:
-				if let id = app.identifier { UIApplication.openApp(with: id) }
-			case .newer:
-				let alert = UIAlertController(title: .localized("Update Available"), message: .localized("A newer version is already installed. Sign this one to update?"), preferredStyle: .alert)
-				alert.addAction(UIAlertAction(title: .localized("Update"), style: .default) { _ in selectedSigningAppPresenting = AnyApp(base: app) })
-				alert.addAction(UIAlertAction(title: .localized("Cancel"), style: .cancel))
-				UIApplication.topViewController()?.present(alert, animated: true)
-			case .older:
-				let alert = UIAlertController(title: .localized("Older Version"), message: .localized("This is older than the version already installed. Install it anyway?"), preferredStyle: .alert)
-				alert.addAction(UIAlertAction(title: .localized("Continue"), style: .default) { _ in selectedSigningAppPresenting = AnyApp(base: app) })
-				alert.addAction(UIAlertAction(title: .localized("Cancel"), style: .cancel))
-				UIApplication.topViewController()?.present(alert, animated: true)
-			case .unknown:
-				let alert = UIAlertController(title: .localized("App May Already Be Installed"), message: .localized("Quill can't tell which version is installed. Continue to sign it?"), preferredStyle: .alert)
-				alert.addAction(UIAlertAction(title: .localized("Continue"), style: .default) { _ in selectedSigningAppPresenting = AnyApp(base: app) })
-				alert.addAction(UIAlertAction(title: .localized("Cancel"), style: .cancel))
-				UIApplication.topViewController()?.present(alert, animated: true)
-			case .notInstalled:
-				selectedSigningAppPresenting = AnyApp(base: app)
-			}
+			_importedAction()
 		} else if installTracker.isInstalled(uuid: app.uuid), !_certNeedsAttention, let id = app.identifier {
 			installTracker.open(identifier: id, uuid: app.uuid)
 		} else {
@@ -134,6 +114,35 @@ struct LibraryCellView: View {
 		}
 	}
 	
+	private func _importedAction() {
+		let relation = installTracker.relation(bundleID: app.identifier, version: app.version)
+		switch relation {
+		case .same:
+			if let id = app.identifier { UIApplication.openApp(with: id) }
+		case .newer:
+			let alert = UIAlertController(title: .localized("Update Available"), message: .localized("This version is newer than the one installed. Sign it to update?"), preferredStyle: .alert)
+			alert.addAction(UIAlertAction(title: .localized("Update"), style: .default) { _ in selectedSigningAppPresenting = AnyApp(base: app) })
+			alert.addAction(UIAlertAction(title: .localized("Cancel"), style: .cancel))
+			UIApplication.topViewController()?.present(alert, animated: true)
+		case .older:
+			let alert = UIAlertController(title: .localized("Older Version"), message: .localized("This is older than the version installed. Going back may need the installed app deleted first, which erases its data."), preferredStyle: .alert)
+			alert.addAction(UIAlertAction(title: .localized("Continue"), style: .default) { _ in selectedSigningAppPresenting = AnyApp(base: app) })
+			alert.addAction(UIAlertAction(title: .localized("Cancel"), style: .cancel))
+			UIApplication.topViewController()?.present(alert, animated: true)
+		case .unknown:
+			alertForUnknown()
+		case .notInstalled:
+			selectedSigningAppPresenting = AnyApp(base: app)
+		}
+	}
+	
+	private func alertForUnknown() {
+		let alert = UIAlertController(title: .localized("App May Already Be Installed"), message: .localized("Quill can't tell which version is installed. It may have been signed differently; iOS won't replace it automatically, so it has to be deleted first, which erases its data. Continue to sign it?"), preferredStyle: .alert)
+		alert.addAction(UIAlertAction(title: .localized("Continue"), style: .default) { _ in selectedSigningAppPresenting = AnyApp(base: app) })
+		alert.addAction(UIAlertAction(title: .localized("Cancel"), style: .cancel))
+		UIApplication.topViewController()?.present(alert, animated: true)
+	}
+
 	@ViewBuilder
 	private var _row: some View {
 		let isRegular = horizontalSizeClass != .compact
@@ -243,12 +252,13 @@ extension LibraryCellView {
 		}
 		
 		if app.isSigned {
+			let installed = installTracker.isInstalled(uuid: app.uuid)
 			if let id = app.identifier {
 				Button(.localized("Open"), systemImage: "app.badge.checkmark") {
 					installTracker.open(identifier: id, uuid: app.uuid)
 				}
 			}
-			Button(.localized("Install"), systemImage: "square.and.arrow.down") {
+			Button(installed ? .localized("Reinstall") : .localized("Install"), systemImage: "square.and.arrow.down") {
 				selectedInstallAppPresenting = AnyApp(base: app)
 			}
 			Button(.localized("Re-sign"), systemImage: "signature") {
@@ -258,11 +268,21 @@ extension LibraryCellView {
 				selectedInstallAppPresenting = AnyApp(base: app, archive: true)
 			}
 		} else {
+			let relation = installTracker.relation(bundleID: app.identifier, version: app.version)
+			if relation == .same, let id = app.identifier {
+				Button(.localized("Open"), systemImage: "app.badge.checkmark") {
+					UIApplication.openApp(with: id)
+				}
+				Button(.localized("Reinstall"), systemImage: "arrow.clockwise") {
+					selectedSigningAppPresenting = AnyApp(base: app)
+				}
+			} else {
+				Button(relation == .newer ? .localized("Update") : .localized("Sign"), systemImage: "signature") {
+					_importedAction()
+				}
+			}
 			Button(.localized("Install"), systemImage: "square.and.arrow.down") {
 				selectedInstallAppPresenting = AnyApp(base: app)
-			}
-			Button(.localized("Sign"), systemImage: "signature") {
-				selectedSigningAppPresenting = AnyApp(base: app)
 			}
 		}
 	}
@@ -302,11 +322,19 @@ extension LibraryCellView {
 					}
 				}
 			} else {
+				let relation = installTracker.relation(bundleID: app.identifier, version: app.version)
+				let title: String
+				switch relation {
+				case .same: title = .localized("Open")
+				case .newer: title = .localized("Update")
+				case .older, .unknown: title = .localized("Install")
+				case .notInstalled: title = .localized("Sign")
+				}
 				Button {
-					selectedSigningAppPresenting = AnyApp(base: app)
+					_importedAction()
 				} label: {
 					FRExpirationPillView(
-						title: .localized("Sign"),
+						title: title,
 						revoked: false,
 						expiration: nil
 					)

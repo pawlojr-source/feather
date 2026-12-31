@@ -103,7 +103,15 @@ final class AppUpdater: ObservableObject {
 		else {
 			return
 		}
-		if InstalledAppTracker.shared.relation(bundleID: imported.identifier, version: imported.version) == .same {
+		let relation = InstalledAppTracker.shared.relation(bundleID: imported.identifier, version: imported.version)
+		if relation == .same {
+			return
+		}
+		if relation == .older {
+			UIAlertController.showAlertWithOk(
+				title: .localized("Older Version"),
+				message: .localized("This is older than the version already installed. Autopilot left it alone; open it in Library to install it anyway.")
+			)
 			return
 		}
 		busy.insert(uuid)
