@@ -512,7 +512,7 @@ enum BackupRestorer {
 		// Settings are validated above and cannot throw here.
 		if !settingsToApply.isEmpty {
 			for (key, value) in settingsToApply {
-				if settingDiffers(key: key, newValue: value) {
+				if key != "Quill.githubProjects", settingDiffers(key: key, newValue: value) {
 					result.settingsChanged = true
 				}
 				UserDefaults.standard.set(value, forKey: key)
