@@ -112,6 +112,12 @@ struct SourcesView: View {
 		.task(id: Array(_sources)) {
 			await viewModel.fetchSources(_sources)
 		}
+		.onReceive(NotificationCenter.default.publisher(for: .quillDidRestoreBackup)) { _ in
+			Task { @MainActor in
+				await GitHubSource.shared.invalidateCache()
+				await viewModel.fetchSources(_sources, refresh: true)
+			}
+		}
 		#if !NIGHTLY && !DEBUG
 		.onAppear {
 				guard _shouldStar < 6 else { return }; _shouldStar += 1

@@ -74,6 +74,10 @@ actor GitHubSource {
 	
 	private var _cache: [String: (date: Date, app: [String: Any])] = [:]
 	
+	func invalidateCache() {
+		_cache.removeAll()
+	}
+	
 	func appList() async throws -> Data {
 		var apps: [[String: Any]] = []
 		var failure: Error = Failure.noApp

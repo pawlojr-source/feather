@@ -304,6 +304,9 @@ enum BackupService {
 				staged: staged,
 				staging: staging
 			)
+			await MainActor.run {
+				NotificationCenter.default.post(name: .quillDidRestoreBackup, object: nil)
+			}
 			progress?(1)
 			return result
 		}.value

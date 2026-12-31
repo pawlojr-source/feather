@@ -5,6 +5,10 @@
 
 import Foundation
 
+extension Notification.Name {
+	static let quillDidRestoreBackup = Notification.Name("Quill.didRestoreBackup")
+}
+
 enum BackupError: LocalizedError {
 	case notABackup
 	case unsupportedVersion(Int)
