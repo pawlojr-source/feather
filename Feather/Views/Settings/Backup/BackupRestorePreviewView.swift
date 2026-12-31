@@ -43,14 +43,7 @@ struct BackupRestorePreviewView: View {
 		.disabled(_isWorking)
 		.overlay {
 			if _isWorking {
-				VStack(spacing: 12) {
-					ProgressView(value: _progress)
-						.frame(width: 200)
-					Text(verbatim: _workingText)
-						.font(.footnote)
-				}
-				.padding()
-				.background(.regularMaterial, in: RoundedRectangle(cornerRadius: 16, style: .continuous))
+				BackupProgressOverlay(title: _workingText, progress: _progress)
 			}
 		}
 		.alert(_alertTitle, isPresented: $_isAlertPresenting) {
@@ -69,10 +62,14 @@ struct BackupRestorePreviewView: View {
 	
 	@ViewBuilder
 	private func _preview(_ manifest: BackupManifest) -> some View {
-		Section {
-			LabeledContent(.localized("Date")) {
-				Text(manifest.createdAt.formatted(date: .abbreviated, time: .shortened))
-			}
+		BackupPageSection(
+			title: .localized("Contents"),
+			footer: .localized("Settings are also restored. Existing apps, sources, certificates and signing choices stay.")
+		) {
+			BackupInfoRow(
+				title: .localized("Date"),
+				value: manifest.createdAt.formatted(date: .abbreviated, time: .shortened)
+			)
 			LabeledContent(.localized("Apps")) {
 				if manifest.includesApps {
 					Text(verbatim: "\(manifest.apps.count) · \(ByteCountFormatter.string(fromByteCount: Int64(clamping: manifest.appsSize), countStyle: .file))")
@@ -80,28 +77,21 @@ struct BackupRestorePreviewView: View {
 					Text(.localized("Not Included"))
 				}
 			}
-			LabeledContent(.localized("Sources")) {
-				Text(verbatim: "\(manifest.sourceSummaryCount)")
-			}
-			LabeledContent(.localized("Certificates")) {
-				Text(verbatim: "\(manifest.certificates.count)")
-			}
-			LabeledContent(.localized("Developer Account")) {
-				Text(manifest.includesDeveloperAccountKey
-					? .localized("Included")
-					: .localized("Not Included"))
-			}
-		} header: {
-			Text(.localized("Contents"))
-		} footer: {
-			Text(.localized("Settings are also restored. Existing apps, sources, certificates and signing choices stay."))
+			BackupInfoRow(title: .localized("Sources"), value: "\(manifest.sourceSummaryCount)")
+			BackupInfoRow(title: .localized("Certificates"), value: "\(manifest.certificates.count)")
+			BackupInfoRow(
+				title: .localized("Developer Account"),
+				value: manifest.includesDeveloperAccountKey ? .localized("Included") : .localized("Not Included")
+			)
 		}
 		
-		Section {
-			Button(.localized("Restore"), systemImage: "square.and.arrow.down") {
-				_restore()
-			}
-			.disabled(_isWorking)
+		BackupPageSection(title: "") {
+			BackupActionButton(
+				title: .localized("Restore"),
+				systemImage: "square.and.arrow.down",
+				isDisabled: _isWorking,
+				action: _restore
+			)
 		}
 	}
 	

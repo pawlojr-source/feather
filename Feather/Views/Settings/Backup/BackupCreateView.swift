@@ -32,15 +32,14 @@ struct BackupCreateView: View {
 	
 	var body: some View {
 		Form {
-			Section {
+			BackupPageSection(
+				title: .localized("Password"),
+				footer: .localized("The password encrypts the backup. Quill can't recover it if you forget it.")
+			) {
 				SecureField(.localized("Password"), text: $_password)
 					.textContentType(.newPassword)
 				SecureField(.localized("Confirm Password"), text: $_confirmation)
 					.textContentType(.newPassword)
-			} header: {
-				Text(.localized("Password"))
-			} footer: {
-				Text(.localized("The password encrypts the backup. Quill can't recover it if you forget it."))
 			}
 			
 			Section {
@@ -67,29 +66,23 @@ struct BackupCreateView: View {
 				Text(.localized("Apps can make the backup much larger. The Developer Account key is sensitive, so it is left out unless you turn it on."))
 			}
 			
-			Section {
-				Button(.localized("Create Backup"), systemImage: "lock.doc") {
-					_create()
-				}
-				.disabled(_isWorking || _passwordProblem != nil)
-			} footer: {
-				if let problem = _passwordProblem, !_password.isEmpty || !_confirmation.isEmpty {
-					Text(verbatim: problem)
-				}
+			BackupPageSection(
+				title: "",
+				footer: _passwordProblem.flatMap { $0.isEmpty ? nil : $0 }
+			) {
+				BackupActionButton(
+					title: .localized("Create Backup"),
+					systemImage: "lock.doc",
+					isDisabled: _isWorking || _passwordProblem != nil,
+					action: _create
+				)
 			}
 		}
 		.navigationTitle(.localized("Back Up"))
 		.disabled(_isWorking)
 		.overlay {
 			if _isWorking {
-				VStack(spacing: 12) {
-					ProgressView(value: _progress)
-						.frame(width: 200)
-					Text(.localized("Creating Backup"))
-						.font(.footnote)
-				}
-				.padding()
-				.background(.regularMaterial, in: RoundedRectangle(cornerRadius: 16, style: .continuous))
+				BackupProgressOverlay(title: .localized("Creating Backup"), progress: _progress)
 			}
 		}
 		.interactiveDismissDisabled(_isWorking)
