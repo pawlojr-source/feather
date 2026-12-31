@@ -16,20 +16,19 @@ struct FeatherApp: App {
 	
 	let heartbeat = HeartbeatManager.shared
 	
-	@StateObject var downloadManager = DownloadManager.shared
 	let storage = Storage.shared
 	
 	var body: some Scene {
 		WindowGroup {
-			VStack {
-				DownloadHeaderView(downloadManager: downloadManager)
-					.transition(.move(edge: .top).combined(with: .opacity))
+			ZStack(alignment: .bottom) {
 				VariedTabbarView()
 					.environment(\.managedObjectContext, storage.context)
 					.onOpenURL(perform: _handleURL)
-					.transition(.move(edge: .top).combined(with: .opacity))
+				
+				ProgressCardView()
+					.padding(.horizontal, 16)
+					.padding(.bottom, Self._cardBottomPadding)
 			}
-			.animation(.smooth, value: downloadManager.manualDownloads.description)
 			.onReceive(NotificationCenter.default.publisher(for: .heartbeatInvalidHost)) { _ in
 				DispatchQueue.main.async {
 					UIAlertController.showAlertWithOk(
@@ -58,6 +57,15 @@ struct FeatherApp: App {
 				InstalledAppTracker.shared.backfillFromLibrary()
 				Task { await SecretHealth.shared.check() }
 			}
+		}
+	}
+	
+	/// Keeps the card clear of the tab bar, which floats higher on iOS 26
+	private static var _cardBottomPadding: CGFloat {
+		if #available(iOS 26.0, *) {
+			110
+		} else {
+			58
 		}
 	}
 	

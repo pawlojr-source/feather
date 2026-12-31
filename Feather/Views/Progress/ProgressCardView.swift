@@ -1,0 +1,367 @@
+//
+//  ProgressCardView.swift
+//  Quill
+//
+
+import SwiftUI
+import NukeUI
+import NimbleExtensions
+
+/// One small card that follows an app from the moment it starts downloading or
+/// importing until it's signed and installed, no matter how the work started.
+/// Hiding it never stops anything; the pill brings it back with one tap.
+struct ProgressCardView: View {
+	@ObservedObject private var _center = AppActivityCenter.shared
+	
+	var body: some View {
+		ZStack(alignment: .bottom) {
+			if let front = _center.frontActivity {
+				if _center.isCardHidden {
+					ProgressPillView(activity: front)
+						.transition(.move(edge: .bottom).combined(with: .opacity))
+				} else {
+					ProgressCardBody(activity: front)
+						.transition(.move(edge: .bottom).combined(with: .opacity))
+				}
+			}
+		}
+		.animation(.spring(duration: 0.35), value: _center.frontActivity?.id)
+		.animation(.spring(duration: 0.35), value: _center.isCardHidden)
+	}
+}
+
+// MARK: - Card
+
+/// The card itself. Observes the activity so every step shows as it happens.
+private struct ProgressCardBody: View {
+	@ObservedObject var activity: AppActivity
+	@ObservedObject private var _center = AppActivityCenter.shared
+	
+	var body: some View {
+		VStack(alignment: .leading, spacing: 8) {
+			HStack(alignment: .top, spacing: 12) {
+				ActivityIconView(activity: activity, size: 44)
+				
+				VStack(alignment: .leading, spacing: 3) {
+					Text(verbatim: activity.name)
+						.font(.subheadline.weight(.semibold))
+						.lineLimit(1)
+					
+					_stageLine
+					
+					if !activity.stepsDone.isEmpty {
+						_stepsLine
+					}
+				}
+				
+				Spacer(minLength: 8)
+				
+				_trailingControls
+			}
+			
+			if let progress = activity.progress {
+				ProgressView(value: progress)
+					.progressViewStyle(.linear)
+					.tint(.accentColor)
+			}
+			
+			switch activity.stage {
+			case .failed(let message):
+				_failedSection(message: message)
+			case .needsYou(let message):
+				Text(verbatim: message)
+					.font(.caption)
+					.foregroundColor(.secondary)
+					.lineLimit(3)
+			default:
+				EmptyView()
+			}
+			
+			_queueLine
+		}
+		.padding(14)
+		.frame(maxWidth: 380, alignment: .leading)
+		.background(
+			RoundedRectangle(cornerRadius: 22, style: .continuous)
+				.fill(.regularMaterial)
+				.shadow(color: .black.opacity(0.18), radius: 14, y: 5)
+		)
+		.overlay(
+			RoundedRectangle(cornerRadius: 22, style: .continuous)
+				.strokeBorder(Color.primary.opacity(0.08), lineWidth: 1)
+		)
+	}
+	
+	// MARK: Stage line
+	
+	@ViewBuilder
+	private var _stageLine: some View {
+		switch activity.stage {
+		case .waiting(let position):
+			Label {
+				Text(verbatim: position <= 1
+					? .localized("Waiting its turn")
+					: .localized("Waiting — %lld in line", arguments: position + 1))
+					.font(.footnote.weight(.medium))
+			} icon: {
+				Image(systemName: "clock")
+					.foregroundColor(.secondary)
+			}
+			
+		case .downloading, .preparing, .signing, .installing:
+			HStack(spacing: 6) {
+				if activity.progress == nil {
+					ProgressView()
+						.controlSize(.mini)
+				}
+				Text(verbatim: activity.stepWord)
+					.font(.footnote.weight(.medium))
+				if activity.progress == nil {
+					// ticks once a second so a long step can show it's still moving
+					TimelineView(.periodic(from: .now, by: 1)) { _ in
+						Text(verbatim: Self._elapsed(activity))
+							.font(.caption2)
+							.foregroundColor(.secondary)
+					}
+				}
+			}
+			if let note = activity.progressNote {
+				Text(verbatim: note)
+					.font(.caption2)
+					.foregroundColor(.secondary)
+					.lineLimit(1)
+			}
+			
+		case .needsYou:
+			Label {
+				Text(.localized("Needs You"))
+					.font(.footnote.weight(.semibold))
+			} icon: {
+				Image(systemName: "hand.raised.fill")
+					.foregroundColor(.orange)
+			}
+			
+		case .done(let note):
+			Label {
+				Text(verbatim: note)
+					.font(.footnote.weight(.semibold))
+			} icon: {
+				Image(systemName: "checkmark.circle.fill")
+					.foregroundColor(.green)
+			}
+			
+		case .failed:
+			Label {
+				Text(.localized("Something Went Wrong"))
+					.font(.footnote.weight(.semibold))
+			} icon: {
+				Image(systemName: "exclamationmark.circle.fill")
+					.foregroundColor(.red)
+			}
+		}
+	}
+	
+	/// The steps this app has already finished.
+	private var _stepsLine: some View {
+		HStack(spacing: 10) {
+			ForEach(activity.stepsDone, id: \.self) { step in
+				HStack(spacing: 3) {
+					Image(systemName: "checkmark.circle.fill")
+						.font(.caption2)
+						.foregroundColor(.green)
+					Text(verbatim: ProgressCardBody._stepWord(step))
+						.font(.caption2)
+						.foregroundColor(.secondary)
+				}
+			}
+		}
+		.lineLimit(1)
+	}
+	
+	// MARK: Sections
+	
+	private func _failedSection(message: String) -> some View {
+		VStack(alignment: .leading, spacing: 8) {
+			Text(verbatim: message)
+				.font(.caption)
+				.foregroundColor(.secondary)
+				.lineLimit(3)
+			
+			HStack(spacing: 12) {
+				if activity.retry != nil {
+					Button {
+						_center.retry(activity)
+					} label: {
+						Text(.localized("Try Again"))
+							.font(.footnote.weight(.semibold))
+					}
+					.buttonStyle(.borderedProminent)
+					.controlSize(.mini)
+				}
+				
+				Button {
+					if let url = activity.log.fileURL(appName: activity.name) {
+						UIActivityViewController.show(activityItems: [url])
+					}
+				} label: {
+					Text(.localized("Share Log"))
+						.font(.footnote.weight(.semibold))
+				}
+				.buttonStyle(.bordered)
+				.controlSize(.mini)
+				
+				Spacer(minLength: 0)
+			}
+		}
+	}
+	
+	/// The other apps this one is queued behind or ahead of.
+	@ViewBuilder
+	private var _queueLine: some View {
+		let rest = _center.activities.filter { !$0.isCleared && $0.id != activity.id }
+		if !rest.isEmpty {
+			Button {
+				_center.showNext(after: activity)
+			} label: {
+				Text(verbatim: rest.count == 1
+					? .localized("1 more")
+					: .localized("%lld more", arguments: rest.count))
+					.font(.caption.weight(.medium))
+					.foregroundColor(.secondary)
+					.frame(maxWidth: .infinity, alignment: .trailing)
+			}
+			.buttonStyle(.plain)
+		}
+	}
+	
+	// MARK: Controls
+	
+	@ViewBuilder
+	private var _trailingControls: some View {
+		switch activity.stage {
+		case .failed, .needsYou:
+			VStack(spacing: 8) {
+				_circleButton(icon: "xmark", label: .localized("Clear")) {
+					activity.clear()
+				}
+				_circleButton(icon: "chevron.down", label: .localized("Hide")) {
+					_center.hideCard()
+				}
+			}
+		default:
+			_circleButton(icon: "chevron.down", label: .localized("Hide")) {
+				_center.hideCard()
+			}
+		}
+	}
+	
+	private func _circleButton(icon: String, label: String, action: @escaping () -> Void) -> some View {
+		Button(action: action) {
+			Image(systemName: icon)
+				.font(.system(size: 10, weight: .bold))
+				.foregroundColor(.secondary)
+				.frame(width: 26, height: 26)
+				.background(Circle().fill(Color.primary.opacity(0.08)))
+		}
+		.buttonStyle(.plain)
+		.accessibilityLabel(label)
+	}
+	
+	// MARK: Helpers
+	
+	private static func _stepWord(_ step: String) -> String {
+		switch step {
+		case AppActivity.downloadStep: .localized("Downloaded")
+		case AppActivity.prepareStep: .localized("Prepared")
+		case AppActivity.signStep: .localized("Signed")
+		default: step
+		}
+	}
+	
+	private static let _elapsedFormatter: DateComponentsFormatter = {
+		let formatter = DateComponentsFormatter()
+		formatter.allowedUnits = [.hour, .minute, .second]
+		formatter.unitsStyle = .abbreviated
+		formatter.collapsesLargestUnit = true
+		return formatter
+	}()
+	
+	/// How long the current step has been going, for steps that don't have a
+	/// number to show. Still moving means still working.
+	private static func _elapsed(_ activity: AppActivity) -> String {
+		let interval = max(0, Date().timeIntervalSince(activity.stageStartedAt))
+		return _elapsedFormatter.string(from: interval) ?? ""
+	}
+}
+
+// MARK: - Hidden pill
+
+/// What remains when the card is hidden: one tap brings it back. Never cancels.
+private struct ProgressPillView: View {
+	@ObservedObject var activity: AppActivity
+	@ObservedObject private var _center = AppActivityCenter.shared
+	
+	var body: some View {
+		Button {
+			_center.showCard()
+		} label: {
+			HStack(spacing: 8) {
+				ActivityIconView(activity: activity, size: 26)
+				
+				if let progress = activity.progress {
+					ProgressView(value: progress)
+						.progressViewStyle(.linear)
+						.frame(width: 56)
+				} else {
+					Image(systemName: activity.symbolName)
+						.font(.footnote)
+						.foregroundColor(.secondary)
+				}
+				
+				let rest = _center.activities.filter { !$0.isCleared && $0.id != activity.id }
+				if !rest.isEmpty {
+					Text(verbatim: rest.count == 1
+						? .localized("1 more")
+						: .localized("%lld more", arguments: rest.count))
+						.font(.caption2)
+						.foregroundColor(.secondary)
+				}
+			}
+			.padding(.horizontal, 12)
+			.padding(.vertical, 8)
+			.background(
+				Capsule()
+					.fill(.regularMaterial)
+					.shadow(color: .black.opacity(0.15), radius: 8, y: 3)
+			)
+			.overlay(Capsule().strokeBorder(Color.primary.opacity(0.08), lineWidth: 1))
+		}
+		.buttonStyle(.plain)
+		.accessibilityLabel(.localized("Show Progress"))
+	}
+}
+
+// MARK: - Icon
+
+/// The app's icon, wherever it happens to live right now: the source's copy
+/// while it downloads, the Library's copy once it's there.
+struct ActivityIconView: View {
+	@ObservedObject var activity: AppActivity
+	let size: CGFloat
+	
+	var body: some View {
+		if let iconURL = activity.iconURL, activity.linkedApp == nil {
+			LazyImage(url: iconURL) { state in
+				if let image = state.image {
+					image.appIconStyle(size: size, isCircle: false)
+				} else {
+					Image("App_Unknown").appIconStyle(size: size)
+				}
+			}
+		} else if let linkedApp = activity.linkedApp {
+			FRAppIconView(app: linkedApp, size: size)
+		} else {
+			Image("App_Unknown").appIconStyle(size: size)
+		}
+	}
+}

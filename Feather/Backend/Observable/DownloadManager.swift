@@ -69,10 +69,6 @@ class DownloadManager: NSObject, ObservableObject {
 		_pendingFolder.appendingPathComponent("pending.json")
 	}
 	
-	var manualDownloads: [Download] {
-		downloads.filter { isManualDownload($0.id) }
-	}
-	
 	private var _session: URLSession!
 	
 	#if !targetEnvironment(macCatalyst)
@@ -171,6 +167,9 @@ class DownloadManager: NSObject, ObservableObject {
 			$0.url == url && ($0.sourceProvenance != nil) == requestHasSourceProvenance
 		}) {
 			resumeDownload(existingDownload)
+			Task { @MainActor in
+				AppActivityCenter.shared.registerDownload(existingDownload)
+			}
 			return existingDownload
 		}
 		
@@ -181,6 +180,10 @@ class DownloadManager: NSObject, ObservableObject {
 		task.resume()
 		
 		downloads.append(download)
+		
+		Task { @MainActor in
+			AppActivityCenter.shared.registerDownload(download)
+		}
 		
 		#if !targetEnvironment(macCatalyst)
 		if #available(iOS 26.0, *) {
@@ -203,6 +206,10 @@ class DownloadManager: NSObject, ObservableObject {
 		}
 		let download = Download(id: id, url: url, onlyArchiving: true)
 		downloads.append(download)
+		
+		Task { @MainActor in
+			AppActivityCenter.shared.registerDownload(download)
+		}
 		
 		#if !targetEnvironment(macCatalyst)
 		_updateBackgroundAudioState()
@@ -238,6 +245,7 @@ class DownloadManager: NSObject, ObservableObject {
 			let id = item.download.id
 			guard !_resumingImportIDs.contains(id) else { continue }
 			_resumingImportIDs.insert(id)
+			AppActivityCenter.shared.registerDownload(item.download)
 			try? handlePachageFile(url: item.url, dl: item.download)
 		}
 	}
@@ -245,6 +253,10 @@ class DownloadManager: NSObject, ObservableObject {
 	func cancelDownload(_ download: Download) {
 		download.task?.cancel()
 		_tellUpdater(download, message: nil)
+		
+		Task { @MainActor in
+			AppActivityCenter.shared.remove(download.id)
+		}
 		
 		if let index = downloads.firstIndex(where: { $0.id == download.id }) {
 			downloads.remove(at: index)
@@ -265,10 +277,6 @@ class DownloadManager: NSObject, ObservableObject {
 		Task { @MainActor in
 			AppUpdater.shared.downloadEnded(id: id, importedUUID: importedUUID, message: message)
 		}
-	}
-	
-	func isManualDownload(_ string: String) -> Bool {
-		return string.contains("FeatherManualDownload")
 	}
 	
 	func getDownload(by id: String) -> Download? {
@@ -296,6 +304,10 @@ extension DownloadManager: URLSessionDownloadDelegate {
 					self.waitingImportCount = self._waitingImports.count
 					self._savePendingIndex()
 				}
+				// the kept-download banner in the Library tells this story instead
+				Task { @MainActor in
+					AppActivityCenter.shared.remove(dl.id)
+				}
 				UIAlertController.showAlertWithOk(
 					title: .localized("Import Kept"),
 					message: .localized("Quill isn't ready yet, so the download was kept. Finish setup and it will continue, even after reopening Quill.")
@@ -308,14 +320,31 @@ extension DownloadManager: URLSessionDownloadDelegate {
 				if err is QuillNotReadyError {
 					self._resumingImportIDs.remove(dl.id)
 					self._savePendingIndex()
+					Task { @MainActor in
+						AppActivityCenter.shared.remove(dl.id)
+					}
 				} else {
 					self._removePending(id: dl.id)
 					let generator = UINotificationFeedbackGenerator()
 					generator.notificationOccurred(.error)
+					let message = err.localizedDescription
+					Task { @MainActor in
+						AppActivityCenter.shared.failed(dl.id, message: message) { [weak self] in
+							guard let self else { return }
+							guard let fresh = self.startArchive(from: url, id: "FeatherManualDownload_\(UUID().uuidString)") else { return }
+							try? self.handlePachageFile(url: url, dl: fresh)
+						}
+					}
 				}
 			} else {
 				self._removePending(id: dl.id)
 				NotificationCenter.default.post(name: Notification.Name("Quill.didImportApp"), object: nil)
+				let importedUUID = dl.importedUUID
+				Task { @MainActor in
+					if let importedUUID {
+						AppActivityCenter.shared.imported(id: dl.id, importedUUID: importedUUID)
+					}
+				}
 			}
 			
 			self._tellUpdater(dl, message: err?.localizedDescription ?? String.localized("The download isn't an app Quill can read."))
@@ -352,6 +381,10 @@ extension DownloadManager: URLSessionDownloadDelegate {
 			try FileManager.default.removeFileIfNeeded(at: destinationURL)
 			try FileManager.default.moveItem(at: location, to: destinationURL)
 			
+			Task { @MainActor in
+				AppActivityCenter.shared.preparing(id: download.id)
+			}
+			
 			try handlePachageFile(url: destinationURL, dl: download)
 		} catch {
 			print("Error handling downloaded file: \(error.localizedDescription)")
@@ -368,6 +401,15 @@ extension DownloadManager: URLSessionDownloadDelegate {
 			: 0
 			download.bytesDownloaded = totalBytesWritten
 			download.totalBytes = totalBytesExpectedToWrite
+			
+			Task { @MainActor in
+				AppActivityCenter.shared.updateDownload(
+					id: download.id,
+					progress: download.progress,
+					bytes: totalBytesWritten,
+					total: totalBytesExpectedToWrite
+				)
+			}
 			
 			#if !targetEnvironment(macCatalyst)
 			if #available(iOS 26.0, *) {
@@ -388,6 +430,18 @@ extension DownloadManager: URLSessionDownloadDelegate {
 		
 		let isCancelled = (error as NSError).code == NSURLErrorCancelled
 		_tellUpdater(download, message: isCancelled ? nil : error.localizedDescription)
+		
+		if !isCancelled {
+			Task { @MainActor in
+				AppActivityCenter.shared.failed(download.id, message: error.localizedDescription) { [weak self] in
+					self?.resumeDownload(download)
+				}
+			}
+		} else {
+			Task { @MainActor in
+				AppActivityCenter.shared.remove(download.id)
+			}
+		}
 		
 		DispatchQueue.main.async {
 			if let index = self.getDownloadIndex(by: download.id) {

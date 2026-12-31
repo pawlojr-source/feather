@@ -16,7 +16,8 @@ struct LibraryCellView: View {
 	@ObservedObject private var updateManager = UpdateManager.shared
 	@ObservedObject private var installTracker = InstalledAppTracker.shared
 	@ObservedObject private var _updater = AppUpdater.shared
-
+	@ObservedObject private var _activityCenter = AppActivityCenter.shared
+	
 	var certInfo: Date.ExpirationInfo? {
 		Storage.shared.getCertificate(from: app)?.expiration?.expirationInfo()
 	}
@@ -42,6 +43,15 @@ struct LibraryCellView: View {
 	private var _isSelected: Bool {
 		guard let uuid = app.uuid else { return false }
 		return selectedAppUUIDs.contains(uuid)
+	}
+	
+	/// The work Quill is doing on this app right now, if any
+	private var _activity: AppActivity? {
+		guard let uuid = app.uuid else { return nil }
+		guard let activity = _activityCenter.activity(forAppUUID: uuid), !activity.isSettled else {
+			return nil
+		}
+		return activity
 	}
 	
 	private func _toggleSelection() {
@@ -115,6 +125,14 @@ struct LibraryCellView: View {
 	}
 	
 	private func _importedAction() {
+		if let activity = _activity, activity.isSigning {
+			// Autopilot is already on it; opening the signing screen would sign twice
+			UIAlertController.showAlertWithOk(
+				title: .localized("Already Signing This App"),
+				message: .localized("Quill is signing this app right now. Watch for it on the card at the bottom of the screen.")
+			)
+			return
+		}
 		let relation = installTracker.relation(bundleID: app.identifier, version: app.version)
 		switch relation {
 		case .same:
@@ -162,11 +180,15 @@ struct LibraryCellView: View {
 			
 			_appIcon(for: app)
 			
-			NBTitleWithSubtitleView(
-				title: app.name ?? .localized("Unknown"),
-				subtitle: _desc,
-				linelimit: 0
-			)
+			if let activity = _activity {
+				ActivityRowTitleView(activity: activity, title: app.name ?? .localized("Unknown"))
+			} else {
+				NBTitleWithSubtitleView(
+					title: app.name ?? .localized("Unknown"),
+					subtitle: _desc,
+					linelimit: 0
+				)
+			}
 			
 			if !isEditing {
 				_buttonActions(for: app)
@@ -212,7 +234,9 @@ extension LibraryCellView {
 	private func _appIcon(for app: AppInfoPresentable) -> some View {
 		FRAppIconView(app: app, size: 57)
 			.overlay(alignment: .topTrailing) {
-				if updateManager.update(for: app) != nil {
+				if let activity = _activity {
+					ActivityBadgeView(activity: activity)
+				} else if updateManager.update(for: app) != nil {
 					Image(systemName: "arrow.down.circle.fill")
 						.font(.system(size: 18, weight: .semibold))
 						.symbolRenderingMode(.palette)
@@ -348,5 +372,68 @@ extension LibraryCellView {
 		case .older, .unknown: return .localized("Install")
 		case .notInstalled: return .localized("Sign")
 		}
+	}
+}
+
+// MARK: - Work in progress
+
+/// A small badge for the work in progress, so the cell never hides it.
+/// Observes the activity so it keeps up with every step.
+private struct ActivityBadgeView: View {
+	@ObservedObject var activity: AppActivity
+	
+	var body: some View {
+		if activity.isSettled {
+			EmptyView()
+		} else {
+			switch activity.stage {
+			case .failed:
+				Image(systemName: "exclamationmark.circle.fill")
+					.font(.system(size: 14, weight: .semibold))
+					.symbolRenderingMode(.palette)
+					.foregroundStyle(.white, .red)
+					.background(Circle().fill(Color(.systemBackground)).frame(width: 20, height: 20))
+					.offset(x: 5, y: -5)
+					.accessibilityLabel(.localized("Failed"))
+			case .needsYou:
+				Image(systemName: "hand.raised.fill")
+					.font(.system(size: 12, weight: .semibold))
+					.symbolRenderingMode(.palette)
+					.foregroundStyle(.white, .orange)
+					.background(Circle().fill(Color(.systemBackground)).frame(width: 20, height: 20))
+					.offset(x: 5, y: -5)
+					.accessibilityLabel(.localized("Needs You"))
+			default:
+				ZStack {
+					Circle()
+						.fill(Color(.systemBackground))
+						.frame(width: 20, height: 20)
+					if let progress = activity.progress {
+						Circle()
+							.trim(from: 0, to: max(0.03, min(1, progress)))
+							.stroke(Color.accentColor, style: StrokeStyle(lineWidth: 2, lineCap: .round))
+							.rotationEffect(.degrees(-90))
+							.frame(width: 13, height: 13)
+					} else {
+						Image(systemName: activity.symbolName)
+							.font(.system(size: 9, weight: .semibold))
+							.foregroundColor(.accentColor)
+					}
+				}
+				.offset(x: 5, y: -5)
+				.accessibilityLabel(.localized(activity.stepWord))
+			}
+		}
+	}
+}
+
+/// The Library row's title while Quill is working on the app, with the step
+/// in place of the version.
+private struct ActivityRowTitleView: View {
+	@ObservedObject var activity: AppActivity
+	let title: String
+	
+	var body: some View {
+		NBTitleWithSubtitleView(title: title, subtitle: activity.stepWord, linelimit: 0)
 	}
 }

@@ -18,6 +18,9 @@ struct SourceAppProvenance: Equatable {
 	let sourceAppVersion: String?
 	let sourceAppVersionDate: Date?
 	let sourceAppDownloadURL: URL?
+	/// The source's icon for this app, so the progress card can show it while
+	/// the download runs. Not persisted; the Library app has the real icon once imported.
+	let sourceAppIconURL: URL?
 	
 	var sourceVersionID: String {
 		[
@@ -59,6 +62,7 @@ extension SourceAppProvenance {
 		self.sourceAppVersion = appVersion
 		self.sourceAppVersionDate = appVersionDate
 		self.sourceAppDownloadURL = appDownloadURL
+		self.sourceAppIconURL = app.iconURL
 	}
 }
 
