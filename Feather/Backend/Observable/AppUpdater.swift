@@ -212,6 +212,7 @@ final class AppUpdater: ObservableObject {
 			let extensions = parts.filter { !$0.isMain }
 			let isReady = extensions.isEmpty || KwillUpdate.canSign(parts, with: certificate)
 			
+			@MainActor
 			func sign(with certificate: CertificatePair, keepsVPN: Bool) {
 				var chosen = baseOptions
 				if !keepsVPN {
@@ -254,7 +255,7 @@ final class AppUpdater: ObservableObject {
 		}
 	}
 	
-	private func _askAboutVPN(activity: AppActivity, then answer: @escaping (Bool) -> Void) {
+	private func _askAboutVPN(activity: AppActivity, then answer: @escaping @MainActor (Bool) -> Void) {
 		AppActivityCenter.shared.needsYou(
 			activity.id,
 			message: .localized("Kwill's VPN needs two profiles.")
