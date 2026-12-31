@@ -15,15 +15,25 @@ actor GitHubSource {
 	static let identifier = "kwill.github"
 	static let scheme = "kwill-github"
 	static let url = URL(string: "\(scheme)://projects")!
+	static let iconURL = URL(string: "https://github.com/github.png")!
 	
 	struct Project: Codable, Hashable, Identifiable {
 		let owner: String
 		let name: String
-		/// The file to use when a release has several
+		/// The file that stands for the project when a release has several
 		var asset: String?
 		
 		var id: String { "\(owner)/\(name)".lowercased() }
 		var link: String { "https://github.com/\(owner)/\(name)" }
+		var avatarURL: URL { URL(string: "https://github.com/\(owner).png") ?? GitHubSource.iconURL }
+		
+		/// The identifier of its main app. Its other apps add their file's name to it.
+		var appID: String { "github.\(id.replacingOccurrences(of: "/", with: "."))" }
+		
+		func owns(_ app: ASRepository.App) -> Bool {
+			guard let id = app.id else { return false }
+			return id == appID || id.hasPrefix("\(appID)~")
+		}
 	}
 	
 	enum Failure: LocalizedError {
@@ -72,7 +82,7 @@ actor GitHubSource {
 	
 	// MARK: App list
 	
-	private var _cache: [String: (date: Date, app: [String: Any])] = [:]
+	private var _cache: [String: (date: Date, apps: [[String: Any]])] = [:]
 	
 	func invalidateCache() {
 		_cache.removeAll()
@@ -84,19 +94,17 @@ actor GitHubSource {
 		
 		for project in Self.projects {
 			if let kept = _cache[project.id], kept.date.timeIntervalSinceNow > -600 {
-				apps.append(kept.app)
+				apps += kept.apps
 				continue
 			}
 			do {
-				let app = try await _app(for: project)
-				_cache[project.id] = (Date(), app)
-				apps.append(app)
+				let found = try await _apps(for: project)
+				_cache[project.id] = (Date(), found)
+				apps += found
 			} catch {
 				failure = error
-				// an older answer beats the app going missing
-				if let kept = _cache[project.id] {
-					apps.append(kept.app)
-				}
+				// an older answer beats the apps going missing
+				apps += _cache[project.id]?.apps ?? []
 			}
 		}
 		guard !apps.isEmpty else { throw failure }
@@ -104,27 +112,24 @@ actor GitHubSource {
 		return try JSONSerialization.data(withJSONObject: [
 			"name": "GitHub",
 			"identifier": Self.identifier,
-			"iconURL": "https://github.githubassets.com/images/modules/logos_page/GitHub-Mark.png",
+			"iconURL": Self.iconURL.absoluteString,
 			"apps": apps
 		] as [String: Any])
 	}
 	
-	/// The files to choose from in the newest release that has any
-	func choices(for project: Project) async throws -> [String] {
-		let releases = try await _releases(of: project)
-		for release in releases {
-			let names = Self._files(in: release).compactMap { $0["name"] as? String }
-			if !names.isEmpty { return names }
+	/// The first file in the newest release, which stands for the project from then on
+	func mainFile(of project: Project) async throws -> String? {
+		if let release = try await _releases(of: project).first {
+			return Self._files(in: release).first?["name"] as? String
 		}
 		// throws if there's nothing in the project's files either
-		_ = try await _app(for: project)
-		return []
+		_ = try await _fileInProject(project)
+		return nil
 	}
 	
 	func latestDownload(for project: Project) async throws -> URL {
-		let app = try await _app(for: project)
 		guard
-			let link = (app["versions"] as? [[String: Any]])?.first?["downloadURL"] as? String,
+			let link = (try await _apps(for: project).first?["versions"] as? [[String: Any]])?.first?["downloadURL"] as? String,
 			let url = URL(string: link)
 		else {
 			throw Failure.noApp
@@ -132,38 +137,119 @@ actor GitHubSource {
 		return url
 	}
 	
-	private func _app(for project: Project) async throws -> [String: Any] {
-		var versions = try await _releases(of: project).compactMap { release -> [String: Any]? in
-			let files = Self._files(in: release)
-			let wanted = project.asset.map(Self._letters)
-			guard
-				let file = files.first(where: { Self._letters($0["name"] as? String ?? "") == wanted }) ?? files.first,
-				let link = file["browser_download_url"] as? String,
-				let tag = release["tag_name"] as? String
-			else {
-				return nil
-			}
-			return [
-				"version": tag.first?.lowercased() == "v" && tag.count > 1 ? String(tag.dropFirst()) : tag,
-				"date": String((release["published_at"] as? String ?? "2000-01-01").prefix(10)),
-				"localizedDescription": release["body"] as? String ?? "",
-				"downloadURL": link,
-				"size": file["size"] as? Int ?? 0
+	/// Every app the newest release offers, the project's main one first
+	private func _apps(for project: Project) async throws -> [[String: Any]] {
+		let releases = try await _releases(of: project)
+		let icon = await _icon(for: project) ?? project.avatarURL
+		
+		func app(_ name: String, id: String, subtitle: String, versions: [[String: Any]]) -> [String: Any] {
+			[
+				"name": name,
+				"bundleIdentifier": id,
+				"developerName": project.owner,
+				"subtitle": subtitle,
+				"localizedDescription": project.link,
+				"iconURL": icon.absoluteString,
+				"versions": versions
 			]
 		}
-		if versions.isEmpty {
-			versions = [try await _fileInProject(project)]
+		
+		guard let newest = releases.first else {
+			let version = try await _fileInProject(project)
+			return [app(project.name, id: project.appID, subtitle: "\(project.owner)/\(project.name)", versions: [version])]
 		}
 		
+		let files = Self._keyed(newest)
+		let wanted = project.asset.map(Self._letters)
+		let main = files.first(where: { $0.key == wanted })?.key ?? files.first?.key
+		return (files.filter { $0.key == main } + files.filter { $0.key != main }).map { key, file -> [String: Any] in
+			let versions = releases.compactMap { release -> [String: Any]? in
+				let others = Self._keyed(release)
+				// a release with a single file is the same app, even if the file was renamed
+				let match = others.first(where: { $0.key == key }) ?? (key == main && others.count == 1 ? others.first : nil)
+				return match.flatMap { Self._version(of: $0.file, in: release) }
+			}
+			let fileName = file["name"] as? String ?? project.name
+			return app(
+				files.count == 1 ? project.name : Self._title(of: fileName, in: project),
+				id: key == main ? project.appID : "\(project.appID)~\(key)",
+				subtitle: files.count == 1 ? "\(project.owner)/\(project.name)" : fileName,
+				versions: versions
+			)
+		}
+	}
+	
+	private static func _version(of file: [String: Any], in release: [String: Any]) -> [String: Any]? {
+		guard
+			let link = file["browser_download_url"] as? String,
+			let tag = release["tag_name"] as? String
+		else {
+			return nil
+		}
 		return [
-			"name": project.name,
-			"bundleIdentifier": "github.\(project.id.replacingOccurrences(of: "/", with: "."))",
-			"developerName": project.owner,
-			"subtitle": "\(project.owner)/\(project.name)",
-			"localizedDescription": project.link,
-			"iconURL": "https://github.com/\(project.owner).png",
-			"versions": versions
+			"version": tag.first?.lowercased() == "v" && tag.count > 1 ? String(tag.dropFirst()) : tag,
+			"date": String((release["published_at"] as? String ?? "2000-01-01").prefix(10)),
+			"localizedDescription": release["body"] as? String ?? "",
+			"downloadURL": link,
+			"size": file["size"] as? Int ?? 0
 		]
+	}
+	
+	// MARK: Icons
+	
+	private static let _iconsKey = "Kwill.githubIcons"
+	
+	/// The app's own icon, if it's among the project's files. Looking costs one of the few
+	/// checks GitHub allows, so the answer is kept for two weeks, even when there's none.
+	private func _icon(for project: Project) async -> URL? {
+		var kept = UserDefaults.standard.dictionary(forKey: Self._iconsKey) as? [String: [String: String]] ?? [:]
+		if
+			let entry = kept[project.id],
+			let date = entry["date"].flatMap({ Double($0) }),
+			Date().timeIntervalSince1970 - date < 14 * 86400
+		{
+			return entry["url"].flatMap(URL.init(string:))
+		}
+		guard
+			let answer = try? await _get("repos/\(project.owner)/\(project.name)/git/trees/HEAD?recursive=1") as? [String: Any],
+			let tree = answer["tree"] as? [[String: Any]]
+		else {
+			return nil
+		}
+		
+		let best = tree
+			.compactMap { file -> (path: String, score: Int)? in
+				guard
+					let path = file["path"] as? String,
+					let size = file["size"] as? Int, size < 3_000_000,
+					let score = Self._iconScore(path)
+				else {
+					return nil
+				}
+				// bigger files are sharper
+				return (path: path, score: score + min(size / 10_000, 90))
+			}
+			.max { $0.score < $1.score }
+		let url = best?.path
+			.addingPercentEncoding(withAllowedCharacters: .urlPathAllowed)
+			.map { "https://raw.githubusercontent.com/\(project.owner)/\(project.name)/HEAD/\($0)" }
+		
+		var entry = ["date": "\(Date().timeIntervalSince1970)"]
+		entry["url"] = url
+		kept[project.id] = entry
+		UserDefaults.standard.set(kept, forKey: Self._iconsKey)
+		return url.flatMap(URL.init(string:))
+	}
+	
+	/// How likely a file is to be the app's icon, or nil when it isn't one
+	private static func _iconScore(_ path: String) -> Int? {
+		let path = path.lowercased()
+		guard path.hasSuffix(".png") else { return nil }
+		guard !["dark", "tint", "watch", "macos", "android", "test", "example", "pods/"].contains(where: { path.contains($0) }) else { return nil }
+		if path.contains("appicon.appiconset/") { return 300 }
+		if path.contains(".appiconset/") { return 200 }
+		let name = path.split(separator: "/").last ?? ""
+		return ["appicon.png", "app-icon.png", "icon.png", "logo.png"].contains(String(name)) ? 100 : nil
 	}
 	
 	/// Newest first. Test releases only count if there's nothing else.
@@ -214,6 +300,26 @@ actor GitHubSource {
 	private static func _isApp(_ name: String?) -> Bool {
 		guard let name = name?.lowercased(), name.hasSuffix(".ipa") || name.hasSuffix(".tipa") else { return false }
 		return !["tvos", "macos", "watchos", "visionos", "simulator"].contains { name.contains($0) }
+	}
+	
+	/// Each file with a name that stays the same from release to release
+	private static func _keyed(_ release: [String: Any]) -> [(key: String, file: [String: Any])] {
+		var seen: [String: Int] = [:]
+		return _files(in: release).map { file in
+			let key = _letters(file["name"] as? String ?? "")
+			seen[key, default: 0] += 1
+			let count = seen[key] ?? 1
+			return (count == 1 ? key : "\(key)\(count)", file)
+		}
+	}
+	
+	/// "MyApp-1.2.0-unsigned.ipa" becomes "MyApp unsigned"
+	private static func _title(of file: String, in project: Project) -> String {
+		let title = (file as NSString).deletingPathExtension
+			.replacingOccurrences(of: "[-_ ]?v?[0-9]+([._][0-9]+)+", with: "", options: [.regularExpression, .caseInsensitive])
+			.replacingOccurrences(of: "[-_ ]+", with: " ", options: .regularExpression)
+			.trimmingCharacters(in: .whitespaces)
+		return title.isEmpty ? project.name : title
 	}
 	
 	/// The name without its version numbers, to find the same file in the next release
@@ -310,11 +416,7 @@ enum SourceLink {
 		guard !GitHubSource.projects.contains(where: { $0.id == found.id }) else { throw Failure.duplicate }
 		
 		var project = found
-		let files = try await GitHubSource.shared.choices(for: project)
-		if files.count > 1 {
-			guard let file = await _choose(from: files) else { throw CancellationError() }
-			project.asset = file
-		}
+		project.asset = try await GitHubSource.shared.mainFile(of: project)
 		GitHubSource.projects.append(project)
 		
 		do {
@@ -330,19 +432,11 @@ enum SourceLink {
 		}
 	}
 	
-	private static func _choose(from files: [String]) async -> String? {
-		await withCheckedContinuation { continuation in
-			var actions = files.prefix(8).map { file in
-				UIAlertAction(title: file, style: .default) { _ in continuation.resume(returning: file) }
-			}
-			actions.append(UIAlertAction(title: .localized("Cancel"), style: .cancel) { _ in
-				continuation.resume(returning: nil)
-			})
-			UIAlertController.showAlert(
-				title: String.localized("Which File?"),
-				message: String.localized("This project offers several. Kwill uses the same one for updates."),
-				actions: actions
-			)
+	/// Asks GitHub again about every project.
+	static func refreshProjects(in source: AltSource) async {
+		await GitHubSource.shared.invalidateCache()
+		if let repository = try? await _fetch(GitHubSource.url) {
+			SourcesViewModel.shared.sources[source] = repository
 		}
 	}
 	

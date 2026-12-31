@@ -68,14 +68,6 @@ struct SourcesAddView: View {
 					Text(verbatim: "[\(String.localized("Learn more about how to setup a repository..."))](https://faq.altstore.io/developers/make-a-source)")
 				}
 				
-				if !GitHubSource.projects.isEmpty {
-					Section {
-						NavigationLink(String.localized("GitHub Projects")) {
-							GitHubProjectsView()
-						}
-					}
-				}
-				
 				Section {
 					Button(.localized("Import"), systemImage: "square.and.arrow.down") {
 						_isImporting = true

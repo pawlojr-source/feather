@@ -52,10 +52,14 @@ struct ExtendedTabbarView: View {
 				ForEach(_sources, id: \.identifier) { source in
 					Tab(value: "source.\(source.identifier ?? "")") {
 						NavigationStack {
-							SourceAppsView(object: [source], viewModel: viewModel)
+							if source.identifier == GitHubSource.identifier {
+								GitHubFoldersView(source: source, viewModel: viewModel)
+							} else {
+								SourceAppsView(object: [source], viewModel: viewModel)
+							}
 						}
 					} label: {
-						_icon(source.name ?? .localized("Unknown"), iconUrl: source.iconURL)
+						_icon(source.name ?? .localized("Unknown"), iconUrl: source.identifier == GitHubSource.identifier ? GitHubSource.iconURL : source.iconURL)
 					}
 					.swipeActions {
 						Button(.localized("Delete"), systemImage: "trash", role: .destructive) {

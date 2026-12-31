@@ -15,14 +15,20 @@ struct SourcesCellView: View {
 	
 	var source: AltSource
 	
+	private var _projectCount: String {
+		let count = GitHubSource.projects.count
+		return count == 1 ? .localized("1 project") : .localized("%@ projects", arguments: "\(count)")
+	}
+	
 	// MARK: Body
 	var body: some View {
 		let isRegular = horizontalSizeClass != .compact
+		let isGitHub = source.identifier == GitHubSource.identifier
 		
 		FRIconCellView(
 			title: source.name ?? .localized("Unknown"),
-			subtitle: source.sourceURL?.absoluteString ?? "",
-			iconUrl: source.iconURL
+			subtitle: isGitHub ? _projectCount : source.sourceURL?.absoluteString ?? "",
+			iconUrl: isGitHub ? GitHubSource.iconURL : source.iconURL
 		)
 		.padding(isRegular ? 12 : 0)
 		.background(
@@ -55,7 +61,9 @@ extension SourcesCellView {
 	@ViewBuilder
 	private func _contextActions(for source: AltSource) -> some View {
 		Button(.localized("Copy"), systemImage: "doc.on.clipboard") {
-			UIPasteboard.general.string = source.sourceURL?.absoluteString
+			UIPasteboard.general.string = source.identifier == GitHubSource.identifier
+				? GitHubSource.projects.map(\.link).joined(separator: "\n")
+				: source.sourceURL?.absoluteString
 		}
 	}
 }
