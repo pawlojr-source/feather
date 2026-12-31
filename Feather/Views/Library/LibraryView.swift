@@ -176,7 +176,7 @@ struct LibraryView: View {
 				}
 			}
 			.environment(\.editMode, $_editMode)
-			.overlay(alignment: .top) {
+			.safeAreaInset(edge: .top, spacing: 0) {
 				if !_readiness.isReady || DownloadManager.shared.waitingImportCount > 0 {
 					Button {
 						if let issue = _readiness.issues.first {
@@ -203,7 +203,7 @@ struct LibraryView: View {
 						.padding(12)
 						.background(.regularMaterial, in: RoundedRectangle(cornerRadius: 16, style: .continuous))
 						.padding(.horizontal)
-						.padding(.top, 8)
+						.padding(.vertical, 6)
 					}
 					.buttonStyle(.plain)
 				}
