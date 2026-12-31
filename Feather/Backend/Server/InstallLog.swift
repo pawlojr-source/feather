@@ -213,6 +213,22 @@ final class InstallLog: @unchecked Sendable {
 		}
 	}
 	
+	static func savedLogs() -> [URL] {
+		let folder = URL.documentsDirectory.appendingPathComponent("Logs", isDirectory: true)
+		let files = (try? FileManager.default.contentsOfDirectory(
+			at: folder,
+			includingPropertiesForKeys: [.contentModificationDateKey],
+			options: []
+		)) ?? []
+		return files
+			.filter { $0.pathExtension == "txt" }
+			.sorted { lhs, rhs in
+				let left = (try? lhs.resourceValues(forKeys: [.contentModificationDateKey]).contentModificationDate) ?? .distantPast
+				let right = (try? rhs.resourceValues(forKeys: [.contentModificationDateKey]).contentModificationDate) ?? .distantPast
+				return left > right
+			}
+	}
+	
 	private static func _removeOldLogs(in folder: URL) {
 		let files = (try? FileManager.default.contentsOfDirectory(
 			at: folder,

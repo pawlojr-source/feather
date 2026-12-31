@@ -36,6 +36,11 @@ struct InstallationView: View {
 			} else if _installationMethod == 1 {
 				TunnelView()
 			}
+			Section {
+				NavigationLink(destination: InstallLogsView()) {
+					Label(.localized("Install Logs"), systemImage: "doc.text.magnifyingglass")
+				}
+			}
 		}
 		.onChange(of: _installationMethod) { newValue in
 			guard newValue == 1 else { return }

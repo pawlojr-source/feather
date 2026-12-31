@@ -24,6 +24,8 @@ struct InstallPreviewView: View {
 	@State private var _isProblemsPresenting = false
 	@State private var _needsSetup = false
 	@State private var _isSetupPresenting = false
+	@State private var _failureMessage = ""
+	@State private var _isFailurePresenting = false
 	
 	var app: AppInfoPresentable
 	@StateObject var viewModel: InstallerStatusViewModel
@@ -64,6 +66,11 @@ struct InstallPreviewView: View {
 			SafariRepresentableView(url: installer.pageEndpoint).ignoresSafeArea()
 		}
 		.onReceive(viewModel.$status) { newStatus in
+			_watchdog(for: newStatus)
+			if case .broken(let error) = newStatus {
+				_failureMessage = error.localizedDescription
+				_isFailurePresenting = true
+			}
 			if _installationMethod == 0 {
 				if case .ready = newStatus {
 					installer.beginLog()
@@ -71,7 +78,6 @@ struct InstallPreviewView: View {
 						_isStalledPresenting = true
 						return
 					}
-					_watchForStall()
 					if _serverMethod == 0 {
 						UIApplication.shared.open(URL(string: installer.iTunesLink)!)
 					} else if _serverMethod == 1 {
@@ -119,6 +125,19 @@ struct InstallPreviewView: View {
 					break
 				}
 			}
+		}
+		.alert(.localized("Install Failed"), isPresented: $_isFailurePresenting) {
+			Button(.localized("Try Again")) {
+				_retry()
+			}
+			if let url = installer.log.fileURL {
+				Button(.localized("Share Log")) {
+					UIActivityViewController.show(activityItems: [url])
+				}
+			}
+			Button(.localized("OK"), role: .cancel) {}
+		} message: {
+			Text(verbatim: _failureMessage)
 		}
 		.onAppear(perform: _install)
 		
@@ -169,7 +188,10 @@ struct InstallPreviewView: View {
 	private func _stallAlert() -> some View {
 		Color.clear
 			.frame(width: 0, height: 0)
-			.alert(.localized("Install Hasn't Started"), isPresented: $_isStalledPresenting) {
+			.alert(.localized("Install Hasn't Finished"), isPresented: $_isStalledPresenting) {
+				Button(.localized("Try Again")) {
+					_retry()
+				}
 				if let url = installer.log.fileURL {
 					Button(.localized("Share Log")) {
 						UIActivityViewController.show(activityItems: [url])
@@ -216,17 +238,53 @@ struct InstallPreviewView: View {
 			}
 	}
 	
-	/// Offers help if iOS never comes back for the app
-	private func _watchForStall() {
+	private func _watchdog(for status: InstallerStatusViewModel.InstallerStatus) {
 		_stallTask?.cancel()
+		let seconds: TimeInterval
+		switch status {
+		case .ready:
+			seconds = 60
+		case .sendingManifest:
+			seconds = 60
+		case .sendingPayload:
+			let size = (try? FileManager.default.attributesOfItem(atPath: installer.packageUrl?.path ?? "")[.size] as? NSNumber)?.doubleValue ?? 0
+			seconds = max(120, size / 1_000_000)
+		case .installing:
+			seconds = 120
+		case .completed, .broken:
+			return
+		case .none:
+			seconds = 300
+		}
 		_stallTask = Task { @MainActor in
-			try? await Task.sleep(nanoseconds: 20_000_000_000)
+			try? await Task.sleep(nanoseconds: UInt64(seconds * 1_000_000_000))
 			guard !Task.isCancelled else { return }
-			if case .ready = viewModel.status {
-				_isWebviewPresenting = false
-				_isStalledPresenting = true
+			switch status {
+			case .ready, .sendingManifest, .sendingPayload, .installing:
+				if !_isFailedState {
+					_isStalledPresenting = true
+				}
+			default:
+				break
 			}
 		}
+	}
+	
+	private var _isFailedState: Bool {
+		if case .broken = viewModel.status { return true }
+		if case .completed = viewModel.status { return true }
+		return false
+	}
+	
+	private func _retry() {
+		_isStalledPresenting = false
+		_isFailurePresenting = false
+		progressTask?.cancel()
+		progressTask = nil
+		_stallTask?.cancel()
+		viewModel.status = .none
+		viewModel.installProgress = 0
+		_install()
 	}
 	
 	private func _install() {
@@ -333,12 +391,30 @@ struct InstallPreviewView: View {
 
 		Task.detached(priority: .background) {
 			var hasStarted = false
+			var lastProgress = 0.0
+			var lastChange = Date()
 
 			while !Task.isCancelled {
 				let rawProgress = await UIApplication.installProgress(for: bundleID) ?? 0.0
 
 				if rawProgress > 0 {
 					hasStarted = true
+				}
+				if abs(rawProgress - lastProgress) > 0.0001 {
+					lastProgress = rawProgress
+					lastChange = Date()
+				}
+				if Date().timeIntervalSince(lastChange) > 120, !hasStarted {
+					await MainActor.run {
+						viewModel.status = .broken(NSError(domain: "QuillInstall", code: 1, userInfo: [NSLocalizedDescriptionKey: String.localized("iOS didn't start installing. The app may already be installed.")]))
+					}
+					break
+				}
+				if Date().timeIntervalSince(lastChange) > 120, hasStarted, rawProgress > 0 {
+					await MainActor.run {
+						viewModel.status = .broken(NSError(domain: "QuillInstall", code: 2, userInfo: [NSLocalizedDescriptionKey: String.localized("Installing stopped making progress.")]))
+					}
+					break
 				}
 
 				let progress = await hasStarted
