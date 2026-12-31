@@ -42,6 +42,7 @@ struct BackupActionButton: View {
 	
 	var body: some View {
 		Button(title, systemImage: systemImage, action: action)
+			.disabledAppearance(isDisabled)
 			.disabled(isDisabled)
 	}
 }
@@ -59,5 +60,19 @@ struct BackupProgressOverlay: View {
 		}
 		.padding()
 		.background(.regularMaterial, in: RoundedRectangle(cornerRadius: 16, style: .continuous))
+	}
+}
+
+private struct DisabledAppearanceModifier: ViewModifier {
+	let isDisabled: Bool
+	
+	func body(content: Content) -> some View {
+		content.opacity(isDisabled ? 0.45 : 1)
+	}
+}
+
+extension View {
+	func disabledAppearance(_ isDisabled: Bool) -> some View {
+		modifier(DisabledAppearanceModifier(isDisabled: isDisabled))
 	}
 }

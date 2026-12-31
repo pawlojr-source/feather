@@ -77,6 +77,7 @@ struct BackupPasswordPrompt: View {
 							}
 						}
 					}
+					.disabledAppearance(!_isValid)
 					.disabled(!_isValid)
 				} footer: {
 					if _isWorking {

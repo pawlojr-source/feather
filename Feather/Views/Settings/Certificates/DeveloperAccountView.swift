@@ -105,6 +105,7 @@ struct DeveloperAccountView: View {
 			Button(String.localized("Link Account"), systemImage: "link") {
 				_link()
 			}
+			.disabledAppearance(_privateKey == nil || _trimmed(_keyID).isEmpty || _trimmed(_issuerID).isEmpty)
 			.disabled(_privateKey == nil || _trimmed(_keyID).isEmpty || _trimmed(_issuerID).isEmpty)
 		} footer: {
 			Text(verbatim: .localized("The key is kept on this device and only used to talk to Apple. Quill adds certificates, identifiers and profiles when you ask it to, and never removes anything from your account."))
@@ -173,6 +174,7 @@ struct DeveloperAccountView: View {
 					_createProfile(_wildcard)
 				}
 			}
+			.disabledAppearance(_wildcard == nil || _certificate == nil)
 			.disabled(_wildcard == nil || _certificate == nil)
 		} header: {
 			Text(verbatim: .localized("Profile"))

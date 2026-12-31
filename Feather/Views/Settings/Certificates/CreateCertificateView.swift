@@ -59,6 +59,7 @@ struct CreateCertificateView: View {
 							}
 						}
 					}
+					.disabledAppearance(!_isReady)
 					.disabled(!_isReady)
 				} footer: {
 					Text(verbatim: .localized("This adds a certificate to your Apple developer account. Quill uses it for every profile it makes. The key is made on this device and never leaves it."))
