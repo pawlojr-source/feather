@@ -13,6 +13,7 @@ import IDeviceSwift
 struct InstallationView: View {
 	@AppStorage("Feather.installationMethod") private var _installationMethod: Int = 0
 	@State private var _showMethodChangedAlert = false
+	@ObservedObject private var _compatibility = CompatibilityNotices.shared
 
 	private let _installationMethods: [String] = [
 		.localized("Server"),
@@ -33,6 +34,22 @@ struct InstallationView: View {
 	// MARK: Body
 	var body: some View {
 		NBList(.localized("Installation")) {
+			ForEach(_compatibility.notices) { notice in
+				Section {
+					Label {
+						VStack(alignment: .leading, spacing: 2) {
+							Text(verbatim: notice.title)
+								.font(.subheadline.weight(.semibold))
+							Text(verbatim: notice.message)
+								.font(.footnote)
+								.foregroundColor(.secondary)
+						}
+					} icon: {
+						Image(systemName: "info.circle.fill")
+							.foregroundColor(.accentColor)
+					}
+				}
+			}
 			Section {
 				Picker(.localized("Installation Type"), systemImage: "arrow.down.app", selection: $_installationMethod) {
 					ForEach(_installationMethods.indices, id: \.description) { index in

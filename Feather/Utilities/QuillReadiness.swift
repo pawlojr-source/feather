@@ -75,6 +75,11 @@ final class QuillReadiness: ObservableObject {
 	nonisolated static var snapshotInstallReady: Bool { quillReadinessSnapshot.installReady }
 
 	private var _localCertificateStatus: LocalCertificate.Status?
+	
+	/// Whether Fully Local could install right now, whichever method is chosen
+	var isFullyLocalReady: Bool {
+		if case .some(.ready(_)) = _localCertificateStatus { true } else { false }
+	}
 	private var _lastLocalCheck = Date.distantPast
 	private var _refreshTask: Task<Void, Never>?
 	private var _pendingRefresh = false

@@ -40,6 +40,7 @@ struct FeatherApp: App {
 			}
 			.onReceive(NotificationCenter.default.publisher(for: UIApplication.didBecomeActiveNotification)) { _ in
 				ExpiryReminders.refresh()
+				Task { await CompatibilityNotices.shared.refresh() }
 			}
 			.onReceive(NotificationCenter.default.publisher(for: .secretHealthNeedsHelp)) { note in
 				guard let message = note.object as? String else { return }

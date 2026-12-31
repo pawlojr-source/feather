@@ -670,7 +670,7 @@ final class InstallCoordinator: ObservableObject {
 		let verdict = attempt.installer?.log.verdict ?? .localized("The install stopped responding.")
 		_fail(activity, attempt: attempt, appUUID: snapshot.uuid ?? "", message: verdict + extra)
 		
-		if offerServerSwitch {
+		if offerServerSwitch, activity.secondary == nil {
 			let uuid = snapshot.uuid ?? ""
 			activity.secondary = (
 				title: .localized("Switch to Semi Local"),
@@ -728,6 +728,30 @@ final class InstallCoordinator: ObservableObject {
 	
 	// MARK: Endings
 	
+	/// Another method that's ready to use, for when the chosen one lets the person down
+	private func _alternative() -> (title: String, method: Int, server: Int?)? {
+		let blocked = CompatibilityNotices.shared.unavailableMethods
+		if _isDirect {
+			if QuillReadiness.shared.isFullyLocalReady, !blocked.contains(.fullyLocal) {
+				return (.localized("Switch to Fully Local"), 0, 0)
+			}
+			return blocked.contains(.semiLocal) ? nil : (.localized("Switch to Semi Local"), 0, 1)
+		}
+		if OnDevicePairing.isSupported, OnDevicePairing.shared.isPaired, !blocked.contains(.onDevice) {
+			return (.localized("Switch to On-Device"), HeartbeatManager.onDeviceMethod, nil)
+		}
+		if
+			FileManager.default.fileExists(atPath: HeartbeatManager.importedPairingFile()),
+			!blocked.contains(.iDevice)
+		{
+			return (.localized("Switch to iDevice"), 1, nil)
+		}
+		if _serverMethod == 0, !blocked.contains(.semiLocal) {
+			return (.localized("Switch to Semi Local"), 0, 1)
+		}
+		return nil
+	}
+	
 	private func _fail(_ activity: AppActivity, attempt: _Attempt?, appUUID: String, message: String) {
 		if let attempt, attempt !== _attempt {
 			// this install was already given up on; another may be running by now
@@ -745,9 +769,28 @@ final class InstallCoordinator: ObservableObject {
 		BackgroundAudioManager.shared.stop()
 		#endif
 		
+		var message = message
+		if let notice = CompatibilityNotices.shared.notice(for: .current) {
+			message = notice.message + "\n\n" + message
+		}
 		AppActivityCenter.shared.releaseSignTurn(activity.id)
 		AppActivityCenter.shared.failed(activity.id, message: message) { [weak self] in
 			self?.retryInstall(uuid: appUUID)
+		}
+		
+		// only once the app itself was fine; another method can't fix packaging
+		if attempt?.isPackaged == true, let other = _alternative() {
+			activity.secondary = (
+				title: other.title,
+				action: { [weak self] in
+					UserDefaults.standard.set(other.method, forKey: "Feather.installationMethod")
+					if let server = other.server {
+						UserDefaults.standard.set(server, forKey: "Feather.serverMethod")
+					}
+					QuillReadiness.shared.refresh()
+					self?.retryInstall(uuid: appUUID)
+				}
+			)
 		}
 	}
 	
