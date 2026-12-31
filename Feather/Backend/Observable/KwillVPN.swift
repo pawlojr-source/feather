@@ -5,6 +5,7 @@
 
 import Foundation
 import NetworkExtension
+import UIKit
 
 /// Kwill's own local VPN. It only leads back to this iPhone, and Kwill turns it on
 /// while it installs with On-Device or iDevice, so no other VPN app is needed.
@@ -54,6 +55,7 @@ final class KwillVPN: ObservableObject {
 	
 	private var _manager: NETunnelProviderManager?
 	private var _watcher: Task<Void, Never>?
+	private var _backgroundTask: UIBackgroundTaskIdentifier = .invalid
 	
 	func refresh() async {
 		guard Self.isAvailable else { return }
@@ -78,7 +80,7 @@ final class KwillVPN: ObservableObject {
 			isAllowed = true
 			do {
 				if try await _start(manager.connection) {
-					_turnOffWhenIdle()
+					turnOffWhenIdle()
 					return
 				}
 				problem = Failure.didNotConnect
@@ -166,24 +168,51 @@ final class KwillVPN: ObservableObject {
 		}
 		_manager = saved
 		// waits first, in case something is about to install
-		_turnOffWhenIdle()
+		turnOffWhenIdle()
 	}
 	
-	/// Other VPNs can't run at the same time, so this one leaves when the work is done.
-	private func _turnOffWhenIdle() {
+	/// Other VPNs can't run at the same time, so this one leaves a few seconds after the
+	/// last install. Also called when an install ends, while Kwill is still sure to be awake.
+	func turnOffWhenIdle() {
+		guard let connection = _manager?.connection else { return }
 		_watcher?.cancel()
+		_stayAwake()
 		_watcher = Task { @MainActor [weak self] in
-			var idleChecks = 0
-			while idleChecks < 3 {
-				try? await Task.sleep(nanoseconds: 5_000_000_000)
+			var idleSeconds = 0
+			while idleSeconds < 3 {
+				try? await Task.sleep(nanoseconds: 1_000_000_000)
 				guard !Task.isCancelled else { return }
 				let isWorking = AppActivityCenter.shared.activities.contains { activity in
 					if case .needsYou = activity.stage { return false }
 					return !activity.isSettled
 				}
-				idleChecks = isWorking ? 0 : idleChecks + 1
+				idleSeconds = isWorking ? 0 : idleSeconds + 1
+				if idleSeconds == 1 {
+					self?._stayAwake()
+				}
 			}
-			self?._manager?.connection.stopVPNTunnel()
+			connection.stopVPNTunnel()
+			// long enough for the request to reach iOS
+			try? await Task.sleep(nanoseconds: 500_000_000)
+			guard !Task.isCancelled else { return }
+			self?._letSleep()
 		}
+	}
+	
+	/// iOS pauses Kwill soon after another app is opened. Paused, it couldn't turn the VPN
+	/// off, and it would stay on until Kwill was opened again.
+	private func _stayAwake() {
+		guard _backgroundTask == .invalid else { return }
+		_backgroundTask = UIApplication.shared.beginBackgroundTask(withName: "Kwill VPN") { [weak self] in
+			MainActor.assumeIsolated {
+				self?._letSleep()
+			}
+		}
+	}
+	
+	private func _letSleep() {
+		guard _backgroundTask != .invalid else { return }
+		UIApplication.shared.endBackgroundTask(_backgroundTask)
+		_backgroundTask = .invalid
 	}
 }

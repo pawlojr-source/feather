@@ -340,6 +340,7 @@ final class InstallCoordinator: ObservableObject {
 		_attempt?.watchdog?.cancel()
 		_attempt = nil
 		webviewURL = nil
+		KwillVPN.shared.turnOffWhenIdle()
 		#if !targetEnvironment(macCatalyst)
 		BackgroundAudioManager.shared.stop()
 		#endif
@@ -547,6 +548,7 @@ final class InstallCoordinator: ObservableObject {
 			InstalledAppTracker.shared.refresh()
 			_attempt = nil
 			webviewURL = nil
+			KwillVPN.shared.turnOffWhenIdle()
 			#if !targetEnvironment(macCatalyst)
 			BackgroundAudioManager.shared.stop()
 			#endif
@@ -826,6 +828,7 @@ final class InstallCoordinator: ObservableObject {
 		_attempt?.watchdog?.cancel()
 		_attempt = nil
 		webviewURL = nil
+		KwillVPN.shared.turnOffWhenIdle()
 		#if !targetEnvironment(macCatalyst)
 		BackgroundAudioManager.shared.stop()
 		#endif
