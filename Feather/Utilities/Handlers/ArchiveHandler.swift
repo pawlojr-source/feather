@@ -70,21 +70,11 @@ final class ArchiveHandler: NSObject {
 		}.value
 	}
 	
-	func moveToArchive(_ package: URL, shouldOpen: Bool = false) async throws -> URL? {
+	func moveToArchive(_ package: URL) async throws -> URL? {
 		let appendingString = "\(_app.name!)_\(_app.version!)_\(Int(Date().timeIntervalSince1970)).ipa"
-		let dest = _fileManager.archives.appendingPathComponent(appendingString)
-		
-		try? _fileManager.moveItem(
-			at: package,
-			to: dest
-		)
-		
-		if shouldOpen {
-			await MainActor.run {
-				UIApplication.open(FileManager.default.archives.toSharedDocumentsURL()!)
-			}
-		}
-		
+		// only here until it has been shared
+		let dest = _fileManager.temporaryDirectory.appendingPathComponent(appendingString)
+		try _fileManager.moveItem(at: package, to: dest)
 		return dest
 	}
 

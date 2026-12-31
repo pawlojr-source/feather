@@ -212,6 +212,11 @@ extension CertificatesView {
 		Button(.localized("Get Info"), systemImage: "info.circle") {
 			_isSelectedInfoPresenting = cert
 		}
+		if let url = Storage.shared.getFile(.certificate, from: cert) {
+			Button(String.localized("Share .p12"), systemImage: "square.and.arrow.up") {
+				UIActivityViewController.show(activityItems: [url])
+			}
+		}
 		Button(.localized("Change Nickname"), systemImage: "pencil") {
 			_newNickname = cert.nickname ?? ""
 			_certToRename = cert

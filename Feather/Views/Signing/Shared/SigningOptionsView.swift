@@ -33,7 +33,7 @@ struct SigningOptionsView: View {
 					isOn: $options.autopilot_archiveOriginals
 				)
 			} footer: {
-				Text(verbatim: .localized("Originals are deleted once signed. Archiving keeps a copy in Quill's Archives folder in Files."))
+				Text(verbatim: .localized("Originals are deleted once signed. Archiving keeps a copy you can import again from the Library."))
 			}
 		}
 		

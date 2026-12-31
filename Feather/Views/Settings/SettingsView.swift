@@ -34,9 +34,6 @@ struct SettingsView: View {
 					NavigationLink(destination: AppearanceView()) {
 						Label(.localized("Appearance"), systemImage: "paintbrush")
 					}
-					Button(String.localized("Open in Files"), systemImage: "folder") {
-						UIApplication.open(URL.documentsDirectory.toSharedDocumentsURL()!)
-					}
 					NavigationLink(destination: ResetView()) {
 						Label(.localized("Reset"), systemImage: "trash")
 					}

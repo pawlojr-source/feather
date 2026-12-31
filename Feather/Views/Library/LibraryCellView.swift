@@ -36,6 +36,7 @@ struct LibraryCellView: View {
 	@Binding var selectedSigningAppPresenting: AnyApp?
 	@Binding var selectedInstallAppPresenting: AnyApp?
 	@Binding var selectedAppUUIDs: Set<String>
+	var isGrid = false
 	
 	// MARK: Selections
 	private var _isSelected: Bool {
@@ -54,6 +55,67 @@ struct LibraryCellView: View {
 	
 	// MARK: Body
 	var body: some View {
+		if isGrid {
+			_tile
+		} else {
+			_row
+		}
+	}
+	
+	private var _tile: some View {
+		let isEditing = editMode?.wrappedValue == .active
+		
+		return VStack(spacing: 6) {
+			_appIcon(for: app)
+				.overlay(alignment: .topLeading) {
+					if isEditing {
+						Image(systemName: _isSelected ? "checkmark.circle.fill" : "circle")
+							.foregroundColor(.accentColor)
+							.background(Circle().fill(Color(.systemBackground)))
+							.offset(x: -5, y: -5)
+					} else if app.isSigned, _certNeedsAttention {
+						Image(systemName: "exclamationmark.circle.fill")
+							.foregroundStyle(.white, .orange)
+							.offset(x: -5, y: -5)
+					}
+				}
+				.opacity(_isUpdating ? 0.4 : 1)
+			Text(verbatim: app.name ?? .localized("Unknown"))
+				.font(.caption)
+				.lineLimit(1)
+		}
+		.frame(maxWidth: .infinity)
+		.contentShape(Rectangle())
+		.onTapGesture {
+			isEditing ? _toggleSelection() : _primaryAction()
+		}
+		.contextMenu {
+			if !isEditing {
+				_contextActions(for: app)
+				Divider()
+				_contextActionsExtra(for: app)
+				Divider()
+				_actions(for: app)
+			}
+		}
+	}
+	
+	/// What the button on the right does in the list
+	private func _primaryAction() {
+		if _isUpdating { return }
+		if let update = updateManager.update(for: app) {
+			_updater.start(update, for: app)
+		} else if !app.isSigned {
+			selectedSigningAppPresenting = AnyApp(base: app)
+		} else if installTracker.isInstalled(uuid: app.uuid), !_certNeedsAttention, let id = app.identifier {
+			installTracker.open(identifier: id, uuid: app.uuid)
+		} else {
+			selectedInstallAppPresenting = AnyApp(base: app)
+		}
+	}
+	
+	@ViewBuilder
+	private var _row: some View {
 		let isRegular = horizontalSizeClass != .compact
 		let isEditing = editMode?.wrappedValue == .active
 		

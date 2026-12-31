@@ -29,6 +29,9 @@ struct LibraryView: View {
 	@State private var _selectedAppUUIDs: Set<String> = []
 	@State private var _editMode: EditMode = .inactive
 	
+	@AppStorage("Quill.libraryGrid") private var _isGrid = false
+	@AppStorage("Quill.librarySort") private var _sort: Sort = .newest
+	
 	@State private var _searchText = ""
 	@State private var _selectedScope: Scope = .all
 	
@@ -73,19 +76,18 @@ struct LibraryView: View {
 	// MARK: Body
 	var body: some View {
 		NBNavigationView(.localized("Library")) {
-			NBListAdaptable {
-				if _selectedScope != .imported {
-					_section(
-						.localized("Installed"),
-						apps: _filteredSignedApps.filter { _installTracker.isInstalled(uuid: $0.uuid) }
-					)
-					_section(
-						.localized("Signed"),
-						apps: _filteredSignedApps.filter { !_installTracker.isInstalled(uuid: $0.uuid) }
-					)
-				}
-				if _selectedScope != .signed {
-					_section(.localized("Imported"), apps: _filteredImportedApps)
+			Group {
+				if _isGrid {
+					ScrollView {
+						VStack(alignment: .leading, spacing: 28) {
+							_sections()
+						}
+						.padding()
+					}
+				} else {
+					NBListAdaptable {
+						_sections()
+					}
 				}
 			}
 			.searchable(text: $_searchText, placement: .platform())
@@ -149,6 +151,14 @@ struct LibraryView: View {
 					}
 					
 					NBToolbarMenu(
+						systemImage: "line.3.horizontal.decrease",
+						style: .icon,
+						placement: .topBarTrailing
+					) {
+						_viewOptions()
+					}
+					
+					NBToolbarMenu(
 						systemImage: "plus",
 						style: .icon,
 						placement: .topBarTrailing
@@ -194,9 +204,8 @@ struct LibraryView: View {
 					_alertDownloadString = ""
 				}
 				Button(.localized("OK")) {
-					if let url = URL(string: _alertDownloadString) {
-						_ = downloadManager.startDownload(from: url, id: "FeatherManualDownload_\(UUID().uuidString)")
-					}
+					_download(_alertDownloadString)
+					_alertDownloadString = ""
 				}
 			}
 			.modifier(UpdateSteps(
@@ -225,19 +234,116 @@ struct LibraryView: View {
 // MARK: - Extension: View
 extension LibraryView {
 	@ViewBuilder
+	private func _sections() -> some View {
+		if _selectedScope != .imported {
+			_section(
+				.localized("Installed"),
+				apps: _filteredSignedApps.filter { _installTracker.isInstalled(uuid: $0.uuid) }
+			)
+			_section(
+				.localized("Signed"),
+				apps: _filteredSignedApps.filter { !_installTracker.isInstalled(uuid: $0.uuid) }
+			)
+		}
+		if _selectedScope != .signed {
+			_section(.localized("Imported"), apps: _filteredImportedApps)
+		}
+	}
+	
+	@ViewBuilder
 	private func _section<T: NSManagedObject & AppInfoPresentable>(_ title: String, apps: [T]) -> some View {
 		if !apps.isEmpty {
-			NBSection(title, secondary: apps.count.description) {
-				ForEach(apps, id: \.uuid) { app in
-					LibraryCellView(
-						app: app,
-						selectedInfoAppPresenting: $_selectedInfoAppPresenting,
-						selectedSigningAppPresenting: $_selectedSigningAppPresenting,
-						selectedInstallAppPresenting: $_selectedInstallAppPresenting,
-						selectedAppUUIDs: $_selectedAppUUIDs
-					)
-					.compatMatchedTransitionSource(id: app.uuid ?? "", ns: _namespace)
+			if _isGrid {
+				VStack(alignment: .leading, spacing: 14) {
+					Text(verbatim: title)
+						.font(.title2.bold())
+					LazyVGrid(columns: [GridItem(.adaptive(minimum: 72), spacing: 12)], spacing: 18) {
+						_cells(apps)
+					}
 				}
+			} else {
+				NBSection(title, secondary: apps.count.description) {
+					_cells(apps)
+				}
+			}
+		}
+	}
+	
+	private func _cells<T: NSManagedObject & AppInfoPresentable>(_ apps: [T]) -> some View {
+		ForEach(_sorted(apps), id: \.uuid) { app in
+			LibraryCellView(
+				app: app,
+				selectedInfoAppPresenting: $_selectedInfoAppPresenting,
+				selectedSigningAppPresenting: $_selectedSigningAppPresenting,
+				selectedInstallAppPresenting: $_selectedInstallAppPresenting,
+				selectedAppUUIDs: $_selectedAppUUIDs,
+				isGrid: _isGrid
+			)
+			.compatMatchedTransitionSource(id: app.uuid ?? "", ns: _namespace)
+		}
+	}
+	
+	/// The apps arrive newest first
+	private func _sorted<T: AppInfoPresentable>(_ apps: [T]) -> [T] {
+		switch _sort {
+		case .newest:
+			return apps
+		case .name:
+			return apps.sorted { ($0.name ?? "").localizedCaseInsensitiveCompare($1.name ?? "") == .orderedAscending }
+		case .expiring:
+			let ends = apps.map { Storage.shared.getCertificate(from: $0)?.expiration ?? .distantFuture }
+			return zip(apps, ends).sorted { $0.1 < $1.1 }.map(\.0)
+		}
+	}
+	
+	enum Sort: String, CaseIterable {
+		case newest
+		case name
+		case expiring
+		
+		var title: String {
+			switch self {
+			case .newest: .localized("Newest")
+			case .name: .localized("Name")
+			case .expiring: .localized("Expiring Soonest")
+			}
+		}
+	}
+	
+	@ViewBuilder
+	private func _viewOptions() -> some View {
+		Picker(String.localized("Layout"), selection: $_isGrid) {
+			Label(String.localized("List"), systemImage: "list.bullet").tag(false)
+			Label(String.localized("Grid"), systemImage: "square.grid.2x2").tag(true)
+		}
+		Picker(String.localized("Sort By"), selection: $_sort) {
+			ForEach(Sort.allCases, id: \.self) { sort in
+				Text(verbatim: sort.title).tag(sort)
+			}
+		}
+	}
+	
+	private var _archives: [URL] {
+		((try? FileManager.default.contentsOfDirectory(at: FileManager.default.archives, includingPropertiesForKeys: nil)) ?? [])
+			.filter { $0.pathExtension == "ipa" }
+			.sorted { $0.lastPathComponent < $1.lastPathComponent }
+	}
+	
+	/// A link to a GitHub project downloads its latest .ipa, anything else is used as it is
+	private func _download(_ text: String) {
+		Task { @MainActor in
+			let link = SourceLink.normalized(text)
+			var url = URL(string: link)
+			if url?.pathExtension.lowercased().hasSuffix("ipa") != true, let project = GitHubSource.project(from: link) {
+				do {
+					url = try await GitHubSource.shared.latestDownload(for: project)
+				} catch {
+					UIAlertController.showAlertWithOk(title: .localized("Error"), message: error.localizedDescription)
+					return
+				}
+			}
+			if let url {
+				_ = downloadManager.startDownload(from: url, id: "FeatherManualDownload_\(UUID().uuidString)")
 			}
 		}
 	}
@@ -255,6 +361,17 @@ extension LibraryView {
 		}
 		Button(.localized("Import from URL"), systemImage: "globe") {
 			_isDownloadingPresenting = true
+		}
+		if !_archives.isEmpty {
+			Menu(String.localized("From Archive"), systemImage: "archivebox") {
+				ForEach(_archives, id: \.self) { url in
+					Button(url.deletingPathExtension().lastPathComponent) {
+						_isAwaitingImport = true
+						let download = downloadManager.startArchive(from: url, id: "FeatherManualDownload_\(UUID().uuidString)")
+						try? downloadManager.handlePachageFile(url: url, dl: download)
+					}
+				}
+			}
 		}
 	}
 }

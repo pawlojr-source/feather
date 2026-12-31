@@ -96,6 +96,9 @@ extension Storage {
 	}
 
 	func deleteSource(for source: AltSource) {
+		if source.identifier == GitHubSource.identifier {
+			GitHubSource.projects = []
+		}
 		context.delete(source)
 		saveContext()
 	}

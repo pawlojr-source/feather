@@ -168,6 +168,7 @@ class AppDelegate: NSObject, UIApplicationDelegate {
 		_ application: UIApplication,
 		didFinishLaunchingWithOptions launchOptions: [UIApplication.LaunchOptionsKey: Any]? = nil
 	) -> Bool {
+		URLProtocol.registerClass(GitHubSourceProtocol.self)
 		_createPipeline()
 		_createDocumentsDirectories()
 		LocalCertificate.syncBackup()

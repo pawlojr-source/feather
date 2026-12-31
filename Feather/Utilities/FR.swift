@@ -136,29 +136,22 @@ enum FR {
 	
 	static func handleSource(
 		_ urlString: String,
+		failure: (() -> Void)? = nil,
 		competion: @escaping () -> Void
 	) {
-		guard let url = URL(string: urlString) else { return }
-		
-		NBFetchService().fetch<ASRepository>(from: url) { (result: Result<ASRepository, Error>) in
-			switch result {
-			case .success(let data):
-				let id = data.id ?? url.absoluteString
-				
-				if !Storage.shared.sourceExists(id) {
-					Storage.shared.addSource(url, repository: data, id: id) { _ in
-						competion()
-					}
-				} else {
-					DispatchQueue.main.async {
-						UIAlertController.showAlertWithOk(title: .localized("Error"), message: .localized("Repository already added."))
-					}
-				}
-			case .failure(let error):
-				DispatchQueue.main.async {
-					UIAlertController.showAlertWithOk(title: .localized("Error"), message: error.localizedDescription, copyable: true)
-				}
+		Task { @MainActor in
+			do {
+				try await SourceLink.add(urlString)
+			} catch is CancellationError {
+				// they changed their mind
+				failure?()
+				return
+			} catch {
+				UIAlertController.showAlertWithOk(title: .localized("Error"), message: error.localizedDescription, copyable: true)
+				failure?()
+				return
 			}
+			competion()
 		}
 	}
 	

@@ -64,8 +64,16 @@ struct SourcesAddView: View {
 						.keyboardType(.URL)
 						.textInputAutocapitalization(.never)
 				} footer: {
-					Text(.localized("The only supported repositories are AltStore repositories."))
+					Text(verbatim: .localized("Paste an AltStore source, or any link to a GitHub project that offers an .ipa."))
 					Text(verbatim: "[\(String.localized("Learn more about how to setup a repository..."))](https://faq.altstore.io/developers/make-a-source)")
+				}
+				
+				if !GitHubSource.projects.isEmpty {
+					Section {
+						NavigationLink(String.localized("GitHub Projects")) {
+							GitHubProjectsView()
+						}
+					}
 				}
 				
 				Section {
@@ -85,8 +93,10 @@ struct SourcesAddView: View {
 							)
 							return
 						}
-						UIPasteboard.general.string = sources.map {
-							$0.sourceURL!.absoluteString
+						UIPasteboard.general.string = sources.flatMap { source in
+							source.identifier == GitHubSource.identifier
+								? GitHubSource.projects.map(\.link)
+								: [source.sourceURL!.absoluteString]
 						}.joined(separator: "\n")
 						UIAlertController.showAlertWithOk(
 							title: .localized("Success"),
@@ -132,7 +142,8 @@ struct SourcesAddView: View {
 						placement: .confirmationAction,
 						isDisabled: _sourceURL.isEmpty
 					) {
-						FR.handleSource(_sourceURL) {
+						_isImporting = true
+						FR.handleSource(_sourceURL, failure: { _isImporting = false }) {
 							dismiss()
 						}
 					}

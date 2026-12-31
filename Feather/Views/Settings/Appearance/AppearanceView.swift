@@ -38,6 +38,7 @@ struct AppearanceView: View {
 		)
 	}
 	
+	@AppStorage(TabEnum.startKey) private var _startTab: String = TabEnum.library.rawValue
 	@State private var _currentIcon: String? = UIApplication.shared.alternateIconName
 	
 	// MARK: Body
@@ -55,6 +56,11 @@ struct AppearanceView: View {
 			Section {
 				NavigationLink(destination: AppIconView(currentIcon: $_currentIcon)) {
 					Label(.localized("App Icon"), systemImage: "app.badge")
+				}
+				Picker(String.localized("Open To"), systemImage: "rectangle.portrait.and.arrow.forward", selection: $_startTab) {
+					ForEach(TabEnum.defaultTabs, id: \.rawValue) { tab in
+						Text(tab.title).tag(tab.rawValue)
+					}
 				}
 			}
 			
