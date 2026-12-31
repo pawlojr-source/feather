@@ -25,6 +25,14 @@ struct SecretStoreHealth {
 /// Keeps secrets private. Exact-App-ID builds use their private Keychain group;
 /// wildcard builds use files inside Quill's container so other team apps can't read them.
 enum SecretStore {
+	enum StoreError: LocalizedError {
+		case writeFailed
+		
+		var errorDescription: String? {
+			.localized("Couldn't save the secret securely.")
+		}
+	}
+
 	private static let _service = "com.kewp.quill.developer"
 	private static let _historyName = "installedApps"
 	private static let _knownNames = [
@@ -183,13 +191,21 @@ enum SecretStore {
 	static func save(_ data: Data, as name: String) throws {
 		if name == _historyName {
 			if !_writeHistoryKeychain(data, name: name) {
-				try data.write(to: _fileURL(name), options: [.atomic, .completeFileProtection])
+				do {
+					try data.write(to: _fileURL(name), options: [.atomic, .completeFileProtection])
+				} catch {
+					throw StoreError.writeFailed
+				}
 			}
 			return
 		}
 		if _isExact, _writePrivate(data, name: name) { return }
-		_ = try? FileManager.default.createDirectory(at: DeveloperAccount.folder, withIntermediateDirectories: true)
-		try data.write(to: _fileURL(name), options: [.atomic, .completeFileProtection])
+		do {
+			try FileManager.default.createDirectory(at: DeveloperAccount.folder, withIntermediateDirectories: true)
+			try data.write(to: _fileURL(name), options: [.atomic, .completeFileProtection])
+		} catch {
+			throw StoreError.writeFailed
+		}
 	}
 	
 	static func read(_ name: String) -> Data? {

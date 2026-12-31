@@ -42,6 +42,27 @@ struct QuillReadinessIssue: Identifiable, Equatable {
 	let fix: Fix
 }
 
+private final class QuillReadinessSnapshot: @unchecked Sendable {
+	private let lock = NSLock()
+	private var _ready = true
+	private var _signingReady = true
+	private var _installReady = true
+	
+	var ready: Bool { lock.lock(); defer { lock.unlock() }; return _ready }
+	var signingReady: Bool { lock.lock(); defer { lock.unlock() }; return _signingReady }
+	var installReady: Bool { lock.lock(); defer { lock.unlock() }; return _installReady }
+	
+	func update(ready: Bool, signing: Bool, install: Bool) {
+		lock.lock()
+		_ready = ready
+		_signingReady = signing
+		_installReady = install
+		lock.unlock()
+	}
+}
+
+private let quillReadinessSnapshot = QuillReadinessSnapshot()
+
 @MainActor
 final class QuillReadiness: ObservableObject {
 	static let shared = QuillReadiness()
@@ -49,30 +70,8 @@ final class QuillReadiness: ObservableObject {
 	@Published private(set) var issues: [QuillReadinessIssue] = []
 	@Published private(set) var isReady = true
 	
-	private static let _snapshot = Snapshot()
-	
-	nonisolated static var snapshotReady: Bool { _snapshot.ready }
-	nonisolated static var snapshotSigningReady: Bool { _snapshot.signingReady }
-	nonisolated static var snapshotInstallReady: Bool { _snapshot.installReady }
-	
-	private final class Snapshot: @unchecked Sendable {
-		private let lock = NSLock()
-		private var _ready = true
-		private var _signingReady = true
-		private var _installReady = true
-		
-		var ready: Bool { lock.lock(); defer { lock.unlock() }; return _ready }
-		var signingReady: Bool { lock.lock(); defer { lock.unlock() }; return _signingReady }
-		var installReady: Bool { lock.lock(); defer { lock.unlock() }; return _installReady }
-		
-		func update(ready: Bool, signing: Bool, install: Bool) {
-			lock.lock()
-			_ready = ready
-			_signingReady = signing
-			_installReady = install
-			lock.unlock()
-		}
-	}
+	private static var _snapshot: QuillReadinessSnapshot { quillReadinessSnapshot }
+
 	private var _localCertificateStatus: LocalCertificate.Status?
 	private var _isCheckingLocal = false
 	private var _lastLocalCheck = Date.distantPast
@@ -134,7 +133,7 @@ final class QuillReadiness: ObservableObject {
 		let wasReady = isReady
 		issues = found
 		isReady = found.isEmpty
-		Self._snapshot.update(
+		QuillReadiness._snapshot.update(
 			ready: !found.contains(where: { $0.kind == .signing || $0.kind == .installation }),
 			signing: !found.contains(where: { $0.kind == .signing }),
 			install: !found.contains(where: { $0.kind == .installation })
