@@ -19,6 +19,7 @@ struct BackupCreateView: View {
 	@State private var _progress: Double = 0
 	@State private var _appsSize: UInt64?
 	@State private var _isCheckingSize = false
+	@State private var _createdURL: URL?
 	
 	private var _isPasswordUsable: Bool {
 		_password.count >= BackupCrypto.minimumPasswordLength
@@ -92,7 +93,50 @@ struct BackupCreateView: View {
 			_isCheckingSize = false
 		}
 	}
-	
+		
+	private func _presentShare(_ url: URL) {
+		guard let presenter = UIApplication.topViewController() else { return }
+		let controller = UIActivityViewController(activityItems: [url], applicationActivities: nil)
+		if let popover = controller.popoverPresentationController {
+			popover.sourceView = presenter.view
+			popover.sourceRect = CGRect(
+				x: presenter.view.bounds.midX,
+				y: presenter.view.bounds.midY,
+				width: 0,
+				height: 0
+			)
+			popover.permittedArrowDirections = []
+		}
+		controller.completionWithItemsHandler = { _, completed, _, _ in
+			DispatchQueue.main.async {
+				if completed {
+					_createdURL = nil
+					let alert = UIAlertController(
+						title: String.localized("Backup Saved"),
+						message: String.localized("The encrypted backup was saved or shared."),
+						preferredStyle: .alert
+					)
+					alert.addAction(UIAlertAction(title: String.localized("OK"), style: .default))
+					UIApplication.topViewController()?.present(alert, animated: true)
+				} else {
+					let alert = UIAlertController(
+						title: String.localized("Backup Not Saved"),
+						message: String.localized("The share sheet was closed without saving the backup."),
+						preferredStyle: .alert
+					)
+					alert.addAction(UIAlertAction(title: String.localized("Try Again"), style: .default) { _ in
+						if let url = _createdURL {
+							_presentShare(url)
+						}
+					})
+					alert.addAction(UIAlertAction(title: String.localized("Close"), style: .cancel))
+					UIApplication.topViewController()?.present(alert, animated: true)
+				}
+			}
+		}
+		presenter.present(controller, animated: true)
+	}
+
 	private func _create() {
 		guard _isPasswordUsable else { return }
 		let password = _password
@@ -113,7 +157,8 @@ struct BackupCreateView: View {
 					}
 				}
 				_isWorking = false
-				UIActivityViewController.show(activityItems: [url])
+				_createdURL = url
+				_presentShare(url)
 			} catch {
 				_isWorking = false
 				UIAlertController.showAlertWithOk(
