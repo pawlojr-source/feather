@@ -21,8 +21,14 @@ struct CertificatesAddView: View {
 	@State private var _savedP12s: [SavedP12] = []
 	@State private var _selectedP12ID: String = ""
 	@State private var _matches: Bool?
+	@State private var _passwordCorrect: Bool?
 	/// Set once the password opens the certificate and the profile belongs to it
 	@State private var _isVerified = false
+	
+	private var _passwordStatus: PasswordStatus {
+		guard !_p12Password.isEmpty, _p12URL != nil, _provisionURL != nil, let correct = _passwordCorrect else { return .none }
+		return correct ? .valid : .invalid(.localized("Incorrect password"))
+	}
 	@State private var _profile: Certificate?
 	
 	@State private var _isImportingP12Presenting = false
@@ -86,7 +92,7 @@ struct CertificatesAddView: View {
 				}
 				if _savedP12 == nil {
 					NBSection(.localized("Password")) {
-						SecureField(.localized("Enter Password"), text: $_p12Password)
+						PasswordField(text: $_p12Password, placeholder: .localized("Enter Password"), status: _passwordStatus)
 					} footer: {
 						Text(.localized("Enter the password associated with the private key. Leave it blank if there's no password required."))
 					}
@@ -181,6 +187,7 @@ extension CertificatesAddView {
 	private func _verify() async {
 		_isVerified = false
 		_matches = nil
+		_passwordCorrect = nil
 		
 		guard
 			let p12 = _activeP12,
@@ -204,6 +211,7 @@ extension CertificatesAddView {
 		}.value
 		
 		guard !Task.isCancelled else { return }
+		_passwordCorrect = result.opens
 		_matches = result.matches
 		_isVerified = result.opens && result.matches != false
 	}

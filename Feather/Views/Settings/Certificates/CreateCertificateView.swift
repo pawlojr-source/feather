@@ -21,6 +21,11 @@ struct CreateCertificateView: View {
 		!_password.isEmpty && _password == _repeated && !_isWorking
 	}
 	
+	private var _repeatStatus: PasswordStatus {
+		guard !_repeated.isEmpty else { return .none }
+		return _password == _repeated ? .valid : .invalid(.localized("Passwords don't match."))
+	}
+	
 	// MARK: Body
 	var body: some View {
 		NBNavigationView(.localized("Create Certificate"), displayMode: .inline) {
@@ -36,10 +41,8 @@ struct CreateCertificateView: View {
 				}
 				
 				Section {
-					SecureField(String.localized("Password"), text: $_password)
-						.textContentType(.newPassword)
-					SecureField(String.localized("Repeat Password"), text: $_repeated)
-						.textContentType(.newPassword)
+					PasswordField(text: $_password, placeholder: .localized("Password"))
+					PasswordField(text: $_repeated, placeholder: .localized("Repeat Password"), status: _repeatStatus)
 				} footer: {
 					Text(verbatim: .localized("This protects the .p12 file. Quill remembers it, but you'll need it to use the file anywhere else."))
 				}

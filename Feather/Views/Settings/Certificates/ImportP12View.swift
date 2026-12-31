@@ -15,8 +15,14 @@ struct ImportP12View: View {
 	@State private var _url: URL?
 	@State private var _password = ""
 	@State private var _isVerified = false
+	@State private var _checked = false
 	@State private var _isWorking = false
 	@State private var _isPicking = false
+	
+	private var _passwordStatus: PasswordStatus {
+		guard !_password.isEmpty, _url != nil, _checked else { return .none }
+		return _isVerified ? .valid : .invalid(.localized("Incorrect password"))
+	}
 	
 	// MARK: Body
 	var body: some View {
@@ -37,7 +43,7 @@ struct ImportP12View: View {
 							}
 						}
 					}
-					SecureField(String.localized("Enter Password"), text: $_password)
+					PasswordField(text: $_password, placeholder: .localized("Enter Password"), status: _passwordStatus)
 				} footer: {
 					Text(verbatim: .localized("Use the .p12 your profiles were made with. Quill can then use the profiles on your account without you importing them."))
 				}
@@ -78,6 +84,7 @@ struct ImportP12View: View {
 	@MainActor
 	private func _verify() async {
 		_isVerified = false
+		_checked = false
 		guard let url = _url else { return }
 		let password = _password
 		
@@ -92,6 +99,7 @@ struct ImportP12View: View {
 		
 		guard !Task.isCancelled else { return }
 		_isVerified = opens
+		_checked = true
 	}
 	
 	private func _import() {
