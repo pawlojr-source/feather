@@ -195,11 +195,15 @@ struct LibraryView: View {
 					allowsMultipleSelection: true,
 					onDocumentsPicked: { urls in
 						guard !urls.isEmpty else { return }
+						guard QuillReadiness.snapshotReady else {
+							QuillReadiness.shared.presentBlocked()
+							return
+						}
 						_isAwaitingImport = urls.count == 1
 						
 						for url in urls {
 							let id = "FeatherManualDownload_\(UUID().uuidString)"
-							let dl = downloadManager.startArchive(from: url, id: id)
+							guard let dl = downloadManager.startArchive(from: url, id: id) else { continue }
 							try? downloadManager.handlePachageFile(url: url, dl: dl)
 						}
 					}
@@ -223,6 +227,9 @@ struct LibraryView: View {
 				isBusy: _selectedInfoAppPresenting != nil || _isImportingPresenting || _isDownloadingPresenting
 			))
 			.modifier(SignNowPrompt(isAwaitingImport: $_isAwaitingImport, onSign: _signLatestImport))
+			.onReceive(NotificationCenter.default.publisher(for: .quillReadinessDidBecomeReady)) { _ in
+				DownloadManager.shared.resumeWaitingImports()
+			}
 			.onReceive(NotificationCenter.default.publisher(for: Notification.Name("Feather.installApp"))) { _ in
 				if let latest = _signedApps.first {
 					_selectedInstallAppPresenting = AnyApp(base: latest)
@@ -340,6 +347,10 @@ extension LibraryView {
 	
 	/// A link to a GitHub project downloads its latest .ipa, anything else is used as it is
 	private func _download(_ text: String) {
+		guard QuillReadiness.snapshotReady else {
+			QuillReadiness.shared.presentBlocked()
+			return
+		}
 		Task { @MainActor in
 			let link = SourceLink.normalized(text)
 			var url = URL(string: link)
@@ -375,8 +386,8 @@ extension LibraryView {
 			Menu(String.localized("From Archive"), systemImage: "archivebox") {
 				ForEach(_archives, id: \.self) { url in
 					Button(url.deletingPathExtension().lastPathComponent) {
+						guard let download = downloadManager.startArchive(from: url, id: "FeatherManualDownload_\(UUID().uuidString)") else { return }
 						_isAwaitingImport = true
-						let download = downloadManager.startArchive(from: url, id: "FeatherManualDownload_\(UUID().uuidString)")
 						try? downloadManager.handlePachageFile(url: url, dl: download)
 					}
 				}

@@ -144,6 +144,10 @@ struct FeatherApp: App {
 				let fullPath = url.validatedScheme(after: "/install/"),
 				let downloadURL = URL(string: fullPath)
 			{
+				guard QuillReadiness.snapshotReady else {
+					QuillReadiness.shared.presentBlocked()
+					return
+				}
 				UIAlertController.showAlertWithCancel(
 					title: .localized("Download App?"),
 					message: .localized("A link wants Quill to download this file:") + "\n\n\(downloadURL.absoluteString)",
@@ -156,13 +160,17 @@ struct FeatherApp: App {
 			}
 		} else {
 			if url.pathExtension == "ipa" || url.pathExtension == "tipa" {
+				guard QuillReadiness.snapshotReady else {
+					QuillReadiness.shared.presentBlocked()
+					return
+				}
 				if FileManager.default.isFileFromFileProvider(at: url) {
 					guard url.startAccessingSecurityScopedResource() else { return }
 				}
-				let download = DownloadManager.shared.startArchive(
+				guard let download = DownloadManager.shared.startArchive(
 					from: url,
 					id: "FeatherManualDownload_\(UUID().uuidString)"
-				)
+				) else { return }
 				try? DownloadManager.shared.handlePachageFile(url: url, dl: download)
 				
 				return

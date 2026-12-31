@@ -224,6 +224,10 @@ struct InstallPreviewView: View {
 	}
 	
 	private func _install() {
+		if !isSharing, !QuillReadiness.snapshotInstallReady {
+			QuillReadiness.shared.presentBlocked(requireInstall: true)
+			return
+		}
 		guard isSharing || app.identifier != Bundle.main.bundleIdentifier! || _installationMethod == 1 else {
 			UIAlertController.showAlertWithOk(
 				title: .localized("Install"),
@@ -256,6 +260,10 @@ struct InstallPreviewView: View {
 	}
 	
 	private func _package() {
+		if !isSharing, !QuillReadiness.snapshotInstallReady {
+			QuillReadiness.shared.presentBlocked(requireInstall: true)
+			return
+		}
 		Task.detached {
 			do {
 				let handler = await ArchiveHandler(app: app, viewModel: viewModel)

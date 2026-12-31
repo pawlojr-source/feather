@@ -497,6 +497,17 @@ extension SigningView {
 	}
 	
 	private func _start() {
+		if _temporaryOptions.signingOption == .default {
+			guard QuillReadiness.snapshotSigningReady else {
+				QuillReadiness.shared.presentBlocked(requireSigning: true)
+				return
+			}
+		} else {
+			guard QuillReadiness.snapshotInstallReady else {
+				QuillReadiness.shared.presentBlocked(requireInstall: true)
+				return
+			}
+		}
 		guard
 			_selectedCert() != nil || _temporaryOptions.signingOption != .default
 		else {

@@ -56,13 +56,16 @@ final class AppUpdater: ObservableObject {
 	// MARK: Updating
 	
 	func start(_ update: AppUpdate, for app: AppInfoPresentable) {
-		guard let uuid = app.uuid, !busy.contains(uuid) else { return }
+		guard let uuid = app.uuid, !busy.contains(uuid), QuillReadiness.snapshotReady else {
+			if !QuillReadiness.snapshotReady { QuillReadiness.shared.presentBlocked() }
+			return
+		}
 		
-		let download = DownloadManager.shared.startDownload(
+		guard let download = DownloadManager.shared.startDownload(
 			from: update.downloadURL,
 			id: "FeatherManualDownload_Update_\(uuid)",
 			sourceProvenance: update.sourceProvenance
-		)
+		) else { return }
 		busy.insert(uuid)
 		_downloads[download.id] = Job(
 			uuid: uuid,
@@ -129,6 +132,16 @@ final class AppUpdater: ObservableObject {
 		}
 		
 		var options = memory.options
+		if options.signingOption == .default, !QuillReadiness.snapshotSigningReady {
+			busy.remove(job.uuid)
+			QuillReadiness.shared.presentBlocked(requireSigning: true)
+			return
+		}
+		if options.signingOption == .onlyModify, !QuillReadiness.snapshotInstallReady {
+			busy.remove(job.uuid)
+			QuillReadiness.shared.presentBlocked(requireInstall: true)
+			return
+		}
 		if job.isSigned, (options.appIdentifier ?? imported.identifier) != job.identifier {
 			// has to match, or iOS installs a second app
 			options.appIdentifier = job.identifier
@@ -227,7 +240,11 @@ final class AppUpdater: ObservableObject {
 			_replaced[signedUUID] = job.uuid
 		}
 		if !job.isNew || OptionsManager.shared.options.post_installAppAfterSigned {
-			steps.append(.install(signedUUID))
+			if QuillReadiness.snapshotInstallReady {
+				steps.append(.install(signedUUID))
+			} else {
+				QuillReadiness.shared.presentBlocked(requireInstall: true)
+			}
 		}
 		dropReplacedVersions()
 	}

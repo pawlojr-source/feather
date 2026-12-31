@@ -51,6 +51,8 @@ class DownloadManager: NSObject, ObservableObject {
 	static let shared = DownloadManager()
 	
 	@Published var downloads: [Download] = []
+	@Published private(set) var waitingImportCount = 0
+	private var _waitingImports: [(url: URL, download: Download)] = []
 	
 	var manualDownloads: [Download] {
 		downloads.filter { isManualDownload($0.id) }
@@ -80,7 +82,11 @@ class DownloadManager: NSObject, ObservableObject {
 		from url: URL,
 		id: String = UUID().uuidString,
 		sourceProvenance: SourceAppProvenance? = nil
-	) -> Download {
+	) -> Download? {
+		guard QuillReadiness.snapshotReady else {
+			DispatchQueue.main.async { QuillReadiness.shared.presentBlocked() }
+			return nil
+		}
 		let requestHasSourceProvenance = sourceProvenance != nil
 		if let existingDownload = downloads.first(where: {
 			$0.url == url && ($0.sourceProvenance != nil) == requestHasSourceProvenance
@@ -111,7 +117,11 @@ class DownloadManager: NSObject, ObservableObject {
 	func startArchive(
 		from url: URL,
 		id: String = UUID().uuidString
-	) -> Download {
+	) -> Download? {
+		guard QuillReadiness.snapshotReady else {
+			DispatchQueue.main.async { QuillReadiness.shared.presentBlocked() }
+			return nil
+		}
 		let download = Download(id: id, url: url, onlyArchiving: true)
 		downloads.append(download)
 		
@@ -141,7 +151,18 @@ class DownloadManager: NSObject, ObservableObject {
 			#endif
 		}
 	}
-	
+		
+	@MainActor
+	func resumeWaitingImports() {
+		guard QuillReadiness.snapshotReady, !_waitingImports.isEmpty else { return }
+		let waiting = _waitingImports
+		_waitingImports.removeAll()
+		waitingImportCount = _waitingImports.count
+		for item in waiting {
+			try? handlePachageFile(url: item.url, dl: item.download)
+		}
+	}
+
 	func cancelDownload(_ download: Download) {
 		download.task?.cancel()
 		_tellUpdater(download, message: nil)
@@ -187,6 +208,19 @@ class DownloadManager: NSObject, ObservableObject {
 extension DownloadManager: URLSessionDownloadDelegate {
 	
 	func handlePachageFile(url: URL, dl: Download) throws {
+		guard QuillReadiness.snapshotReady else {
+			DispatchQueue.main.async {
+				if !self._waitingImports.contains(where: { $0.download.id == dl.id }) {
+					self._waitingImports.append((url, dl))
+					self.waitingImportCount = self._waitingImports.count
+				}
+				UIAlertController.showAlertWithOk(
+					title: .localized("Import Kept"),
+					message: .localized("Quill isn't ready yet, so the download was kept. Finish setup and it will continue.")
+				)
+			}
+			return
+		}
 		FR.handlePackageFile(url, download: dl) { err in
 			if err != nil {
 				let generator = UINotificationFeedbackGenerator()

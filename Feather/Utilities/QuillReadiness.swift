@@ -8,6 +8,20 @@ import CoreData
 import Foundation
 import UIKit
 
+extension Notification.Name {
+	static let quillReadinessDidBecomeReady = Notification.Name("Quill.readinessDidBecomeReady")
+}
+
+enum QuillNotReadyError: LocalizedError {
+	case notReady(String)
+	
+	var errorDescription: String? {
+		switch self {
+		case .notReady(let message): message
+		}
+	}
+}
+
 struct QuillReadinessIssue: Identifiable, Equatable {
 	enum Kind: String {
 		case signing
@@ -33,6 +47,29 @@ final class QuillReadiness: ObservableObject {
 	
 	@Published private(set) var issues: [QuillReadinessIssue] = []
 	@Published private(set) var isReady = true
+	
+	private static let _snapshotLock = NSLock()
+	private static var _snapshotReady = true
+	private static var _snapshotSigningReady = true
+	private static var _snapshotInstallReady = true
+	
+	static var snapshotReady: Bool {
+		_snapshotLock.lock()
+		defer { _snapshotLock.unlock() }
+		return _snapshotReady
+	}
+	
+	static var snapshotSigningReady: Bool {
+		_snapshotLock.lock()
+		defer { _snapshotLock.unlock() }
+		return _snapshotSigningReady
+	}
+	
+	static var snapshotInstallReady: Bool {
+		_snapshotLock.lock()
+		defer { _snapshotLock.unlock() }
+		return _snapshotInstallReady
+	}
 	
 	private var _localCertificateStatus: LocalCertificate.Status?
 	private var _isCheckingLocal = false
@@ -80,8 +117,35 @@ final class QuillReadiness: ObservableObject {
 		if let installation = _installationIssue() {
 			found.append(installation)
 		}
+		let wasReady = isReady
 		issues = found
 		isReady = found.isEmpty
+		Self._snapshotLock.lock()
+		Self._snapshotReady = !found.contains(where: { $0.kind == .signing || $0.kind == .installation })
+		Self._snapshotSigningReady = !found.contains(where: { $0.kind == .signing })
+		Self._snapshotInstallReady = !found.contains(where: { $0.kind == .installation })
+		Self._snapshotLock.unlock()
+		if isReady, !wasReady {
+			NotificationCenter.default.post(name: .quillReadinessDidBecomeReady, object: nil)
+		}
+	}
+	
+	@MainActor
+	func presentBlocked(requireInstall: Bool = false, requireSigning: Bool = false) {
+		let relevant = issues.filter { issue in
+			if requireInstall { return issue.kind == .installation }
+			if requireSigning { return issue.kind == .signing }
+			return true
+		}
+		let message = relevant.isEmpty
+			? issues.map(\.message).joined(separator: "\n")
+			: relevant.map(\.message).joined(separator: "\n")
+		DispatchQueue.main.async {
+			UIAlertController.showAlertWithOk(
+				title: .localized("Quill Isn't Ready"),
+				message: message
+			)
+		}
 	}
 	
 	private func _signingIssue() -> QuillReadinessIssue? {

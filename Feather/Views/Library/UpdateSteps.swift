@@ -54,6 +54,10 @@ struct UpdateSteps: ViewModifier {
 					signing = AnyApp(base: app)
 				}
 			case .install(let uuid):
+				guard QuillReadiness.snapshotInstallReady else {
+					QuillReadiness.shared.presentBlocked(requireInstall: true)
+					return
+				}
 				if let app = Storage.shared.getSigned(uuid) {
 					installing = AnyApp(base: app)
 				}

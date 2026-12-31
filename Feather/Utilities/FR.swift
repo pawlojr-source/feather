@@ -19,6 +19,12 @@ enum FR {
 		sourceProvenance: SourceAppProvenance? = nil,
 		completion: @escaping (Error?) -> Void
 	) {
+		guard QuillReadiness.snapshotReady else {
+			DispatchQueue.main.async {
+				completion(QuillNotReadyError.notReady(.localized("Quill isn't ready to import apps yet.")))
+			}
+			return
+		}
 		Task.detached {
 			let handler = AppFileHandler(
 				file: ipa,
@@ -52,6 +58,15 @@ enum FR {
 		didSign: ((String) -> Void)? = nil,
 		completion: @escaping (Error?) -> Void
 	) {
+		let ready = options.signingOption == .default
+			? QuillReadiness.snapshotSigningReady
+			: QuillReadiness.snapshotInstallReady
+		guard ready else {
+			DispatchQueue.main.async {
+				completion(QuillNotReadyError.notReady(.localized("Quill isn't ready for this yet.")))
+			}
+			return
+		}
 		Task.detached {
 			let handler = SigningHandler(app: app, options: options)
 			handler.appCertificate = certificate
