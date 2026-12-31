@@ -374,6 +374,14 @@ extension LibraryView {
 				Text(verbatim: sort.title).tag(sort)
 			}
 		}
+		Divider()
+		Button(String.localized("Renew Apps"), systemImage: "arrow.clockwise") {
+			Task { @MainActor in
+				// lets the menu close first
+				try? await Task.sleep(nanoseconds: 350_000_000)
+				AppUpdater.shared.renewAll()
+			}
+		}
 	}
 	
 	private var _archives: [URL] {

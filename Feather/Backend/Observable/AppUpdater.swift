@@ -26,6 +26,10 @@ final class AppUpdater: ObservableObject {
 		let activityID: String
 		/// Just imported, rather than an update to an app that was already here
 		var isNew = false
+		/// Quill itself, which has rules of its own
+		var isQuill = false
+		/// Starts over after signing went wrong, for jobs without an imported app
+		var retry: (() -> Void)?
 	}
 	
 	/// Apps being updated right now, by the UUID of the version they had
@@ -110,7 +114,169 @@ final class AppUpdater: ObservableObject {
 			}
 			return
 		}
+		if job.isQuill {
+			_confirmQuill(imported, uuid: importedUUID, for: job, activity: _activity(for: job))
+			return
+		}
 		_sign(imported, uuid: importedUUID, for: job, activity: _activity(for: job))
+	}
+	
+	// MARK: Quill itself
+	
+	/// Imports a new Quill, asks, signs it like this one and installs it over itself.
+	func updateQuill(from url: URL) {
+		let manager = DownloadManager.shared
+		guard let download = manager.startArchive(from: url, id: "QuillUpdate_\(UUID().uuidString)") else { return }
+		_downloads[download.id] = Job(
+			uuid: download.id,
+			identifier: QuillUpdate.ownID,
+			isSigned: true,
+			name: Bundle.main.name,
+			activityID: download.id,
+			isNew: true,
+			isQuill: true
+		)
+		try? manager.handlePachageFile(url: url, dl: download)
+	}
+	
+	private func _confirmQuill(_ imported: Imported, uuid: String, for job: Job, activity: AppActivity) {
+		let center = AppActivityCenter.shared
+		func discard() {
+			// the card goes first, because it points at the app
+			center.remove(activity.id)
+			if let imported = Storage.shared.getImported(uuid) {
+				Storage.shared.deleteApp(for: imported)
+			}
+		}
+		
+		guard let build = QuillUpdate.buildNumber(of: imported) else {
+			discard()
+			UIAlertController.showAlertWithOk(
+				title: .localized("That Isn't Quill"),
+				message: .localized("Pick a Quill .ipa, or the .zip GitHub gives you. Other apps go in the Library.")
+			)
+			return
+		}
+		
+		_keepCurrent(activity, imported: imported)
+		center.needsYou(activity.id, message: .localized("Quill is ready to update.")) { [weak self, weak activity] in
+			guard let self, let activity, let imported = Storage.shared.getImported(uuid) else { return }
+			self._confirmQuill(imported, uuid: uuid, for: job, activity: activity)
+		}
+		
+		var message: String = .localized(
+			"From %@ (%@) to %@ (%@).",
+			arguments: Bundle.main.version, QuillUpdate.build, imported.version ?? "?", build
+		)
+		if build == QuillUpdate.build {
+			message += " " + String.localized("That's the build you already have.")
+		}
+		message += "\n\n" + String.localized("Quill closes while iOS replaces it. Give it a minute, then open it again. Your apps and settings stay.")
+		
+		let alert = UIAlertController(title: .localized("Update Quill?"), message: message, preferredStyle: .alert)
+		alert.addAction(UIAlertAction(title: .localized("Cancel"), style: .cancel) { _ in discard() })
+		alert.addAction(UIAlertAction(title: .localized("Update"), style: .default) { [weak self] _ in
+			self?._signQuill(uuid: uuid, for: job, activity: activity)
+		})
+		UIApplication.topViewController()?.present(alert, animated: true)
+	}
+	
+	private func _signQuill(uuid: String, for job: Job, activity: AppActivity) {
+		let center = AppActivityCenter.shared
+		if let blocker = QuillUpdate.blocker {
+			center.failed(activity.id, message: blocker.message) { [weak self] in
+				self?._retrySign(uuid: uuid, job: job, didSearch: true)
+			}
+			return
+		}
+		guard let imported = Storage.shared.getImported(uuid), let certificate = QuillUpdate.certificate else { return }
+		
+		_keepCurrent(activity, imported: imported)
+		// none of the choices made for other apps should end up in Quill
+		var options = Options.defaultOptions
+		if imported.identifier != QuillUpdate.ownID {
+			options.appIdentifier = QuillUpdate.ownID
+		}
+		_signInTurn(imported, uuid: uuid, for: job, activity: activity, options: options, certificate: certificate)
+	}
+	
+	/// For apps that are ready to sign, with everything already decided
+	private func _signInTurn(
+		_ app: AppInfoPresentable,
+		uuid: String,
+		for job: Job,
+		activity: AppActivity,
+		options: Options,
+		certificate: CertificatePair
+	) {
+		let center = AppActivityCenter.shared
+		busy.insert(job.uuid)
+		Task { @MainActor in
+			guard
+				await center.acquireSignTurn(activity.id),
+				center.activity(for: activity.id) === activity
+			else {
+				// removed while it waited
+				self.busy.remove(job.uuid)
+				return
+			}
+			guard Storage.shared.getLibraryApp(uuid) != nil else {
+				self.busy.remove(job.uuid)
+				center.remove(activity.id)
+				return
+			}
+			center.signing(activity.id)
+			self._signNow(
+				app,
+				uuid: uuid,
+				for: job,
+				activity: activity,
+				options: options,
+				certificate: certificate,
+				icon: nil
+			)
+		}
+	}
+	
+	/// Signs an app from the Library once more and installs it in place of itself.
+	func signAgain(
+		_ app: Signed,
+		uuid: String,
+		identifier: String,
+		name: String,
+		activity: AppActivity,
+		options: Options,
+		certificate: CertificatePair,
+		retry: @escaping () -> Void
+	) {
+		let job = Job(
+			uuid: uuid,
+			identifier: identifier,
+			isSigned: true,
+			name: name,
+			activityID: activity.id,
+			retry: retry
+		)
+		busy.insert(uuid)
+		Task { @MainActor in
+			if let appURL = Storage.shared.getAppDirectory(for: app) {
+				let parts = await Task.detached { AppPart.all(in: appURL) }.value
+				let missing = ExtensionSigning.match(parts, signedWith: certificate).missing
+				guard missing.isEmpty else {
+					self.busy.remove(uuid)
+					AppActivityCenter.shared.failed(
+						activity.id,
+						message: .localized(
+							"Part of this app needs a profile of its own: %@. Press and hold it in the Library and choose Re-sign.",
+							arguments: missing.map(\.name).joined(separator: ", ")
+						),
+						retry: retry
+					)
+					return
+				}
+			}
+			self._signInTurn(app, uuid: uuid, for: job, activity: activity, options: options, certificate: certificate)
+		}
 	}
 	
 	/// Try Again for an update whose download went wrong. The app may have been
@@ -466,7 +632,7 @@ final class AppUpdater: ObservableObject {
 	}
 	
 	private func _signNow(
-		_ imported: Imported,
+		_ app: AppInfoPresentable,
 		uuid: String,
 		for job: Job,
 		activity: AppActivity,
@@ -476,7 +642,7 @@ final class AppUpdater: ObservableObject {
 	) {
 		var signedUUID: String?
 		FR.signPackageFile(
-			imported,
+			app,
 			using: options,
 			icon: icon,
 			certificate: certificate,
@@ -492,7 +658,11 @@ final class AppUpdater: ObservableObject {
 						activity.id,
 						message: message ?? String.localized("Signing failed.")
 					) { [weak self] in
-						self?._retrySign(uuid: uuid, job: job, didSearch: true)
+						if let retry = job.retry {
+							retry()
+						} else {
+							self?._retrySign(uuid: uuid, job: job, didSearch: true)
+						}
 					}
 					return
 				}
@@ -526,8 +696,12 @@ final class AppUpdater: ObservableObject {
 			return
 		}
 		
-		busy.insert(job.uuid)
 		let activity = _activity(for: job, linkedApp: imported)
+		if job.isQuill {
+			_signQuill(uuid: uuid, for: job, activity: activity)
+			return
+		}
+		busy.insert(job.uuid)
 		_sign(imported, uuid: uuid, for: job, activity: activity, didSearch: didSearch)
 	}
 	
@@ -630,7 +804,7 @@ final class AppUpdater: ObservableObject {
 		}
 		AppActivityCenter.shared.signFinished(activity.id)
 		
-		let wantsInstall = !job.isNew || OptionsManager.shared.options.post_installAppAfterSigned
+		let wantsInstall = !job.isNew || job.isQuill || OptionsManager.shared.options.post_installAppAfterSigned
 		if !wantsInstall {
 			if ownsTurn {
 				AppActivityCenter.shared.releaseSignTurn(activity.id)

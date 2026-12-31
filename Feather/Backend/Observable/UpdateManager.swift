@@ -61,6 +61,60 @@ final class UpdateManager: ObservableObject {
 		updates = _findUpdates(repositories: repositories, localApps: localApps)
 	}
 	
+	/// An app as its source describes it
+	struct Listing {
+		let sourceURL: URL
+		let repository: ASRepository
+		let app: ASRepository.App
+		/// The version that was downloaded, as the source calls it
+		let currentVersion: String?
+		
+		func update(to version: ASRepository.App.Version, for local: AppInfoPresentable) -> AppUpdate? {
+			guard
+				let uuid = local.uuid,
+				let identifier = app.id,
+				let downloadURL = version.downloadURL,
+				let provenance = SourceAppProvenance(
+					sourceURL: sourceURL,
+					repository: repository,
+					app: app,
+					version: version
+				)
+			else {
+				return nil
+			}
+			return AppUpdate(
+				id: uuid,
+				localUUID: uuid,
+				localVersion: currentVersion ?? local.version,
+				remoteVersion: version.version,
+				appName: app.currentName,
+				bundleIdentifier: identifier,
+				downloadURL: downloadURL,
+				sourceURL: sourceURL,
+				sourceProvenance: provenance
+			)
+		}
+	}
+	
+	func listing(for app: AppInfoPresentable) async -> Listing? {
+		guard
+			let metadata = Storage.shared.sourceMetadata(for: app),
+			let sourceURL = metadata.sourceRepositoryURL,
+			let identifier = metadata.sourceAppIdentifier
+		else {
+			return nil
+		}
+		let currentVersion = metadata.sourceAppVersion
+		guard
+			let repository = await _fetchRepository(from: sourceURL),
+			let remote = repository.apps.first(where: { $0.id == identifier })
+		else {
+			return nil
+		}
+		return Listing(sourceURL: sourceURL, repository: repository, app: remote, currentVersion: currentVersion)
+	}
+	
 	private func _fetchRepositories(from sources: [AltSource]) async -> [(AltSource, ASRepository)] {
 		var repositories: [(AltSource, ASRepository)] = []
 		

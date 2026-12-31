@@ -39,6 +39,8 @@ struct LibraryCellView: View {
 	@Binding var selectedAppUUIDs: Set<String>
 	var isGrid = false
 	
+	@State private var _isChoosingVersion = false
+	
 	// MARK: Selections
 	private var _isSelected: Bool {
 		guard let uuid = app.uuid else { return false }
@@ -65,10 +67,15 @@ struct LibraryCellView: View {
 	
 	// MARK: Body
 	var body: some View {
-		if isGrid {
-			_tile
-		} else {
-			_row
+		Group {
+			if isGrid {
+				_tile
+			} else {
+				_row
+			}
+		}
+		.sheet(isPresented: $_isChoosingVersion) {
+			AppVersionsView(app: app)
 		}
 	}
 	
@@ -283,6 +290,12 @@ extension LibraryCellView {
 		if let update = updateManager.update(for: app) {
 			Button(.localized("Update"), systemImage: "arrow.down.circle") {
 				_updater.start(update, for: app)
+			}
+			.disabled(_isUpdating)
+		}
+		if Storage.shared.sourceMetadata(for: app)?.sourceRepositoryURL != nil {
+			Button(.localized("Versions"), systemImage: "clock.arrow.circlepath") {
+				_isChoosingVersion = true
 			}
 			.disabled(_isUpdating)
 		}

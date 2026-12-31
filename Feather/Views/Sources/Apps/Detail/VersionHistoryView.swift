@@ -31,17 +31,7 @@ struct VersionHistoryView: View {
 					.contextMenu {
 						if let downloadURL = version.downloadURL {
 							Button {
-								_ = DownloadManager.shared.startDownload(
-									from: downloadURL,
-									id: app.currentUniqueId,
-									sourceProvenance: SourceAppProvenance(
-										sourceURL: sourceURL,
-										repository: source,
-										app: app,
-										version: version
-									)
-								)
-								dismiss()
+								_get(version, from: downloadURL)
 							} label: {
 								Label(version.version, systemImage: "arrow.down")
 							}
@@ -53,11 +43,36 @@ struct VersionHistoryView: View {
 							}
 						}
 					}
+					
+					if let downloadURL = version.downloadURL {
+						Button {
+							_get(version, from: downloadURL)
+						} label: {
+							Label(.localized("Get This Version"), systemImage: "arrow.down.circle")
+								.font(.subheadline)
+						}
+						.frame(maxWidth: .infinity, alignment: .leading)
+						.padding(.horizontal)
+					}
                     
 					Divider().padding(.horizontal)
 				}
 			}
 			.padding(.top, 8)
 		}
+	}
+	
+	private func _get(_ version: ASRepository.App.Version, from downloadURL: URL) {
+		_ = DownloadManager.shared.startDownload(
+			from: downloadURL,
+			id: app.currentUniqueId,
+			sourceProvenance: SourceAppProvenance(
+				sourceURL: sourceURL,
+				repository: source,
+				app: app,
+				version: version
+			)
+		)
+		dismiss()
 	}
 }

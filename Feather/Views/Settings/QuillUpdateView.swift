@@ -1,0 +1,100 @@
+//
+//  QuillUpdateView.swift
+//  Quill
+//
+
+import NimbleViews
+import SwiftUI
+import UniformTypeIdentifiers
+
+/// Installs a new Quill over this one.
+struct QuillUpdateView: View {
+	@State private var _isPicking = false
+	@State private var _isOpening = false
+	@State private var _blocker: QuillUpdate.Blocker?
+	
+	var body: some View {
+		NBList(.localized("Update Quill")) {
+			Section {
+				HStack {
+					Text(.localized("Version"))
+					Spacer()
+					Text(verbatim: "\(Bundle.main.version) (\(QuillUpdate.build))")
+						.foregroundColor(.secondary)
+				}
+			}
+			
+			if let blocker = _blocker {
+				Section {
+					Label {
+						Text(verbatim: blocker.message)
+							.font(.footnote)
+					} icon: {
+						Image(systemName: "exclamationmark.triangle.fill")
+							.foregroundColor(.orange)
+					}
+					switch blocker {
+					case .installation:
+						NavigationLink(destination: InstallationView()) {
+							Text(.localized("Installation"))
+						}
+					case .certificate:
+						NavigationLink(destination: CertificatesView()) {
+							Text(.localized("Certificates"))
+						}
+					}
+				}
+			}
+			
+			Section {
+				NavigationLink(destination: BackupCreateView()) {
+					Label(.localized("Back Up First"), systemImage: "externaldrive")
+				}
+				Button {
+					_isPicking = true
+				} label: {
+					HStack {
+						Label(.localized("Choose File"), systemImage: "arrow.down.app")
+						if _isOpening {
+							Spacer()
+							ProgressView()
+						}
+					}
+				}
+				.disabled(_blocker != nil || _isOpening)
+			} footer: {
+				Text(.localized("Pick a new Quill .ipa, or the .zip GitHub gives you. Quill signs it the way it's signed now, then iOS installs it over this one. Turn on your local VPN app first."))
+			}
+		}
+		.onAppear {
+			_blocker = QuillUpdate.blocker
+		}
+		.sheet(isPresented: $_isPicking) {
+			FileImporterRepresentableView(
+				allowedContentTypes: [.ipa, .zip],
+				onDocumentsPicked: { urls in
+					if let url = urls.first {
+						_open(url)
+					}
+				}
+			)
+			.ignoresSafeArea()
+		}
+	}
+	
+	private func _open(_ url: URL) {
+		_isOpening = true
+		Task { @MainActor in
+			defer { _isOpening = false }
+			do {
+				let app = try await Task.detached { try QuillUpdate.app(in: url) }.value
+				AppUpdater.shared.updateQuill(from: app)
+			} catch {
+				UIAlertController.showAlertWithOk(
+					title: .localized("Couldn't Open the File"),
+					message: error.localizedDescription
+				)
+			}
+		}
+	}
+}

@@ -101,6 +101,9 @@ struct SettingsView: View {
 							FRAppIconView(size: 23)
 						}
 					}
+					NavigationLink(destination: QuillUpdateView()) {
+						Label(.localized("Update Quill"), systemImage: "arrow.down.app")
+					}
 				}
 				
 				_attribution()
@@ -116,7 +119,7 @@ extension SettingsView {
 		Section {
 			EmptyView()
 		} footer: {
-			Text("Quill is an independent, modified version of [Feather](https://github.com/claration/Feather) by claration and contributors. It isn't affiliated with or endorsed by the Feather project.\n\nLicensed under [GPL-3.0](https://www.gnu.org/licenses/gpl-3.0.html) · [Source code](https://github.com/pawlojr-source/feather)")
+			Text("Quill is an independent, modified version of [Feather](https://github.com/claration/Feather) by claration and contributors. It isn't affiliated with or endorsed by the Feather project.\n\nLicensed under [GPL-3.0](https://www.gnu.org/licenses/gpl-3.0.html) · [Source code](https://github.com/pawlojr-source/quill)")
 				.multilineTextAlignment(.center)
 				.frame(maxWidth: .infinity)
 		}
