@@ -65,6 +65,9 @@ final class InstallCoordinator: ObservableObject {
 		let version: String?
 	}
 	
+	/// Whether an install is under way that needs Kwill kept awake
+	var isInstalling: Bool { _attempt != nil }
+	
 	private var _installationMethod: Int {
 		UserDefaults.standard.integer(forKey: "Feather.installationMethod")
 	}
@@ -149,7 +152,7 @@ final class InstallCoordinator: ObservableObject {
 		let isDirect = _isDirect
 		Task { @MainActor in
 			if isDirect {
-				let (isReachable, problem) = await self._connect()
+				let (isReachable, problem) = await self._connect(for: activity)
 				guard self._isCurrent(activity) else { return }
 				guard isReachable else {
 					self._needsVPN(uuid: app.uuid ?? "", activity: activity, problem: problem)
@@ -171,13 +174,14 @@ final class InstallCoordinator: ObservableObject {
 	}
 	
 	/// Uses whichever local VPN is already on, or turns on Kwill's own.
-	private func _connect() async -> (isReachable: Bool, problem: String?) {
+	private func _connect(for activity: AppActivity) async -> (isReachable: Bool, problem: String?) {
 		func isReachable() async -> Bool {
 			await Task.detached { HeartbeatManager.shared.isTunnelReachable() }.value
 		}
 		
 		if await isReachable() { return (true, nil) }
 		guard KwillVPN.isAvailable else { return (false, nil) }
+		AppActivityCenter.shared.installDetail(activity.id, note: .localized("Turning on Kwill's VPN"))
 		do {
 			try await KwillVPN.shared.connect()
 		} catch {
@@ -766,8 +770,6 @@ final class InstallCoordinator: ObservableObject {
 					? min(1.0, max(0.0, (rawProgress - 0.6) / 0.3))
 					: 0.0
 				
-				Logger.misc.info("Install progress for \(bundleID): \(progress)")
-				
 				await MainActor.run {
 					viewModel.installProgress = progress
 				}
@@ -780,7 +782,7 @@ final class InstallCoordinator: ObservableObject {
 					break
 				}
 				
-				try? await Task.sleep(nanoseconds: 1_000_000) // 1 ms
+				try? await Task.sleep(nanoseconds: 100_000_000)
 			}
 		}
 	}

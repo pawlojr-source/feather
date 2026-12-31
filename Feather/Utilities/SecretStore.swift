@@ -29,7 +29,7 @@ enum SecretStore {
 		case writeFailed
 		
 		var errorDescription: String? {
-			.localized("Couldn't save the secret securely.")
+			.localized("Couldn't save the key securely.")
 		}
 	}
 
@@ -74,7 +74,7 @@ enum SecretStore {
 		case "fullyLocal": return .localized("Fully Local key")
 		case "settingsShortcut": return .localized("Settings shortcut")
 		case _historyName: return .localized("install history")
-		default: return .localized("saved secret")
+		default: return .localized("saved key")
 		}
 	}
 	
@@ -203,6 +203,10 @@ enum SecretStore {
 		} catch {
 			throw StoreError.writeFailed
 		}
+		// reading looks in the Keychain first, where the old copy would still win
+		if let group = _privateGroup {
+			SecItemDelete(_query(name, group: group) as CFDictionary)
+		}
 	}
 	
 	static func read(_ name: String) -> Data? {
@@ -273,13 +277,13 @@ enum SecretStore {
 			if !issues.isEmpty {
 				return SecretStoreHealth(
 					survival: .notSurvives,
-					message: String.localized("Some secrets need help moving to private storage. Make a backup that includes your Developer Account. %@", arguments: issues.joined(separator: " ")),
+					message: String.localized("Some saved keys need help moving to private storage. Make a backup that includes your Developer Account. %@", arguments: issues.joined(separator: " ")),
 					needsHelp: true
 				)
 			}
 			return SecretStoreHealth(
 				survival: .notSurvives,
-				message: .localized("Secrets will be erased if you delete Kwill. Make a backup that includes your Developer Account, or sign Kwill with its own app profile."),
+				message: .localized("Your saved keys will be erased if you delete Kwill. Make a backup that includes your Developer Account, or sign Kwill with its own app profile."),
 				needsHelp: true
 			)
 		}
@@ -291,14 +295,14 @@ enum SecretStore {
 		if !tested {
 			return SecretStoreHealth(
 				survival: .notSurvives,
-				message: .localized("Secrets can't use the private Keychain in this install, so they'll be erased with Kwill. Make a backup that includes your Developer Account."),
+				message: .localized("Saved keys can't use the private Keychain in this install, so they'll be erased with Kwill. Make a backup that includes your Developer Account."),
 				needsHelp: true
 			)
 		}
 		if !issues.isEmpty {
 			return SecretStoreHealth(
 				survival: .survives,
-				message: String.localized("Some secrets need help moving to the private Keychain. Make a backup that includes your Developer Account. %@", arguments: issues.joined(separator: " ")),
+				message: String.localized("Some saved keys need help moving to the private Keychain. Make a backup that includes your Developer Account. %@", arguments: issues.joined(separator: " ")),
 				needsHelp: true
 			)
 		}

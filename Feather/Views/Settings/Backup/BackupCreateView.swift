@@ -12,6 +12,7 @@ import NimbleViews
 struct BackupCreateView: View {
 	/// For a backup that's a step in something else, which goes on once it's saved
 	var onSaved: (() -> Void)? = nil
+	var onCancel: (() -> Void)? = nil
 	
 	@State private var _includeApps = false
 	@State private var _includeDeveloperAccountKey = false
@@ -72,6 +73,19 @@ struct BackupCreateView: View {
 			}
 		}
 		.navigationTitle(.localized("Back Up"))
+		.toolbar {
+			if let onCancel {
+				// leaving now would bring up the share sheet somewhere else
+				NBToolbarButton(
+					.localized("Cancel"),
+					style: .text,
+					placement: .cancellationAction,
+					isDisabled: _isWorking
+				) {
+					onCancel()
+				}
+			}
+		}
 		.disabled(_isWorking)
 		.overlay {
 			if _isWorking {
@@ -206,16 +220,10 @@ struct BackupStepView: View {
 	
 	var body: some View {
 		NBNavigationView(.localized("Back Up"), displayMode: .inline) {
-			BackupCreateView { onEnd(true) }
-				.toolbar {
-					NBToolbarButton(
-						.localized("Cancel"),
-						style: .text,
-						placement: .cancellationAction
-					) {
-						onEnd(false)
-					}
-				}
+			BackupCreateView(
+				onSaved: { onEnd(true) },
+				onCancel: { onEnd(false) }
+			)
 		}
 	}
 }

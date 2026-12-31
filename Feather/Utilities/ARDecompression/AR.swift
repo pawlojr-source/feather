@@ -7,16 +7,18 @@
 
 import Foundation
 
+/// Reads the archive a .deb is made of. Tweaks come from anywhere, so nothing in the
+/// file is trusted to be right.
 class AR: NSObject {
-	private var _data: Data
+	private let _data: Data
 	
-	init(with url: URL) {
-		self._data = try! Data(contentsOf: url)
+	init(with url: URL) throws {
+		self._data = try Data(contentsOf: url)
 		super.init()
 	}
 	
 	func extract() async throws -> [ARFileModel] {
-		if [UInt8](_data.subdata(in: Range(0...7))) != [0x21, 0x3c, 0x61, 0x72, 0x63, 0x68, 0x3e, 0x0a] {
+		guard _data.starts(with: Data("!<arch>\n".utf8)) else {
 			throw ARError.badArchive("Invalid magic")
 		}
 		
@@ -34,39 +36,44 @@ class AR: NSObject {
 	}
 	
 	private func _getFileInfo(_ data: Data, _ offset: Int) throws -> ARFileModel {
-		let size = Int(_removePadding(String(data: data.subdata(in: offset+48..<offset+48+10), encoding: .ascii) ?? "0"))!
-		if size < 1 {
+		guard offset + 60 <= data.count else {
+			throw ARError.badArchive("Unexpected end")
+		}
+		func field(_ start: Int, _ length: Int) -> String {
+			let text = String(data: data.subdata(in: offset + start..<offset + start + length), encoding: .ascii) ?? ""
+			return String(text.prefix { $0 != " " })
+		}
+		
+		guard let size = Int(field(48, 10)), size > 0, size <= data.count - offset - 60 else {
 			throw ARError.badArchive("Invalid size")
 		}
 		
-		let name = _removePadding(String(data: data.subdata(in: offset..<offset+16), encoding: .ascii) ?? "")
-		guard name != "" else {
+		// some tools end the name with a slash
+		var name = field(0, 16)
+		if name.hasSuffix("/") {
+			name.removeLast()
+		}
+		// it becomes a file name, so it can't lead to another folder
+		guard !name.isEmpty, name != ".", name != "..", !name.contains("/") else {
 			throw ARError.badArchive("Invalid name")
 		}
 		
 		return ARFileModel(
 			name: name,
-			modificationDate: NSDate(timeIntervalSince1970: Double(_removePadding(String(data: data.subdata(in: offset+16..<offset+16+12), encoding: .ascii) ?? "0"))!) as Date,
-			ownerId: Int(_removePadding(String(data: data.subdata(in: offset+28..<offset+28+6), encoding: .ascii) ?? "0"))!,
-			groupId: Int(_removePadding(String(data: data.subdata(in: offset+34..<offset+34+6), encoding: .ascii) ?? "0"))!,
-			mode: Int(_removePadding(String(data: data.subdata(in: offset+40..<offset+40+8), encoding: .ascii) ?? "0"))!,
+			modificationDate: Date(timeIntervalSince1970: Double(field(16, 12)) ?? 0),
+			ownerId: Int(field(28, 6)) ?? 0,
+			groupId: Int(field(34, 6)) ?? 0,
+			mode: Int(field(40, 8)) ?? 0,
 			size: size,
-			content: data.subdata(in: offset+60..<offset+60+size)
+			content: data.subdata(in: offset + 60..<offset + 60 + size)
 		)
-	}
-	
-	private func _removePadding(_ paddedString: String) -> String {
-		let data = paddedString.data(using: .utf8)!
-		
-		guard let firstNonSpaceIndex = data.firstIndex(of: UInt8(ascii: " ")) else {
-			return paddedString
-		}
-		
-		let actualData = data[..<firstNonSpaceIndex]
-		return String(data: actualData, encoding: .utf8)!
 	}
 }
 
-enum ARError: Error {
+enum ARError: LocalizedError {
 	case badArchive(String)
+	
+	var errorDescription: String? {
+		.localized("That .deb file is damaged.")
+	}
 }

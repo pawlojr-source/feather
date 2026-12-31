@@ -154,7 +154,10 @@ struct InstallPreviewView: View {
 			progressTask = nil
 			
 			#if !targetEnvironment(macCatalyst)
-			BackgroundAudioManager.shared.stop()
+			// an install may still need it
+			if !InstallCoordinator.shared.isInstalling {
+				BackgroundAudioManager.shared.stop()
+			}
 			#endif
 		}
 	}
@@ -431,8 +434,6 @@ struct InstallPreviewView: View {
 					? _normalizeInstallProgress(rawProgress)
 					: 0.0
 
-				Logger.misc.info("Install progress for \(bundleID): \(progress)")
-
 				await MainActor.run {
 					viewModel.installProgress = progress
 				}
@@ -445,7 +446,7 @@ struct InstallPreviewView: View {
 					break
 				}
 
-				try? await Task.sleep(nanoseconds: 1_000_000) // 1 ms
+				try? await Task.sleep(nanoseconds: 100_000_000)
 			}
 		}
 	}

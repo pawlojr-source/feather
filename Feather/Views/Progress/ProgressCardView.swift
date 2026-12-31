@@ -82,6 +82,7 @@ private struct ProgressCardBody: View {
 						} label: {
 							Text(.localized("Continue"))
 								.font(.footnote.weight(.semibold))
+								.foregroundColor(KwillTheme.onTint)
 						}
 						.buttonStyle(.borderedProminent)
 						.controlSize(.mini)
@@ -129,6 +130,7 @@ private struct ProgressCardBody: View {
 					} label: {
 						Text(.localized("Open"))
 							.font(.footnote.weight(.semibold))
+							.foregroundColor(KwillTheme.onTint)
 					}
 					.buttonStyle(.borderedProminent)
 					.controlSize(.mini)
@@ -271,6 +273,7 @@ private struct ProgressCardBody: View {
 					} label: {
 						Text(.localized("Try Again"))
 							.font(.footnote.weight(.semibold))
+							.foregroundColor(KwillTheme.onTint)
 					}
 					.buttonStyle(.borderedProminent)
 					.controlSize(.mini)
