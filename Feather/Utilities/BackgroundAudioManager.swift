@@ -12,7 +12,12 @@ import AVFoundation
 class BackgroundAudioManager {
 	static let shared = BackgroundAudioManager()
 	private let _engine = AVAudioEngine()
+	private var _silence: AVAudioSourceNode?
 	
+	/// While pairing, something else finishing must not put Quill to sleep
+	var isHeld = false
+	
+	var isPlaying: Bool { _engine.isRunning }
 
 	private init() {}
 	
@@ -22,6 +27,12 @@ class BackgroundAudioManager {
 			
 			try session.setCategory(.playback, options: [.mixWithOthers])
 			try session.setActive(true)
+			if _engine.isRunning { return }
+			if let old = _silence {
+				// one is enough, however often this starts
+				_engine.detach(old)
+				_silence = nil
+			}
 			let silence = AVAudioSourceNode { _, _, frameCount, audioBufferList -> OSStatus in
 				let ablPointer = UnsafeMutableAudioBufferListPointer(audioBufferList)
 				for buffer in ablPointer {
@@ -31,6 +42,7 @@ class BackgroundAudioManager {
 			}
 			
 			_engine.attach(silence)
+			_silence = silence
 			_engine.connect(silence, to: _engine.mainMixerNode, format: nil)
 			try _engine.start()
 		} catch {
@@ -39,6 +51,7 @@ class BackgroundAudioManager {
 	}
 	
 	func stop() {
+		guard !isHeld else { return }
 		_engine.stop()
 		try? AVAudioSession.sharedInstance().setActive(false)
 	}

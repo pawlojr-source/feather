@@ -90,22 +90,27 @@ struct OnDeviceView: View {
 		switch _pairing.stage {
 		case .idle, .starting:
 			EmptyView()
-		case .waiting:
-			VStack(alignment: .leading, spacing: 6) {
-				Text(.localized("Open Settings, Privacy & Security, Developer Mode, and tap the option to pair with Quill."))
-				Text(.localized("Quill will send you a code to type in. Don't close Quill."))
-					.foregroundColor(.secondary)
-			}
-			.font(.footnote)
-			_cancelButton
-		case .code(let code):
-			VStack(alignment: .leading, spacing: 6) {
-				Text(verbatim: code)
-					.font(.system(.largeTitle, design: .monospaced).weight(.semibold))
-					.accessibilityLabel(code.map(String.init).joined(separator: " "))
-				Text(.localized("Enter this code in Settings."))
+		case .waiting(let code):
+			VStack(alignment: .leading, spacing: 8) {
+				Text(.localized("Your Code"))
 					.font(.footnote)
 					.foregroundColor(.secondary)
+				Text(verbatim: "\(code.prefix(3)) \(code.suffix(3))")
+					.font(.system(.largeTitle, design: .monospaced).weight(.semibold))
+					.accessibilityLabel(code.map(String.init).joined(separator: " "))
+				Text(.localized("Remember it, then open Settings, Privacy & Security, Developer Mode. Tap the option to pair with Quill and type it in."))
+					.font(.footnote)
+				if let note = _pairing.note {
+					Text(verbatim: note)
+						.font(.footnote)
+						.foregroundColor(.secondary)
+				}
+			}
+			Button(.localized("Copy Code"), systemImage: "doc.on.doc") {
+				UIPasteboard.general.setItems(
+					[[UIPasteboard.typeAutomatic: code]],
+					options: [.localOnly: true, .expirationDate: Date().addingTimeInterval(300)]
+				)
 			}
 			_cancelButton
 		case .failed(let message):

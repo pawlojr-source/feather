@@ -30,7 +30,7 @@ jobs:
         env:
           GH_TOKEN: ${{ github.token }}
         run: |
-          gh release create device-library-0.1.69-1 DeviceLib/out/* \
+          gh release create device-library-0.1.69-2 DeviceLib/out/* \
             --prerelease --target "$GITHUB_SHA" \
-            --title "Device library 0.1.69-1" \
+            --title "Device library 0.1.69-2" \
             --notes "A part Quill's builds download. Not an app. jkcoxson/idevice v0.1.69 (MIT) with DeviceLib/quill_pairing.rs added."

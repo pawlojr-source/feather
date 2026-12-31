@@ -46,6 +46,10 @@ struct AboutView: View {
 					HStack(spacing: 4) {
 						Text(.localized("Version"))
 						Text(Bundle.main.version)
+						// the build's commit, to tell test versions apart
+						if let build = Bundle.main.infoDictionary?["CFBundleVersion"] as? String {
+							Text(verbatim: "(\(build.prefix(7)))")
+						}
 					}
 					.font(.footnote)
 					.foregroundStyle(.secondary)

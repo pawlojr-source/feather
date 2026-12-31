@@ -12,9 +12,12 @@
 ///
 /// # Arguments
 /// * `name` - the name iOS shows for this host
+/// * `code` - the six digits to type into Settings, chosen by the app so it can show
+///   them before the person leaves it
 /// * `ready_callback` - called once with the port, the Bonjour service name and the
 ///   TXT record as `key=value` lines. Announce `_remotepairing-pairable-host._tcp` then.
-/// * `pin_callback` - called with the code to type into Settings
+/// * `status_callback` - called with 1 when the iPhone connects, 2 when it wants the
+///   code, and 3 with a reason when an attempt ends and Quill waits for another
 /// * `context` - passed back to both callbacks, which run on this thread's runtime
 /// * `cancel` - a token from `pairable_host_cancel_new`, or NULL
 /// * `out_pairing_file` - receives the pairing file on success
@@ -25,6 +28,7 @@
 #[unsafe(no_mangle)]
 pub unsafe extern "C" fn quill_pairable_host_accept(
     name: *const c_char,
+    code: *const c_char,
     ready_callback: Option<
         extern "C" fn(
             port: u16,
@@ -33,17 +37,23 @@ pub unsafe extern "C" fn quill_pairable_host_accept(
             context: *mut c_void,
         ),
     >,
-    pin_callback: Option<extern "C" fn(pin: *const c_char, context: *mut c_void)>,
+    status_callback: Option<
+        extern "C" fn(status: u8, message: *const c_char, context: *mut c_void),
+    >,
     context: *mut c_void,
     cancel: *const PairableHostCancel,
     out_pairing_file: *mut *mut RpPairingFileHandle,
 ) -> *mut IdeviceFfiError {
-    if name.is_null() || out_pairing_file.is_null() {
+    if name.is_null() || code.is_null() || out_pairing_file.is_null() {
         return ffi_err!(IdeviceError::FfiInvalidArg);
     }
     let name = match unsafe { CStr::from_ptr(name) }.to_str() {
         Ok(s) => s.to_string(),
         Err(_) => return ffi_err!(IdeviceError::FfiInvalidString),
+    };
+    let code = match unsafe { CStr::from_ptr(code) }.to_str() {
+        Ok(s) if s.len() == 6 && s.bytes().all(|b| b.is_ascii_digit()) => s.to_string(),
+        _ => return ffi_err!(IdeviceError::FfiInvalidString),
     };
     let cancel = if cancel.is_null() {
         None
@@ -68,7 +78,8 @@ pub unsafe extern "C" fn quill_pairable_host_accept(
             .port();
 
         let mut pairing_file = RpPairingFile::generate(&name);
-        let host_info = PairableHostInfo::generate(&name, "Mac17,7");
+        let mut host_info = PairableHostInfo::generate(&name, "Mac17,7");
+        host_info.quill_code = Some(code);
         let txt = host_info
             .mdns_txt_records(&pairing_file.identifier)
             .into_iter()
@@ -87,33 +98,59 @@ pub unsafe extern "C" fn quill_pairable_host_accept(
             );
         }
 
+        let report = move |status: u8, message: &str| {
+            if let Some(cb) = status_callback
+                && let Ok(message) = CString::new(message)
+            {
+                cb(status, message.as_ptr(), context as *mut c_void);
+            }
+        };
+
         let pair = async {
+            // the code stays the same between tries, so nobody gets endless guesses
+            let mut wrong_codes = 0;
             loop {
                 let (stream, _peer) = listener
                     .accept()
                     .await
                     .map_err(|e| IdeviceError::InternalError(format!("accept: {e}")))?;
-                let did_show_pin = std::sync::atomic::AtomicBool::new(false);
-                let did_show_pin = &did_show_pin;
+                report(1, "");
 
+                let wants_code = Arc::new(Semaphore::new(0));
+                let did_ask = wants_code.clone();
                 let mut host =
                     PairableHost::new(RpPairingSocket::new_device(stream), host_info.clone());
-                let result = host
-                    .accept(&mut pairing_file, |pin| async move {
-                        did_show_pin.store(true, std::sync::atomic::Ordering::Relaxed);
-                        if let Some(cb) = pin_callback
-                            && let Ok(cpin) = CString::new(pin)
-                        {
-                            cb(cpin.as_ptr(), context as *mut c_void);
-                        }
-                    })
-                    .await;
+                let conversation = host.accept(&mut pairing_file, |_| async move {
+                    report(2, "");
+                    did_ask.add_permits(1);
+                });
+                tokio::pin!(conversation);
 
+                // a connection that says nothing must not keep the real one waiting
+                let result = tokio::select! {
+                    biased;
+                    r = &mut conversation => Some(r),
+                    _ = wants_code.acquire() => None,
+                    _ = tokio::time::sleep(Duration::from_secs(15)) => {
+                        report(3, "the iPhone connected but didn't answer");
+                        continue;
+                    }
+                };
+                let (result, asked) = match result {
+                    Some(r) => (r, false),
+                    None => (conversation.await, true),
+                };
                 match result {
                     Ok(_) => return Ok::<_, IdeviceError>(()),
-                    // iOS looked and left again before a code was needed; keep waiting
-                    Err(_) if !did_show_pin.load(std::sync::atomic::Ordering::Relaxed) => continue,
-                    Err(e) => return Err(e),
+                    Err(e) => {
+                        if asked {
+                            wrong_codes += 1;
+                        }
+                        if wrong_codes >= 5 {
+                            return Err(e);
+                        }
+                        report(3, &format!("{e}"));
+                    }
                 }
             }
         };

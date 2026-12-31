@@ -25,17 +25,31 @@ public final class PairingHost: @unchecked Sendable {
 		}
 	}
 	
+	public enum Event {
+		/// The iPhone found Quill and connected
+		case connected
+		/// It's waiting for the code
+		case wantsCode
+		/// An attempt ended early; Quill is still waiting for another
+		case attemptEnded(String)
+	}
+	
 	private final class Callbacks {
 		let onReady: (UInt16, String, [String: String]) -> Void
-		let onPin: (String) -> Void
+		let onEvent: (Event) -> Void
 		
 		init(
 			onReady: @escaping (UInt16, String, [String: String]) -> Void,
-			onPin: @escaping (String) -> Void
+			onEvent: @escaping (Event) -> Void
 		) {
 			self.onReady = onReady
-			self.onPin = onPin
+			self.onEvent = onEvent
 		}
+	}
+	
+	/// Six digits to type into Settings
+	public static func makeCode() -> String {
+		String(format: "%06d", Int.random(in: 0..<1_000_000))
 	}
 	
 	private let _token: OpaquePointer?
@@ -62,16 +76,18 @@ public final class PairingHost: @unchecked Sendable {
 	/// Both closures run on another thread.
 	public func run(
 		name: String,
+		code: String,
 		saveTo url: URL,
 		onReady: @escaping (_ port: UInt16, _ identifier: String, _ txt: [String: String]) -> Void,
-		onPin: @escaping (String) -> Void
+		onEvent: @escaping (Event) -> Void
 	) throws {
-		let callbacks = Callbacks(onReady: onReady, onPin: onPin)
+		let callbacks = Callbacks(onReady: onReady, onEvent: onEvent)
 		var file: OpaquePointer?
 		
 		let error = withExtendedLifetime(callbacks) {
 			quill_pairable_host_accept(
 				name,
+				code,
 				{ port, identifier, txt, context in
 					guard let identifier, let txt, let context else { return }
 					var records: [String: String] = [:]
@@ -83,10 +99,16 @@ public final class PairingHost: @unchecked Sendable {
 					Unmanaged<Callbacks>.fromOpaque(context).takeUnretainedValue()
 						.onReady(port, String(cString: identifier), records)
 				},
-				{ pin, context in
-					guard let pin, let context else { return }
+				{ status, message, context in
+					guard let context else { return }
+					let event: Event
+					switch status {
+					case 1: event = .connected
+					case 2: event = .wantsCode
+					default: event = .attemptEnded(message.map { String(cString: $0) } ?? "")
+					}
 					Unmanaged<Callbacks>.fromOpaque(context).takeUnretainedValue()
-						.onPin(String(cString: pin))
+						.onEvent(event)
 				},
 				Unmanaged.passUnretained(callbacks).toOpaque(),
 				_token,

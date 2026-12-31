@@ -31,12 +31,15 @@ jobs:
         run: |
           agvtool new-version -all $(git rev-parse HEAD)
           make iphoneos DERIVED_DATA=
+          echo "SHORT_SHA=$(git rev-parse --short=7 HEAD)" >> "$GITHUB_ENV"
           mkdir upload
-          mv packages/* upload/
+          for ipa in packages/*.ipa; do
+            mv "$ipa" "upload/$(basename "$ipa" .ipa)-$(git rev-parse --short=7 HEAD).ipa"
+          done
 
       - name: Upload IPA artifact
         uses: actions/upload-artifact@v4
         with:
-          name: Quill-ipa
+          name: Quill-ipa-${{ env.SHORT_SHA }}
           path: upload/*
           if-no-files-found: error
