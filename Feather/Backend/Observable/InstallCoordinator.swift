@@ -439,10 +439,7 @@ final class InstallCoordinator: ObservableObject {
 				
 				if isIdevice {
 					let proxy = await InstallationProxy(viewModel: viewModel)
-					try await proxy.install(
-						at: packageUrl,
-						suspend: snapshot.identifier == Bundle.main.bundleIdentifier!
-					)
+					try await proxy.install(at: packageUrl)
 					return
 				}
 				
@@ -522,6 +519,9 @@ final class InstallCoordinator: ObservableObject {
 			
 		case .installing:
 			center.installDetail(activity.id, note: .localized("iOS is installing"))
+			if snapshot.identifier == Bundle.main.bundleIdentifier {
+				_leaveForUpdate(activity: activity, attempt: attempt)
+			}
 			// the direct methods hear from iOS themselves
 			if attempt.installer != nil, attempt.poll == nil, let bundleID = snapshot.identifier {
 				attempt.poll = _startPolling(bundleID: bundleID, viewModel: attempt.viewModel) { [weak attempt] in
@@ -556,6 +556,37 @@ final class InstallCoordinator: ObservableObject {
 			
 		case .broken(let error):
 			_fail(activity, attempt: attempt, appUUID: snapshot.uuid ?? "", message: error.localizedDescription)
+		}
+	}
+	
+	/// iOS doesn't replace an app that's on screen or kept awake, so Kwill has to get out
+	/// of the way of its own update. iOS already has everything it needs by then.
+	private func _leaveForUpdate(activity: AppActivity, attempt: _Attempt) {
+		let center = AppActivityCenter.shared
+		center.installDetail(activity.id, note: .localized("Kwill closes to finish. Open it again in a minute."))
+		
+		Task { @MainActor [weak self, weak attempt] in
+			// a few seconds of cover once the silent audio is gone
+			let task = UIApplication.shared.beginBackgroundTask(withName: "Kwill Update", expirationHandler: nil)
+			defer { UIApplication.shared.endBackgroundTask(task) }
+			
+			// long enough for the request to reach iOS
+			try? await Task.sleep(nanoseconds: 3_000_000_000)
+			guard let self, let attempt, self._attempt === attempt else { return }
+			#if !targetEnvironment(macCatalyst)
+			BackgroundAudioManager.shared.stop()
+			#endif
+			guard UIApplication.shared.applicationState == .active else { return }
+			UIApplication.shared.perform(#selector(NSXPCConnection.suspend))
+			
+			// still here, or back too soon: only leaving gets it done
+			try? await Task.sleep(nanoseconds: 4_000_000_000)
+			guard self._attempt === attempt, UIApplication.shared.applicationState == .active else { return }
+			center.installDetail(activity.id, note: .localized("Go to your Home Screen to finish"))
+			UIAlertController.showAlertWithOk(
+				title: .localized("Go to Your Home Screen"),
+				message: .localized("iOS can't replace Kwill while it's open. Swipe up to leave it, wait a minute, then open it again.")
+			)
 		}
 	}
 	
@@ -670,7 +701,9 @@ final class InstallCoordinator: ObservableObject {
 				activity,
 				attempt: attempt,
 				appUUID: snapshot.uuid ?? "",
-				message: attempt.hasStartedInstalling
+				message: snapshot.identifier == Bundle.main.bundleIdentifier
+					? .localized("iOS can't replace Kwill while it's open. Try again, then stay on your Home Screen for a minute.")
+					: attempt.hasStartedInstalling
 					? .localized("iOS started installing, then stopped making progress. Check your Home Screen before trying again.")
 					: .localized("iOS didn't start installing. An older copy may already be installed. It may have been signed differently; iOS won't replace it, so it has to be deleted first, which erases its data.")
 			)
