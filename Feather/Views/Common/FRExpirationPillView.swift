@@ -9,6 +9,8 @@ import SwiftUI
 
 // MARK: - View
 struct FRExpirationPillView: View {
+	@Environment(\.isEnabled) private var _isEnabled
+	
 	let title: String
 	let revoked: Bool
 	let expiration: Date.ExpirationInfo?
@@ -34,6 +36,9 @@ struct FRExpirationPillView: View {
 			.padding(.vertical, 6)
 			.background(textBackground)
 			.clipShape(Capsule())
+			// custom labels don't fade by themselves when their button is off
+			.opacity(_isEnabled ? 1 : 0.35)
+			.animation(.default, value: _isEnabled)
 	}
 }
 

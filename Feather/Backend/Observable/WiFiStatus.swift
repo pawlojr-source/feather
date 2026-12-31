@@ -52,7 +52,7 @@ final class WiFiStatus: ObservableObject {
 		// leave the install buttons off for good. Looking for the address is quick.
 		Task { @MainActor [weak self] in
 			while let self {
-				if UIApplication.shared.applicationState == .active {
+				if !self.isConnected, UIApplication.shared.applicationState == .active {
 					self._check()
 				}
 				try? await Task.sleep(nanoseconds: 3_000_000_000)

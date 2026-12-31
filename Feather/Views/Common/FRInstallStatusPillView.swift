@@ -7,6 +7,8 @@ import SwiftUI
 
 // MARK: - View
 struct FRInstallStatusPillView: View {
+	@Environment(\.isEnabled) private var _isEnabled
+	
 	let installed: Bool
 	
 	var body: some View {
@@ -18,5 +20,8 @@ struct FRInstallStatusPillView: View {
 			.padding(.vertical, 6)
 			.background((installed ? Color.green : Color.gray).opacity(0.85))
 			.clipShape(Capsule())
+			// custom labels don't fade by themselves when their button is off
+			.opacity(_isEnabled ? 1 : 0.35)
+			.animation(.default, value: _isEnabled)
 	}
 }

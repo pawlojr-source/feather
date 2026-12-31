@@ -415,7 +415,10 @@ extension LibraryCellView {
 						expiration: nil
 					)
 				}
-				.disabled(_isBeingInstalled && ReadyToInstall.check(app))
+				.disabled(
+					(_isBeingInstalled || (_wifi.blocksInstalls && _importedTitle != .localized("Open")))
+						&& ReadyToInstall.check(app)
+				)
 			}
 		}
 		.buttonStyle(.borderless)
