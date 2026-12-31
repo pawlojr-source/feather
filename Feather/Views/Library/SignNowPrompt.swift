@@ -27,7 +27,7 @@ struct SignNowPrompt: ViewModifier {
 						Storage.shared.getImported(uuid).map({ ReadyToInstall.check($0) }) != true
 					else { return }
 				}
-				_installed = (note.object as? String).flatMap(_installedName)
+				_installed = (note.object as? String).flatMap { _installedName($0) }
 				_isPresenting = true
 			}
 			.alert(
