@@ -187,6 +187,9 @@ final class InstallCoordinator: ObservableObject {
 		}
 		
 		if await isReachable() { return (true, nil) }
+		guard WiFiStatus.shared.isConnected else {
+			return (false, .localized("Connect to Wi-Fi and Kwill will continue."))
+		}
 		guard KwillVPN.isAvailable else { return (false, nil) }
 		AppActivityCenter.shared.installDetail(activity.id, note: .localized("Turning on Kwill's VPN"))
 		do {
@@ -231,11 +234,17 @@ final class InstallCoordinator: ObservableObject {
 		
 		// picks up by itself once the VPN is on; Continue still works in the meantime
 		Task { @MainActor in
+			let wasOffWiFi = !WiFiStatus.shared.isConnected
 			let giveUp = Date().addingTimeInterval(600)
 			while Date() < giveUp {
 				try? await Task.sleep(nanoseconds: 2_000_000_000)
 				guard self._isCurrent(activity), case .needsYou = activity.stage else { return }
 				guard UIApplication.shared.applicationState == .active else { continue }
+				if wasOffWiFi, WiFiStatus.shared.isConnected, KwillVPN.isAvailable {
+					// Wi-Fi was all that was missing; Kwill turns its VPN on itself
+					center.resume(activity)
+					return
+				}
 				if await Task.detached(operation: { HeartbeatManager.shared.isTunnelReachable() }).value {
 					center.resume(activity)
 					return

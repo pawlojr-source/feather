@@ -17,6 +17,7 @@ struct LibraryCellView: View {
 	@ObservedObject private var installTracker = InstalledAppTracker.shared
 	@ObservedObject private var _updater = AppUpdater.shared
 	@ObservedObject private var _activityCenter = AppActivityCenter.shared
+	@ObservedObject private var _wifi = WiFiStatus.shared
 	
 	var certInfo: Date.ExpirationInfo? {
 		Storage.shared.getCertificate(from: app)?.expiration?.expirationInfo()
@@ -121,14 +122,26 @@ struct LibraryCellView: View {
 	private func _primaryAction() {
 		if _isUpdating { return }
 		if let update = updateManager.update(for: app) {
+			guard _canInstall() else { return }
 			_updater.start(update, for: app)
 		} else if !app.isSigned {
 			_importedAction()
 		} else if installTracker.isInstalled(uuid: app.uuid), !_certNeedsAttention, let id = app.identifier {
 			installTracker.open(identifier: id, uuid: app.uuid)
 		} else {
+			guard _canInstall() else { return }
 			InstallCoordinator.shared.startInstall(app)
 		}
+	}
+	
+	/// Buttons are off without Wi-Fi, but a tap on an icon needs an answer.
+	private func _canInstall() -> Bool {
+		guard _wifi.blocksInstalls else { return true }
+		UIAlertController.showAlertWithOk(
+			title: .localized("Connect to Wi-Fi to Install"),
+			message: .localized("%@ installs need Wi-Fi. You can still sign apps, or change the install method in Settings.", arguments: _wifi.methodName)
+		)
+		return false
 	}
 	
 	private func _importedAction() {
@@ -144,6 +157,7 @@ struct LibraryCellView: View {
 		let isReady = ReadyToInstall.check(app)
 		if isReady, relation != .same, relation != .older {
 			// it came signed, and iOS asks before replacing anything
+			guard _canInstall() else { return }
 			InstallCoordinator.shared.startInstall(app)
 			return
 		}
@@ -159,6 +173,7 @@ struct LibraryCellView: View {
 			let alert = UIAlertController(title: .localized("Older Version"), message: .localized("This is older than the version installed. Going back may need the installed app deleted first, which erases its data."), preferredStyle: .alert)
 			alert.addAction(UIAlertAction(title: .localized("Continue"), style: .default) { _ in
 				if isReady {
+					guard _canInstall() else { return }
 					InstallCoordinator.shared.startInstall(app)
 				} else {
 					selectedSigningAppPresenting = AnyApp(base: app)
@@ -303,7 +318,7 @@ extension LibraryCellView {
 			Button(.localized("Update"), systemImage: "arrow.down.circle") {
 				_updater.start(update, for: app)
 			}
-			.disabled(_isUpdating)
+			.disabled(_isUpdating || _wifi.blocksInstalls)
 		}
 		if Storage.shared.sourceMetadata(for: app)?.sourceRepositoryURL != nil {
 			Button(.localized("Versions"), systemImage: "clock.arrow.circlepath") {
@@ -322,6 +337,7 @@ extension LibraryCellView {
 			Button(installed ? .localized("Reinstall") : .localized("Install"), systemImage: "square.and.arrow.down") {
 				InstallCoordinator.shared.startInstall(app)
 			}
+			.disabled(_wifi.blocksInstalls)
 			Button(.localized("Re-sign"), systemImage: "signature") {
 				selectedSigningAppPresenting = AnyApp(base: app)
 			}
@@ -349,6 +365,7 @@ extension LibraryCellView {
 			Button(.localized("Install"), systemImage: "square.and.arrow.down") {
 				InstallCoordinator.shared.startInstall(app)
 			}
+			.disabled(_wifi.blocksInstalls)
 		}
 	}
 	
@@ -365,7 +382,7 @@ extension LibraryCellView {
 						expiration: nil
 					)
 				}
-				.disabled(_isUpdating)
+				.disabled(_isUpdating || _wifi.blocksInstalls)
 			} else if app.isSigned {
 				let isInstalled = installTracker.isInstalled(uuid: app.uuid)
 				
@@ -386,7 +403,8 @@ extension LibraryCellView {
 						FRInstallStatusPillView(installed: isInstalled)
 					}
 				}
-				.disabled(_isBeingInstalled)
+				// opening an app works anywhere
+				.disabled(_isBeingInstalled || (_wifi.blocksInstalls && (!isInstalled || _certNeedsAttention)))
 			} else {
 				Button {
 					_importedAction()

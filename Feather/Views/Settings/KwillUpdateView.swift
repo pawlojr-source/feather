@@ -12,6 +12,7 @@ struct KwillUpdateView: View {
 	@State private var _isPicking = false
 	@State private var _isOpening = false
 	@State private var _blocker: KwillUpdate.Blocker?
+	@ObservedObject private var _wifi = WiFiStatus.shared
 	
 	var body: some View {
 		NBList(.localized("Update Kwill")) {
@@ -60,9 +61,12 @@ struct KwillUpdateView: View {
 						}
 					}
 				}
-				.disabled(_blocker != nil || _isOpening)
+				.disabled(_blocker != nil || _isOpening || _wifi.blocksInstalls)
 			} footer: {
 				Text(.localized("Pick a new Kwill .ipa, or the .zip GitHub gives you. Kwill checks it, offers a backup, then signs and installs it over this one."))
+				if _wifi.blocksInstalls {
+					Text(.localized("Connect to Wi-Fi to update. iOS needs it for this kind of install."))
+				}
 				if !KwillVPN.isAvailable {
 					Text(.localized("Turn on your local VPN app first."))
 				}

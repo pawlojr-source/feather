@@ -15,6 +15,7 @@ struct LibraryView: View {
 	@StateObject var updateManager = UpdateManager.shared
 	@ObservedObject private var _installTracker = InstalledAppTracker.shared
 	@ObservedObject private var _readiness = KwillReadiness.shared
+	@ObservedObject private var _wifi = WiFiStatus.shared
 	
 	@State private var _selectedInfoAppPresenting: AnyApp?
 	@State private var _selectedSigningAppPresenting: AnyApp?
@@ -176,6 +177,7 @@ struct LibraryView: View {
 				}
 			}
 			.environment(\.editMode, $_editMode)
+			.modifier(WiFiBanner(isReady: _readiness.isReady))
 			.safeAreaInset(edge: .top, spacing: 0) {
 				if !_readiness.isReady || DownloadManager.shared.waitingImportCount > 0 {
 					Button {
@@ -382,6 +384,7 @@ extension LibraryView {
 				AppUpdater.shared.renewAll()
 			}
 		}
+		.disabled(_wifi.blocksInstalls)
 	}
 	
 	private var _archives: [URL] {
