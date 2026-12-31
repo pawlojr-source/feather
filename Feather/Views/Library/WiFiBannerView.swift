@@ -49,7 +49,7 @@ private struct WiFiBannerView: View {
 				VStack(alignment: .leading, spacing: 2) {
 					Text(.localized("Connect to Wi-Fi to Install"))
 						.font(.subheadline.weight(.semibold))
-					Text(verbatim: .localized("%@ installs need Wi-Fi. You can still sign apps, or tap to change the install method.", arguments: WiFiStatus.shared.methodName))
+					Text(verbatim: .localized("%@ installs need Wi-Fi. You can still sign apps. To install on cellular, tap here and pick Server with Semi Local.", arguments: WiFiStatus.shared.methodName))
 						.font(.footnote)
 						.foregroundColor(.secondary)
 						.fixedSize(horizontal: false, vertical: true)

@@ -11,7 +11,7 @@ import NimbleViews
 
 // MARK: - View
 struct ServerView: View {
-	@AppStorage("Feather.ipFix") private var _ipFix: Bool = false
+	@AppStorage("Kwill.usesWiFiAddress") private var _usesWiFiAddress: Bool = false
 	@AppStorage("Feather.serverMethod") private var _serverMethod: Int = 0
 	private let _serverMethods: [String] = [.localized("Fully Local"), .localized("Semi Local")]
 	
@@ -37,11 +37,11 @@ struct ServerView: View {
 					}
 				}
 				if _serverMethod == 1 {
-					Toggle(.localized("Only use localhost address"), systemImage: "lifepreserver", isOn: $_ipFix)
+					Toggle(.localized("Use Wi-Fi Address"), systemImage: "lifepreserver", isOn: $_usesWiFiAddress)
 				}
 			} footer: {
 				if _serverMethod == 1 {
-					Text(.localized("Semi Local gets help from a website, api.palera.in, which sees the name, ID and version of each app you install. The app itself stays on your device."))
+					Text(.localized("Semi Local gets help from a website, api.palera.in, which sees the name, ID and version of each app you install. The app itself stays on your device.\n\nOnly turn on Use Wi-Fi Address if installs won't start. It needs Wi-Fi."))
 				}
 			}
 			

@@ -28,7 +28,8 @@ extension ServerInstaller {
 		
 		app.http.server.configuration.tcpNoDelay = true
 		if getServerMethod() == 1 {
-			app.http.server.configuration.address = .hostname("0.0.0.0", port: port)
+			// nothing outside this device can reach it on localhost
+			app.http.server.configuration.address = .hostname(usesWiFiAddress() ? "0.0.0.0" : "127.0.0.1", port: port)
 		} else {
 			// only LocalTLSServer talks to this one
 			app.http.server.configuration.address = .hostname("127.0.0.1", port: backendPort)
@@ -44,9 +45,9 @@ extension ServerInstaller {
 		let localhost = "127.0.0.1"
 		
 		if getServerMethod() == 1 {
-			// A cellular address looks like it's out on the internet, so iCloud Private Relay
-			// steps in front of it with a warning
-			guard !self.getIPFix(), Self.isOnWiFi else { return localhost }
+			// Localhost works with and without Wi-Fi. A cellular address is never used, because
+			// it looks like it's out on the internet and iCloud Private Relay warns about it.
+			guard usesWiFiAddress(), Self.isOnWiFi else { return localhost }
 			return Self.getLocalAddress(on: "en0") ?? localhost
 		} else {
 			return Self.readCommonName() ?? localhost

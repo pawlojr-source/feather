@@ -18,7 +18,9 @@ enum BackupSettingsPolicy {
 		"Kwill.startTab",
 		"Feather.installationMethod",
 		"Feather.serverMethod",
+		// not used anymore, but older backups have it
 		"Feather.ipFix",
+		"Kwill.usesWiFiAddress",
 		"Kwill.libraryGrid",
 		"Kwill.librarySort",
 		"Feather.shouldStar",

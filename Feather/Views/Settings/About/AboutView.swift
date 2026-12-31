@@ -119,11 +119,11 @@ extension AboutView {
 		switch UserDefaults.standard.integer(forKey: "Feather.installationMethod") {
 		case 0: // Server
 			let serverMethod = UserDefaults.standard.integer(forKey: "Feather.serverMethod")
-			let ipFix = UserDefaults.standard.bool(forKey: "Feather.ipFix")
+			let usesWiFiAddress = UserDefaults.standard.bool(forKey: "Kwill.usesWiFiAddress")
 			let serverType = (serverMethod == 0) ? "Fully Local" : "Semi Local"
 			configurationSection += "- Install method: `Server`\n"
 			configurationSection += "  - Server type: `\(serverType)`\n"
-			configurationSection += "  - IP Fix: `\(ipFix)`\n"
+			configurationSection += "  - Wi-Fi address: `\(usesWiFiAddress)`\n"
 		case 1, 2: // idevice, on-device
 			let pairingPath = HeartbeatManager.pairingFile()
 			let pairingExists = FileManager.default.fileExists(atPath: pairingPath)
