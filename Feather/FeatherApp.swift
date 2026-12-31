@@ -57,6 +57,7 @@ struct FeatherApp: App {
 				KwillTheme.applyAppearance()
 				KwillReadiness.shared.refresh()
 				InstalledAppTracker.shared.backfillFromLibrary()
+				AppUpdater.shared.removeOldKwillCopies()
 				Task { await SecretHealth.shared.check() }
 			}
 		}

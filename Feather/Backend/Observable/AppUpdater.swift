@@ -928,6 +928,32 @@ final class AppUpdater: ObservableObject {
 	}
 	
 	/// The old version stays until iOS has the new one.
+	/// Kwill can't clean up after its own update, because iOS closes it for that. Once it
+	/// opens again, only the copy that's running belongs in the Library.
+	func removeOldKwillCopies() {
+		let ownID = KwillUpdate.ownID
+		let copies = Storage.shared.getAllSigned().filter { $0.identifier == ownID }
+		guard let current = copies.first(where: { InstalledAppTracker.shared.isInstalled(uuid: $0.uuid) }) else { return }
+		
+		// a newer one that isn't installed yet stays
+		for copy in copies where copy.uuid != current.uuid && !_isInUse(copy.uuid) {
+			let isOlder = (copy.date ?? .distantPast) < (current.date ?? .distantPast)
+			if isOlder || KwillUpdate.buildNumber(of: copy) == KwillUpdate.build {
+				Storage.shared.deleteApp(for: copy)
+			}
+		}
+		for copy in Storage.shared.getAllImported() where copy.identifier == ownID && !_isInUse(copy.uuid) {
+			if KwillUpdate.buildNumber(of: copy) == KwillUpdate.build {
+				Storage.shared.deleteApp(for: copy)
+			}
+		}
+	}
+	
+	private func _isInUse(_ uuid: String?) -> Bool {
+		guard let uuid else { return true }
+		return busy.contains(uuid) || AppActivityCenter.shared.activity(forAppUUID: uuid) != nil
+	}
+	
 	private func _removeReplaced() {
 		for (new, old) in _replaced where InstalledAppTracker.shared.isInstalled(uuid: new) {
 			_replaced[new] = nil
