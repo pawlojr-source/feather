@@ -44,9 +44,10 @@ extension ServerInstaller {
 		let localhost = "127.0.0.1"
 		
 		if getServerMethod() == 1 {
-			return !self.getIPFix()
-				? (Self.getLocalAddress() ?? localhost)
-				: localhost
+			// A cellular address looks like it's out on the internet, so iCloud Private Relay
+			// steps in front of it with a warning
+			guard !self.getIPFix(), Self.isOnWiFi else { return localhost }
+			return Self.getLocalAddress(on: "en0") ?? localhost
 		} else {
 			return Self.readCommonName() ?? localhost
 		}
@@ -100,8 +101,8 @@ extension ServerInstaller {
 		LocalCertificate.url(for: "\(name).\(ext)")
 	}
 	
-	static func getLocalAddress() -> String? {
-		_localAddresses().last { $0.interface == "en0" || $0.interface == "pdp_ip0" }?.address
+	static func getLocalAddress(on interface: String) -> String? {
+		_localAddresses().last { $0.interface == interface }?.address
 	}
 	
 	/// Whether Wi-Fi is connected, even if it isn't what the internet goes through
