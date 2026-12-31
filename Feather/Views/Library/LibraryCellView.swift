@@ -258,7 +258,15 @@ struct LibraryCellView: View {
 	}
 	
 	private var _desc: String {
-		app.version ?? .localized("Unknown")
+		let version = app.version ?? String.localized("Unknown")
+		// signed apps have a section of their own for this
+		guard
+			!app.isSigned,
+			installTracker.relation(bundleID: app.identifier, version: app.version) == .same
+		else {
+			return version
+		}
+		return version + " · " + String.localized("Installed")
 	}
 }
 

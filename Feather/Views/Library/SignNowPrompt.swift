@@ -11,6 +11,8 @@ struct SignNowPrompt: ViewModifier {
 	let onSign: () -> Void
 	
 	@State private var _isPresenting = false
+	/// The app's name and version, when the iPhone already has exactly this one
+	@State private var _installed: String?
 	
 	func body(content: Content) -> some View {
 		content
@@ -25,15 +27,33 @@ struct SignNowPrompt: ViewModifier {
 						Storage.shared.getImported(uuid).map({ ReadyToInstall.check($0) }) != true
 					else { return }
 				}
+				_installed = (note.object as? String).flatMap(_installedName)
 				_isPresenting = true
 			}
-			.alert(String.localized("App Imported"), isPresented: $_isPresenting) {
-				Button(String.localized("Sign")) {
+			.alert(
+				_installed == nil ? String.localized("App Imported") : String.localized("Already on This iPhone"),
+				isPresented: $_isPresenting
+			) {
+				Button(_installed == nil ? String.localized("Sign") : String.localized("Sign Again")) {
 					onSign()
 				}
-				Button(String.localized("Later"), role: .cancel) {}
+				Button(_installed == nil ? String.localized("Later") : String.localized("Done"), role: .cancel) {}
 			} message: {
-				Text(String.localized("Would you like to sign it now?"))
+				if let _installed {
+					Text(verbatim: String.localized("%@ is already installed, so you don't have to sign it. Kwill keeps this copy in case you need it.", arguments: _installed))
+				} else {
+					Text(String.localized("Would you like to sign it now?"))
+				}
 			}
+	}
+	
+	private func _installedName(_ uuid: String) -> String? {
+		guard
+			let app = Storage.shared.getImported(uuid),
+			InstalledAppTracker.shared.relation(bundleID: app.identifier, version: app.version) == .same
+		else {
+			return nil
+		}
+		return [app.name, app.version].compactMap { $0 }.joined(separator: " ")
 	}
 }
