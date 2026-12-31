@@ -54,6 +54,7 @@ struct FeatherApp: App {
 			.onAppear {
 				KeyboardDismissal.install()
 				QuillTheme.applyAppearance()
+				QuillReadiness.shared.refresh()
 				Task { await SecretHealth.shared.check() }
 			}
 		}

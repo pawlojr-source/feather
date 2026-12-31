@@ -145,17 +145,20 @@ final class DeveloperAccount: ObservableObject {
 		_ = try await DeveloperAPI(credentials: credentials).list("certificates")
 		try SecretStore.save(try JSONEncoder().encode(credentials), as: Self._keyName)
 		isLinked = true
+		QuillReadiness.shared.refresh()
 	}
 	
 	/// Forgets the key. The .p12 stays, as its key can't be made again.
 	func unlink() {
 		SecretStore.remove(Self._keyName)
 		isLinked = false
+		QuillReadiness.shared.refresh()
 	}
 	
 	/// Updates the linked state after a backup restore changes the secret store.
 	func refreshLinkState() {
 		isLinked = SecretStore.read(Self._keyName) != nil
+		QuillReadiness.shared.refresh()
 	}
 
 	// MARK: Certificates

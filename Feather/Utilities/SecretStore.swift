@@ -296,6 +296,7 @@ final class SecretHealth: ObservableObject {
 		}.value
 		status = result
 		isChecking = false
+		QuillReadiness.shared.refresh()
 		guard result.needsHelp, let message = result.message else {
 			UserDefaults.standard.removeObject(forKey: Self._noticeKey)
 			return
