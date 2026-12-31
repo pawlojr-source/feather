@@ -183,12 +183,15 @@ enum BackupRestorer {
 				result.existingCertificates += 1
 				continue
 			}
-			if let p12 = record.p12Fingerprint {
-				let pattern = record.appIDPattern ?? stagedPatterns[record.uuid]
+			if
+				let p12 = record.p12Fingerprint,
+				let pattern = stagedPatterns[record.uuid],
+				!pattern.isEmpty
+			{
 				let newer = (certsByP12[p12] ?? []).filter { existing in
 					!existing.revoked &&
 					existing.expiration > record.expiration &&
-					(pattern == nil || existing.pattern == pattern)
+					existing.pattern == pattern
 				}.max { $0.expiration < $1.expiration }
 				if let newer {
 					certMap[record.uuid] = newer.uuid
