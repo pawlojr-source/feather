@@ -131,7 +131,7 @@ struct LocalCertificateView: View {
 			state: _isReady || _setup.isShortcutDone ? .done : .current,
 			isWorking: _setup.isCheckingShortcut,
 			detail: _setup.didShortcutFail
-				? .localized("Kwill couldn't run it. Make sure it's in Shortcuts and named Quill Settings.")
+				? .localized("Kwill couldn't run it. Make sure it's in Shortcuts and named Install Signing Profile.")
 				: .localized("Lets Kwill open the right pages in Settings. Tap Add Shortcut, then come back here.")
 		) {
 			_setup.addShortcut()

@@ -14,7 +14,7 @@ enum SettingsPage: String {
 	case profiles = "prefs:root=General&path=ManagedConfigurationList"
 	case certificateTrust = "prefs:root=General&path=About/CERT_TRUST_SETTINGS"
 	
-	/// Adds the "Quill Settings" shortcut
+	/// Adds the "Install Signing Profile" shortcut
 	static let shortcutURL = URL(string: "https://www.icloud.com/shortcuts/53af1500a5114602b70d1f376a70c528")!
 	
 	/// Runs the shortcut, which opens the link it's given
@@ -22,7 +22,7 @@ enum SettingsPage: String {
 	static func runShortcut(opening link: String) async -> Bool {
 		guard
 			let text = link.addingPercentEncoding(withAllowedCharacters: .alphanumerics),
-			let url = URL(string: "shortcuts://run-shortcut?name=Quill%20Settings&input=text&text=\(text)")
+			let url = URL(string: "shortcuts://run-shortcut?name=Install%20Signing%20Profile&input=text&text=\(text)")
 		else {
 			return false
 		}
