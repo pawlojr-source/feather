@@ -284,7 +284,10 @@ final class AppUpdater: ObservableObject {
 		
 		// one app signs at a time; the card shows whose turn it is
 		Task { @MainActor in
-			guard await AppActivityCenter.shared.acquireSignTurn(activity.id) else {
+			guard
+				await AppActivityCenter.shared.acquireSignTurn(activity.id),
+				AppActivityCenter.shared.activity(for: activity.id) === activity
+			else {
 				// removed while it waited
 				self.busy.remove(job.uuid)
 				return

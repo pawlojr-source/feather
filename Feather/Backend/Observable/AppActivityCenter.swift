@@ -60,6 +60,10 @@ final class AppActivity: ObservableObject, Identifiable {
 	var retry: (() -> Void)?
 	/// What Continue does while the app needs the person
 	var onContinue: (() -> Void)?
+	/// Opens the app, offered once it's installed
+	var onOpen: (() -> Void)?
+	/// Cancel was tapped, but the current step has to finish first
+	@Published var isCancelling = false
 	/// Tidies up what was only kept for Try Again, once the card is cleared
 	var onClear: (() -> Void)?
 	/// A second way out, offered beside Try Again when it makes sense
@@ -368,17 +372,20 @@ final class AppActivityCenter: ObservableObject {
 	// MARK: Endings
 	
 	/// The app reached the end of its story in good shape. The card clears
-	/// itself a moment later.
-	func done(_ id: String, note: String) {
+	/// itself a moment later, leaving time to tap Open when there is one.
+	func done(_ id: String, note: String, onOpen: (() -> Void)? = nil) {
 		guard let activity = activity(for: id) else { return }
 		guard !activity.isSettled else { return }
+		// Library rows and the card's choice of app depend on what's still working
+		objectWillChange.send()
+		activity.onOpen = onOpen
 		activity.stage = .done(note)
 		activity.progress = nil
 		activity.progressNote = nil
 		activity.log.note(note)
 		
 		Task { @MainActor in
-			try? await Task.sleep(nanoseconds: 4_000_000_000)
+			try? await Task.sleep(nanoseconds: onOpen == nil ? 4_000_000_000 : 10_000_000_000)
 			guard case .done = activity.stage else { return }
 			self._remove(activity)
 		}
@@ -432,6 +439,7 @@ final class AppActivityCenter: ObservableObject {
 	func resume(_ activity: AppActivity) {
 		guard case .needsYou = activity.stage, let onContinue = activity.onContinue else { return }
 		activity.onContinue = nil
+		objectWillChange.send()
 		activity.stage = .preparing
 		onContinue()
 	}

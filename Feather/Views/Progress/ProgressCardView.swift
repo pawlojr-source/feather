@@ -85,6 +85,29 @@ private struct ProgressCardBody: View {
 					.buttonStyle(.borderedProminent)
 					.controlSize(.mini)
 				}
+			case .waiting, .installing:
+				if !activity.isCancelling {
+					Button {
+						InstallCoordinator.shared.cancel(activity)
+					} label: {
+						Text(.localized("Cancel"))
+							.font(.footnote.weight(.semibold))
+					}
+					.buttonStyle(.bordered)
+					.controlSize(.mini)
+				}
+			case .done:
+				if let onOpen = activity.onOpen {
+					Button {
+						onOpen()
+						_center.clear(activity)
+					} label: {
+						Text(.localized("Open"))
+							.font(.footnote.weight(.semibold))
+					}
+					.buttonStyle(.borderedProminent)
+					.controlSize(.mini)
+				}
 			default:
 				EmptyView()
 			}

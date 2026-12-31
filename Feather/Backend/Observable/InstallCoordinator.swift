@@ -31,6 +31,7 @@ final class InstallCoordinator: ObservableObject {
 	/// One install in flight: its view model, its server and its timers.
 	@MainActor
 	private final class _Attempt {
+		let activity: AppActivity
 		let viewModel: InstallerStatusViewModel
 		let installer: ServerInstaller?
 		var cancellables: [AnyCancellable] = []
@@ -40,12 +41,15 @@ final class InstallCoordinator: ObservableObject {
 		var lastMovement = Date()
 		/// Packaging is over; what follows depends on iOS or the network
 		var isPackaged = false
+		/// The person cancelled while packaging, which has to finish first
+		var isCancelled = false
 		/// The person was told that packaging is taking a while
 		var saidSlow = false
 		/// iOS reported some progress of its own
 		var hasStartedInstalling = false
 		
-		init(viewModel: InstallerStatusViewModel, installer: ServerInstaller?) {
+		init(activity: AppActivity, viewModel: InstallerStatusViewModel, installer: ServerInstaller?) {
+			self.activity = activity
 			self.viewModel = viewModel
 			self.installer = installer
 		}
@@ -98,6 +102,8 @@ final class InstallCoordinator: ObservableObject {
 	
 	private func _install(app: AppInfoPresentable, activity: AppActivity) {
 		let center = AppActivityCenter.shared
+		// cancelled just as its turn came
+		guard _isCurrent(activity) else { return }
 		guard _isAlive(app) else {
 			// deleted from the Library while it waited
 			center.remove(activity.id)
@@ -138,6 +144,8 @@ final class InstallCoordinator: ObservableObject {
 				InstallCheck.problems(appURL: appURL, usesFullyLocal: usesFullyLocal)
 			}.value
 			
+			// cancelled during the check
+			guard self._isCurrent(activity) else { return }
 			guard !problems.isEmpty else {
 				self._package(app: app, activity: activity)
 				return
@@ -153,15 +161,20 @@ final class InstallCoordinator: ObservableObject {
 		problems: [String],
 		needsSetup: Bool
 	) {
-		var message = problems.joined(separator: "\n\n")
+		var actions: [UIAlertAction] = []
 		if needsSetup {
-			message += "\n\n" + .localized("Finish setting up Fully Local first: Settings, Installation, Server & SSL.")
+			let uuid = app.uuid ?? ""
+			actions.append(UIAlertAction(title: .localized("Finish Setup"), style: .default) { _ in
+				Task { @MainActor in
+					self._finishSetup(uuid: uuid, activity: activity)
+				}
+			})
 		}
 		UIAlertController.showAlert(
 			title: .localized("This Might Not Install"),
-			message: message,
+			message: problems.joined(separator: "\n\n"),
 			style: .alert,
-			actions: [
+			actions: actions + [
 				UIAlertAction(title: .localized("Install Anyway"), style: .default) { _ in
 					Task { @MainActor in
 						self._package(app: app, activity: activity)
@@ -179,6 +192,95 @@ final class InstallCoordinator: ObservableObject {
 		)
 	}
 	
+	/// Opens the Installation settings. The app lets the next one go ahead, and
+	/// Continue on its card starts the install again.
+	private func _finishSetup(uuid: String, activity: AppActivity) {
+		guard _isCurrent(activity) else { return }
+		#if !targetEnvironment(macCatalyst)
+		BackgroundAudioManager.shared.stop()
+		#endif
+		let center = AppActivityCenter.shared
+		center.needsYou(
+			activity.id,
+			message: .localized("Finish setting up installation, then tap Continue.")
+		) { [weak self] in
+			self?.retryInstall(uuid: uuid)
+		}
+		center.releaseSignTurn(activity.id)
+		
+		let setup = NBNavigationView(.localized("Installation"), displayMode: .inline) {
+			InstallationView()
+				.toolbar {
+					NBToolbarButton(role: .close)
+				}
+		}
+		UIApplication.topViewController()?.present(UIHostingController(rootView: setup), animated: true)
+	}
+	
+	// MARK: Cancelling
+	
+	/// False once the card was cancelled or cleared
+	private func _isCurrent(_ activity: AppActivity) -> Bool {
+		AppActivityCenter.shared.activity(for: activity.id) === activity
+	}
+	
+	/// Cancel on the card. iOS never says when its own install prompt was
+	/// cancelled, so this is how the person lets the next app go ahead.
+	func cancel(_ activity: AppActivity) {
+		guard _isCurrent(activity) else { return }
+		switch activity.stage {
+		case .waiting:
+			// nothing has started; whatever is installing now isn't affected
+			AppActivityCenter.shared.remove(activity.id)
+		case .installing:
+			if let attempt = _attempt, attempt.activity !== activity {
+				// another app has the turn; this one hadn't started yet
+				AppActivityCenter.shared.remove(activity.id)
+				return
+			}
+			if let attempt = _attempt, !attempt.isPackaged {
+				// packaging can't be interrupted, so it keeps its turn until it's over
+				attempt.isCancelled = true
+				activity.isCancelling = true
+				activity.progress = nil
+				activity.progressNote = .localized("Cancelling")
+				activity.log.note("Cancelled; waiting for packaging to stop")
+				return
+			}
+			_endCancelled(activity)
+		default:
+			break
+		}
+	}
+	
+	private func _endCancelled(_ activity: AppActivity) {
+		var mayStillFinish = false
+		switch _attempt?.viewModel.status {
+		case .sendingPayload, .installing: mayStillFinish = true
+		default: break
+		}
+		let name = activity.name
+		
+		_attempt?.installer?.log.note("Cancelled in Quill")
+		_attempt?.poll?.cancel()
+		_attempt?.watchdog?.cancel()
+		_attempt = nil
+		webviewURL = nil
+		#if !targetEnvironment(macCatalyst)
+		BackgroundAudioManager.shared.stop()
+		#endif
+		InstalledAppTracker.shared.refresh()
+		// also passes the turn to the next app
+		AppActivityCenter.shared.remove(activity.id)
+		
+		if mayStillFinish {
+			UIAlertController.showAlertWithOk(
+				title: .localized("Stopped Waiting"),
+				message: .localized("iOS already has %@ and may still finish installing it. Check your Home Screen.", arguments: name)
+			)
+		}
+	}
+	
 	// MARK: The install itself
 	
 	/// A deleted app can't be installed; reading one that's gone would crash.
@@ -188,6 +290,7 @@ final class InstallCoordinator: ObservableObject {
 	}
 	
 	private func _package(app: AppInfoPresentable, activity: AppActivity) {
+		guard _isCurrent(activity) else { return }
 		guard _isAlive(app) else {
 			_fail(
 				activity,
@@ -220,7 +323,7 @@ final class InstallCoordinator: ObservableObject {
 			}
 		}
 		
-		let attempt = _Attempt(viewModel: viewModel, installer: installer)
+		let attempt = _Attempt(activity: activity, viewModel: viewModel, installer: installer)
 		_attempt = attempt
 		
 		// tell the card what each step of the install is called
@@ -259,6 +362,10 @@ final class InstallCoordinator: ObservableObject {
 				let packageUrl = try await handler.archive(compressed: false)
 				attempt.isPackaged = true
 				attempt.lastMovement = Date()
+				if attempt.isCancelled {
+					self._endCancelled(activity)
+					return
+				}
 				
 				if isIdevice {
 					let proxy = await InstallationProxy(viewModel: viewModel)
@@ -274,6 +381,10 @@ final class InstallCoordinator: ObservableObject {
 			} catch {
 				// a late error must not disturb whatever is installing by now
 				guard self._attempt === attempt else { return }
+				if attempt.isCancelled {
+					self._endCancelled(activity)
+					return
+				}
 				HeartbeatManager.shared.start(true)
 				self._fail(
 					activity,
@@ -364,7 +475,13 @@ final class InstallCoordinator: ObservableObject {
 			BackgroundAudioManager.shared.stop()
 			#endif
 			center.releaseSignTurn(activity.id)
-			center.done(activity.id, note: .localized("Installed"))
+			var onOpen: (() -> Void)?
+			if let identifier = snapshot.identifier {
+				onOpen = {
+					InstalledAppTracker.shared.open(identifier: identifier, uuid: snapshot.uuid)
+				}
+			}
+			center.done(activity.id, note: .localized("Installed"), onOpen: onOpen)
 			
 		case .broken(let error):
 			_fail(activity, attempt: attempt, appUUID: snapshot.uuid ?? "", message: error.localizedDescription)
@@ -372,7 +489,7 @@ final class InstallCoordinator: ObservableObject {
 	}
 	
 	private func _packageProgress(_ progress: Double, activity: AppActivity, attempt: _Attempt) {
-		guard case .none = attempt.viewModel.status else { return }
+		guard case .none = attempt.viewModel.status, !attempt.isCancelled else { return }
 		_moved(to: progress, activity: activity, attempt: attempt)
 		if attempt.saidSlow, Date().timeIntervalSince(attempt.lastMovement) < 1 {
 			attempt.saidSlow = false
@@ -418,7 +535,7 @@ final class InstallCoordinator: ObservableObject {
 				guard Date().timeIntervalSince(last) >= 120 else { continue }
 				
 				if !attempt.isPackaged {
-					if !attempt.saidSlow {
+					if !attempt.saidSlow, !attempt.isCancelled {
 						attempt.saidSlow = true
 						activity.progressNote = .localized("Taking longer than usual")
 						activity.log.note("Packaging is taking longer than usual")
