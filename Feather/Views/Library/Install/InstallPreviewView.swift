@@ -205,18 +205,22 @@ struct InstallPreviewView: View {
 				}
 				Button(.localized("OK"), role: .cancel) {}
 			} message: {
-				let relation = InstalledAppTracker.shared.relation(bundleID: app.identifier, version: app.version)
-				let extra: String
-				switch relation {
-				case .unknown, .older:
-					extra = " " + .localized("An older copy may already be installed. It may have been signed differently; iOS won't replace it, so it has to be deleted first, which erases its data.")
-				case .same:
-					extra = " " + .localized("The app may already be installed.")
-				default:
-					extra = ""
-				}
-				Text(verbatim: installer.log.verdict + extra)
+				Text(verbatim: _stallMessage)
 			}
+	}
+	
+	private var _stallMessage: String {
+		let relation = InstalledAppTracker.shared.relation(bundleID: app.identifier, version: app.version)
+		let extra: String
+		switch relation {
+		case .unknown, .older:
+			extra = " " + .localized("An older copy may already be installed. It may have been signed differently; iOS won't replace it, so it has to be deleted first, which erases its data.")
+		case .same:
+			extra = " " + .localized("The app may already be installed.")
+		default:
+			extra = ""
+		}
+		return installer.log.verdict + extra
 	}
 	
 	private func _problemsAlert() -> some View {

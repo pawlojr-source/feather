@@ -322,19 +322,11 @@ extension LibraryCellView {
 					}
 				}
 			} else {
-				let relation = installTracker.relation(bundleID: app.identifier, version: app.version)
-				let title: String
-				switch relation {
-				case .same: title = .localized("Open")
-				case .newer: title = .localized("Update")
-				case .older, .unknown: title = .localized("Install")
-				case .notInstalled: title = .localized("Sign")
-				}
 				Button {
 					_importedAction()
 				} label: {
 					FRExpirationPillView(
-						title: title,
+						title: _importedTitle,
 						revoked: false,
 						expiration: nil
 					)
@@ -346,5 +338,15 @@ extension LibraryCellView {
 	
 	private var _isUpdating: Bool {
 		app.uuid.map { _updater.busy.contains($0) } ?? false
+	}
+	
+	private var _importedTitle: String {
+		let relation = installTracker.relation(bundleID: app.identifier, version: app.version)
+		switch relation {
+		case .same: return .localized("Open")
+		case .newer: return .localized("Update")
+		case .older, .unknown: return .localized("Install")
+		case .notInstalled: return .localized("Sign")
+		}
 	}
 }
