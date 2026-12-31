@@ -34,7 +34,6 @@ struct SettingsView: View {
 	
 	@ViewBuilder
 	private var _signOptionsRow: some View {
-		let broken = _signingIssue != nil
 		Label {
 			VStack(alignment: .leading, spacing: 2) {
 				Text(.localized("Signing Options"))
@@ -45,12 +44,7 @@ struct SettingsView: View {
 				}
 			}
 		} icon: {
-			if broken {
-				Image(systemName: "exclamationmark.triangle.fill")
-					.foregroundColor(.red)
-			} else {
-				Image(systemName: "signature")
-			}
+			Image(systemName: "signature")
 		}
 	}
 
