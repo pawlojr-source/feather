@@ -19,6 +19,10 @@ struct CertificatesView: View {
 	@State private var _newNickname: String = ""
 	@ObservedObject private var _account = DeveloperAccount.shared
 	@State private var _isRenewing = false
+	@State private var _isSetupChoicePresenting = false
+	@State private var _didOfferSetup = false
+	@State private var _isLinkAccountPresenting = false
+	@State private var _isRestoringBackup = false
 
 	// MARK: Fetch
 	@FetchRequest(
@@ -85,6 +89,39 @@ struct CertificatesView: View {
 		.sheet(isPresented: $_isAddingPresenting) {
 			CertificatesAddView()
 				.presentationDetents([.medium])
+		}
+		.sheet(isPresented: $_isLinkAccountPresenting) {
+			NBNavigationView(.localized("Developer Account"), displayMode: .inline) {
+				DeveloperAccountView()
+					.toolbar {
+						NBToolbarButton(role: .close)
+					}
+			}
+		}
+		.fullScreenCover(isPresented: $_isRestoringBackup) {
+			BackupRestorePickerView()
+		}
+		.alert(.localized("Set Up Certificates"), isPresented: $_isSetupChoicePresenting) {
+			Button(.localized("Link Developer Account")) {
+				_isLinkAccountPresenting = true
+			}
+			Button(.localized("Add Certificate Files")) {
+				_isAddingPresenting = true
+			}
+			Button(.localized("Restore from Backup")) {
+				_isRestoringBackup = true
+			}
+			Button(.localized("Cancel"), role: .cancel) {}
+		} message: {
+			Text(.localized("Choose how you want to add a certificate."))
+		}
+		.onAppear {
+			Task { @MainActor in
+				try? await Task.sleep(nanoseconds: 300_000_000)
+				guard !_didOfferSetup, _certificates.isEmpty, !_account.isLinked else { return }
+				_didOfferSetup = true
+				_isSetupChoicePresenting = true
+			}
 		}
 		.alert(.localized("Change Nickname"), isPresented: $_isRenamingPresenting, presenting: _certToRename) { cert in
 			TextField(.localized("Nickname"), text: $_newNickname)
