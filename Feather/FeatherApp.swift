@@ -41,10 +41,20 @@ struct FeatherApp: App {
 			.onReceive(NotificationCenter.default.publisher(for: UIApplication.didBecomeActiveNotification)) { _ in
 				ExpiryReminders.refresh()
 			}
+			.onReceive(NotificationCenter.default.publisher(for: .secretHealthNeedsHelp)) { note in
+				guard let message = note.object as? String else { return }
+				DispatchQueue.main.async {
+					UIAlertController.showAlertWithOk(
+						title: .localized("Secrets and Reinstalling Quill"),
+						message: message
+					)
+				}
+			}
 			// dear god help me
 			.onAppear {
 				KeyboardDismissal.install()
 				QuillTheme.applyAppearance()
+				Task { await SecretHealth.shared.check() }
 			}
 		}
 	}

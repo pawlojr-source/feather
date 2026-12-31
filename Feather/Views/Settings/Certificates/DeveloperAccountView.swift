@@ -9,6 +9,7 @@ import NimbleViews
 // MARK: - View
 struct DeveloperAccountView: View {
 	@ObservedObject private var _account = DeveloperAccount.shared
+	@ObservedObject private var _secretHealth = SecretHealth.shared
 	
 	@State private var _keyID = ""
 	@State private var _issuerID = ""
@@ -36,6 +37,7 @@ struct DeveloperAccountView: View {
 				_stepsSection
 				_keySection
 			}
+			_secretsSection
 		}
 		.disabled(_isWorking)
 		.overlay {
@@ -67,7 +69,25 @@ struct DeveloperAccountView: View {
 			}
 		}
 	}
-	
+		
+	private var _secretsSection: some View {
+		Section {
+			Label {
+				VStack(alignment: .leading, spacing: 2) {
+					Text(.localized("Reinstalling Quill"))
+					Text(verbatim: _secretHealth.status.message ?? .localized("Checking whether secrets will survive reinstalling Quill…"))
+						.font(.footnote)
+						.foregroundColor(.secondary)
+				}
+			} icon: {
+				Image(systemName: _secretHealth.status.survival == .survives ? "checkmark.shield.fill" : "exclamationmark.shield.fill")
+					.foregroundColor(_secretHealth.status.survival == .survives ? .green : .orange)
+			}
+		} header: {
+			Text(.localized("Secrets"))
+		}
+	}
+
 	// MARK: Linking
 	
 	private var _stepsSection: some View {
