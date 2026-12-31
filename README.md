@@ -7,7 +7,7 @@
 <p align="center">
   <a href="LICENSE"><img src="https://img.shields.io/badge/license-GPL--3.0-orange" alt="License: GPL-3.0"></a>
   <img src="https://img.shields.io/badge/iOS%20%7C%20iPadOS-16%2B-orange" alt="iOS and iPadOS 16 or later">
-  <img src="https://img.shields.io/badge/version-0.9.0%20in%20testing-orange" alt="Version 0.9.0, in testing">
+  <img src="https://img.shields.io/badge/version-0.9%20in%20testing-orange" alt="Version 0.9, in testing">
 </p>
 
 Kwill signs `.ipa` files with your own Apple developer certificate and installs them without a computer. It's an independent, modified version of [Feather](https://github.com/claration/Feather), developed by Kewp.
@@ -60,6 +60,7 @@ Thank you to the developers and contributors whose open-source work made Kwill p
 - [Feather](https://github.com/claration/Feather) by claration, Asami and contributors: the app Kwill is based on
 - [idevice](https://github.com/jkcoxson/idevice) by jkcoxson: pairing and installing
 - [Zsign](https://github.com/zhlynn/zsign) by zhlynn: app signing
+- [LocalDevVPN](https://github.com/jkcoxson/LocalDevVPN) by the SideStore Team: the built-in VPN is based on it
 - [AltSourceKit](https://github.com/llsc12) by Lakhan Lothiyi: AltStore source support
 - [Vapor](https://github.com/vapor/vapor): the built-in install server
 - [Nuke](https://github.com/kean/Nuke): image loading

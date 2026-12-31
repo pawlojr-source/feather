@@ -40,7 +40,9 @@ struct SourceAppsView: View {
 	@State private var _searchText = ""
 
 	private var _navigationTitle: String {
-		if object.count == 1 {
+		if let project {
+			project.name
+		} else if object.count == 1 {
 			object[0].name ?? .localized("Unknown")
 		} else {
 			.localized("%lld Sources", arguments: object.count)
@@ -49,6 +51,8 @@ struct SourceAppsView: View {
 	
 	var object: [AltSource]
 	@ObservedObject var viewModel: SourcesViewModel
+	/// Shows only this GitHub project's apps
+	var project: GitHubSource.Project? = nil
 	@State private var _sourceContexts: [SourceRepositoryContext]?
 	
 	// MARK: Body
@@ -66,6 +70,11 @@ struct SourceAppsView: View {
 					onSelect: {self._selectedRoute = $0}
 				)
 				.ignoresSafeArea()
+			} else if !isLoading, project != nil {
+				Text(.localized("GitHub couldn't be checked for this project. Go back and pull down to try again."))
+					.multilineTextAlignment(.center)
+					.foregroundColor(.secondary)
+					.padding(40)
 			} else {
 				ProgressView()
 			}
@@ -100,7 +109,7 @@ struct SourceAppsView: View {
 					)
 					return
 				}
-				UIPasteboard.general.string = object.map {
+				UIPasteboard.general.string = project?.link ?? object.map {
 					$0.sourceURL!.absoluteString
 				}.joined(separator: "\n")
 				UIAlertController.showAlertWithOk(
@@ -145,7 +154,11 @@ struct SourceAppsView: View {
 		
 		Task {
 			let loadedSources = object.compactMap { source -> SourceRepositoryContext? in
-				guard let repository = viewModel.sources[source] else { return nil }
+				guard var repository = viewModel.sources[source] else { return nil }
+				if let project {
+					repository.apps.removeAll { !project.owns($0) }
+					guard !repository.apps.isEmpty else { return nil }
+				}
 				return SourceRepositoryContext(sourceURL: source.sourceURL, repository: repository)
 			}
 			_sourceContexts = loadedSources

@@ -1,0 +1,153 @@
+//
+//  KwillVPN.swift
+//  Kwill
+//
+
+import Foundation
+import NetworkExtension
+
+/// Kwill's own local VPN. It only leads back to this iPhone, and Kwill turns it on
+/// while it installs with On-Device or iDevice, so no other VPN app is needed.
+@MainActor
+final class KwillVPN: ObservableObject {
+	static let shared = KwillVPN()
+	
+	enum Failure: LocalizedError {
+		case unavailable
+		case didNotConnect
+		
+		var errorDescription: String? {
+			switch self {
+			case .unavailable:
+				.localized("This copy of Kwill was signed without its VPN.")
+			case .didNotConnect:
+				.localized("Kwill's VPN didn't connect. Another VPN may be in the way.")
+			}
+		}
+	}
+	
+	/// The extension's identifier, which changes along with Kwill's when it's signed
+	private static let _extensionID: String? = {
+		guard
+			let folder = Bundle.main.builtInPlugInsURL,
+			let info = NSDictionary(contentsOf: folder.appendingPathComponent("KwillTunnel.appex/Info.plist"))
+		else {
+			return nil
+		}
+		return info["CFBundleIdentifier"] as? String
+	}()
+	
+	/// Whether this copy has the VPN and was signed with Apple's permission to use it
+	static let isAvailable: Bool = {
+		guard
+			_extensionID != nil,
+			let url = Bundle.main.url(forResource: "embedded", withExtension: "mobileprovision"),
+			let granted = CertificateReader(url).decoded?.Entitlements?["com.apple.developer.networking.networkextension"]?.value as? [Any]
+		else {
+			return false
+		}
+		return granted.contains { ($0 as? String)?.hasPrefix("packet-tunnel-provider") == true }
+	}()
+	
+	/// Whether iOS was already asked to allow it
+	@Published private(set) var isAllowed = false
+	
+	private var _manager: NETunnelProviderManager?
+	private var _watcher: Task<Void, Never>?
+	
+	func refresh() async {
+		guard Self.isAvailable else { return }
+		let manager = try? await NETunnelProviderManager.loadAllFromPreferences().first
+		isAllowed = manager != nil
+	}
+	
+	/// Turns it on and waits until it's connected. The first time, iOS asks for permission.
+	func connect() async throws {
+		guard Self.isAvailable, let extensionID = Self._extensionID else { throw Failure.unavailable }
+		
+		let manager = try await _loadManager(for: extensionID)
+		_manager = manager
+		isAllowed = true
+		
+		if manager.connection.status != .connected {
+			try manager.connection.startVPNTunnel()
+			let giveUp = Date().addingTimeInterval(15)
+			while manager.connection.status != .connected {
+				guard Date() < giveUp else {
+					manager.connection.stopVPNTunnel()
+					throw Failure.didNotConnect
+				}
+				try await Task.sleep(nanoseconds: 200_000_000)
+			}
+		}
+		_turnOffWhenIdle()
+	}
+	
+	private func _loadManager(for extensionID: String) async throws -> NETunnelProviderManager {
+		let manager = try await NETunnelProviderManager.loadAllFromPreferences().first ?? NETunnelProviderManager()
+		let current = manager.protocolConfiguration as? NETunnelProviderProtocol
+		
+		// saving can ask for permission, so only do it when something is different
+		if current?.providerBundleIdentifier != extensionID || !manager.isEnabled {
+			let settings = NETunnelProviderProtocol()
+			settings.providerBundleIdentifier = extensionID
+			settings.serverAddress = .localized("This iPhone")
+			manager.protocolConfiguration = settings
+			manager.localizedDescription = "Kwill"
+			manager.isEnabled = true
+			try await manager.saveToPreferences()
+			// iOS refuses to start one that wasn't read again after saving
+			try await manager.loadFromPreferences()
+		}
+		return manager
+	}
+	
+	/// Turns it off and waits until it's really gone. iOS can't replace Kwill while this
+	/// is running, because it's part of Kwill. It may be left over from an earlier launch,
+	/// so this asks iOS instead of relying on `connect()` having been called.
+	func disconnect() async {
+		guard Self.isAvailable else { return }
+		_watcher?.cancel()
+		let saved = try? await NETunnelProviderManager.loadAllFromPreferences().first
+		guard let connection = (saved ?? _manager)?.connection else { return }
+		
+		connection.stopVPNTunnel()
+		let giveUp = Date().addingTimeInterval(5)
+		while connection.status != .disconnected, connection.status != .invalid, Date() < giveUp {
+			try? await Task.sleep(nanoseconds: 200_000_000)
+		}
+	}
+	
+	/// Closing Kwill in the middle of something leaves its VPN on, so this runs at launch.
+	func turnOffLeftover() async {
+		guard
+			Self.isAvailable,
+			let saved = try? await NETunnelProviderManager.loadAllFromPreferences().first,
+			_manager == nil,
+			saved.connection.status != .disconnected, saved.connection.status != .invalid
+		else {
+			return
+		}
+		_manager = saved
+		// waits first, in case something is about to install
+		_turnOffWhenIdle()
+	}
+	
+	/// Other VPNs can't run at the same time, so this one leaves when the work is done.
+	private func _turnOffWhenIdle() {
+		_watcher?.cancel()
+		_watcher = Task { @MainActor [weak self] in
+			var idleChecks = 0
+			while idleChecks < 3 {
+				try? await Task.sleep(nanoseconds: 5_000_000_000)
+				guard !Task.isCancelled else { return }
+				let isWorking = AppActivityCenter.shared.activities.contains { activity in
+					if case .needsYou = activity.stage { return false }
+					return !activity.isSettled
+				}
+				idleChecks = isWorking ? 0 : idleChecks + 1
+			}
+			self?._manager?.connection.stopVPNTunnel()
+		}
+	}
+}

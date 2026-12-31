@@ -49,7 +49,21 @@ enum KwillUpdate {
 		let certificates = Storage.shared.getAllCertificates().filter {
 			Storage.shared.getProvisionFileDecoded(for: $0)?.TeamIdentifier == own.TeamIdentifier
 		}
-		return ProfileMatcher.bestIndex(in: certificates, for: ownID).map { certificates[$0] }
+		// one that allows the VPN beats one that doesn't
+		let withVPN = certificates.filter {
+			Storage.shared.getProvisionFileDecoded(for: $0)?.Entitlements?["com.apple.developer.networking.networkextension"] != nil
+		}
+		return ProfileMatcher.bestIndex(in: withVPN, for: ownID).map { withVPN[$0] }
+			?? ProfileMatcher.bestIndex(in: certificates, for: ownID).map { certificates[$0] }
+	}
+	
+	/// Whether every part gets a profile with the permissions it needs
+	static func canSign(_ parts: [AppPart], with certificate: CertificatePair) -> Bool {
+		guard let profile = Storage.shared.getProvisionFileDecoded(for: certificate) else { return false }
+		return ExtensionSigning.match(parts, signedWith: certificate).missing.isEmpty
+			&& !parts.filter(\.isMain).contains {
+				ExtensionSigning.missingPermissions(for: $0, in: profile).contains(where: \.isEssential)
+			}
 	}
 	
 	// MARK: The file

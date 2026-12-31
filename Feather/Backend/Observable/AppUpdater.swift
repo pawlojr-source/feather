@@ -197,7 +197,80 @@ final class AppUpdater: ObservableObject {
 		if imported.identifier != KwillUpdate.ownID {
 			options.appIdentifier = KwillUpdate.ownID
 		}
-		_signInTurn(imported, uuid: uuid, for: job, activity: activity, options: options, certificate: certificate)
+		let baseOptions = options
+		
+		busy.insert(job.uuid)
+		Task { @MainActor in
+			guard let appURL = Storage.shared.getAppDirectory(for: imported) else {
+				self.busy.remove(job.uuid)
+				center.remove(activity.id)
+				return
+			}
+			let parts = await Task.detached { AppPart.all(in: appURL) }.value.map {
+				$0.renamed(from: imported.identifier ?? KwillUpdate.ownID, to: KwillUpdate.ownID)
+			}
+			let extensions = parts.filter { !$0.isMain }
+			let isReady = extensions.isEmpty || KwillUpdate.canSign(parts, with: certificate)
+			
+			@MainActor
+			func sign(with certificate: CertificatePair, keepsVPN: Bool) {
+				var chosen = baseOptions
+				if !keepsVPN {
+					chosen.removeFiles += extensions.map(\.path)
+				}
+				self._signInTurn(imported, uuid: uuid, for: job, activity: activity, options: chosen, certificate: certificate)
+			}
+			
+			guard !isReady else {
+				sign(with: certificate, keepsVPN: true)
+				return
+			}
+			guard DeveloperAccount.shared.isLinked else {
+				// a VPN without a profile would keep iOS from installing Kwill at all
+				sign(with: certificate, keepsVPN: false)
+				return
+			}
+			
+			self._askAboutVPN(activity: activity) { wantsVPN in
+				guard wantsVPN else {
+					sign(with: certificate, keepsVPN: false)
+					return
+				}
+				center.signing(activity.id)
+				Task { @MainActor in
+					do {
+						try await DeveloperAccount.shared.createProfiles(for: parts, signedWith: certificate)
+						guard let made = KwillUpdate.certificate, KwillUpdate.canSign(parts, with: made) else {
+							throw KwillVPN.Failure.unavailable
+						}
+						sign(with: made, keepsVPN: true)
+					} catch {
+						self.busy.remove(job.uuid)
+						center.failed(activity.id, message: error.localizedDescription) { [weak self] in
+							self?._retrySign(uuid: uuid, job: job, didSearch: true)
+						}
+					}
+				}
+			}
+		}
+	}
+	
+	private func _askAboutVPN(activity: AppActivity, then answer: @escaping @MainActor (Bool) -> Void) {
+		AppActivityCenter.shared.needsYou(
+			activity.id,
+			message: .localized("Kwill's VPN needs two profiles.")
+		) { [weak self, weak activity] in
+			guard let activity else { return }
+			self?._askAboutVPN(activity: activity, then: answer)
+		}
+		let alert = UIAlertController(
+			title: .localized("Set Up Kwill's VPN?"),
+			message: .localized("This version has its own VPN, so installing doesn't need another app. Kwill can make the two profiles it needs on your developer account."),
+			preferredStyle: .alert
+		)
+		alert.addAction(UIAlertAction(title: .localized("Set Up"), style: .default) { _ in answer(true) })
+		alert.addAction(UIAlertAction(title: .localized("Update Without It"), style: .default) { _ in answer(false) })
+		UIApplication.topViewController()?.present(alert, animated: true)
 	}
 	
 	/// For apps that are ready to sign, with everything already decided
@@ -856,6 +929,32 @@ final class AppUpdater: ObservableObject {
 	}
 	
 	/// The old version stays until iOS has the new one.
+	/// Kwill can't clean up after its own update, because iOS closes it for that. Once it
+	/// opens again, only the copy that's running belongs in the Library.
+	func removeOldKwillCopies() {
+		let ownID = KwillUpdate.ownID
+		let copies = Storage.shared.getAllSigned().filter { $0.identifier == ownID }
+		guard let current = copies.first(where: { InstalledAppTracker.shared.isInstalled(uuid: $0.uuid) }) else { return }
+		
+		// a newer one that isn't installed yet stays
+		for copy in copies where copy.uuid != current.uuid && !_isInUse(copy.uuid) {
+			let isOlder = (copy.date ?? .distantPast) < (current.date ?? .distantPast)
+			if isOlder || KwillUpdate.buildNumber(of: copy) == KwillUpdate.build {
+				Storage.shared.deleteApp(for: copy)
+			}
+		}
+		for copy in Storage.shared.getAllImported() where copy.identifier == ownID && !_isInUse(copy.uuid) {
+			if KwillUpdate.buildNumber(of: copy) == KwillUpdate.build {
+				Storage.shared.deleteApp(for: copy)
+			}
+		}
+	}
+	
+	private func _isInUse(_ uuid: String?) -> Bool {
+		guard let uuid else { return true }
+		return busy.contains(uuid) || AppActivityCenter.shared.activity(forAppUUID: uuid) != nil
+	}
+	
 	private func _removeReplaced() {
 		for (new, old) in _replaced where InstalledAppTracker.shared.isInstalled(uuid: new) {
 			_replaced[new] = nil

@@ -21,7 +21,7 @@ extension AboutView {
 
 // MARK: - View
 struct AboutView: View {
-	private let _githubUrl = "https://github.com/pawlojr-source/quill"
+	private let _githubUrl = "https://github.com/pawlojr-source/kwill"
 	
 	private let _developer = CreditsModel(
 		name: "Kewp",
@@ -34,6 +34,7 @@ struct AboutView: View {
 		.init(name: "Feather", desc: .localized("Original app · claration, Asami"), github: "claration/Feather"),
 		.init(name: "idevice", desc: .localized("Installing · jkcoxson"), github: "jkcoxson/idevice"),
 		.init(name: "zsign", desc: .localized("Signing · zhlynn"), github: "zhlynn/zsign"),
+		.init(name: "LocalDevVPN", desc: .localized("Built-in VPN · SideStore Team"), github: "jkcoxson/LocalDevVPN"),
 		.init(name: "Lakhan Lothiyi", desc: .localized("AltStore Repositories"), github: "llsc12"),
 	]
 	
