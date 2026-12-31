@@ -4,6 +4,7 @@
 //
 
 import SwiftUI
+import UIKit
 import NimbleViews
 
 // MARK: - View
@@ -16,6 +17,7 @@ struct CreateCertificateView: View {
 	@State private var _password = ""
 	@State private var _repeated = ""
 	@State private var _isWorking = false
+	@State private var _focusRepeat = false
 	
 	private var _isReady: Bool {
 		!_password.isEmpty && _password == _repeated && !_isWorking
@@ -41,8 +43,31 @@ struct CreateCertificateView: View {
 				}
 				
 				Section {
-					PasswordField(text: $_password, placeholder: .localized("Password"))
-					PasswordField(text: $_repeated, placeholder: .localized("Repeat Password"), status: _repeatStatus)
+					PasswordField(
+						text: $_password,
+						placeholder: .localized("Password"),
+						autoFocus: true,
+						onSubmit: {
+							if !_password.isEmpty {
+								_focusRepeat = true
+							} else {
+								UIApplication.shared.sendAction(#selector(UIResponder.resignFirstResponder), to: nil, from: nil, for: nil)
+							}
+						}
+					)
+					PasswordField(
+						text: $_repeated,
+						placeholder: .localized("Repeat Password"),
+						status: _repeatStatus,
+						autoFocus: _focusRepeat,
+						onSubmit: {
+							if _isReady {
+								_create()
+							} else {
+								UIApplication.shared.sendAction(#selector(UIResponder.resignFirstResponder), to: nil, from: nil, for: nil)
+							}
+						}
+					)
 				} footer: {
 					Text(verbatim: .localized("This protects the .p12 file. Quill remembers it, but you'll need it to use the file anywhere else."))
 				}

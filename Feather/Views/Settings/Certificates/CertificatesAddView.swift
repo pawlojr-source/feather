@@ -6,6 +6,7 @@
 //
 
 import SwiftUI
+import UIKit
 import NimbleViews
 import UniformTypeIdentifiers
 
@@ -92,7 +93,18 @@ struct CertificatesAddView: View {
 				}
 				if _savedP12 == nil {
 					NBSection(.localized("Password")) {
-						PasswordField(text: $_p12Password, placeholder: .localized("Enter Password"), status: _passwordStatus)
+						PasswordField(
+							text: $_p12Password,
+							placeholder: .localized("Enter Password"),
+							status: _passwordStatus,
+							onSubmit: {
+								if _isVerified {
+									_saveCertificate()
+								} else {
+									UIApplication.shared.sendAction(#selector(UIResponder.resignFirstResponder), to: nil, from: nil, for: nil)
+								}
+							}
+						)
 					} footer: {
 						Text(.localized("Enter the password associated with the private key. Leave it blank if there's no password required."))
 					}

@@ -4,6 +4,7 @@
 //
 
 import SwiftUI
+import UIKit
 import NimbleViews
 
 // MARK: - View
@@ -43,7 +44,18 @@ struct ImportP12View: View {
 							}
 						}
 					}
-					PasswordField(text: $_password, placeholder: .localized("Enter Password"), status: _passwordStatus)
+					PasswordField(
+						text: $_password,
+						placeholder: .localized("Enter Password"),
+						status: _passwordStatus,
+						onSubmit: {
+							if _isVerified {
+								_import()
+							} else {
+								UIApplication.shared.sendAction(#selector(UIResponder.resignFirstResponder), to: nil, from: nil, for: nil)
+							}
+						}
+					)
 				} footer: {
 					Text(verbatim: .localized("Use the .p12 your profiles were made with. Quill can then use the profiles on your account without you importing them."))
 				}
