@@ -37,6 +37,11 @@ struct SigningView: View {
 	@State private var _isFilePickerPresenting = false
 	@State private var _isImagePickerPresenting = false
 	@State private var _isSigning = false
+	/// The app and its extensions, as they were imported
+	@State private var _parts: [AppPart]?
+	@State private var _info: [String: Any] = [:]
+	@State private var _check: AppCheck?
+	@State private var _isCreatingProfiles = false
 	@State private var _selectedPhoto: PhotosPickerItem? = nil
 	@State var appIcon: UIImage?
 	
@@ -80,6 +85,7 @@ struct SigningView: View {
 			Form {
 				_customizationOptions(for: app)
 				_cert()
+				_checkSection()
 				_customizationProperties(for: app)
 				
 				// horrible
@@ -151,6 +157,9 @@ struct SigningView: View {
 			}
 			.disabled(_isSigning)
 			.animation(.smooth, value: _isSigning)
+		}
+		.task(id: _checkID) {
+			await _runCheck()
 		}
 		.onChange(of: _temporaryOptions.appIdentifier) { identifier in
 			_selectMatchingCertificate(for: identifier ?? app.identifier)
@@ -402,6 +411,146 @@ extension SigningView {
 	}
 }
 
+// MARK: - Extension: View (check)
+extension SigningView {
+	/// Changes with everything that could change the answer
+	private var _checkID: String {
+		[
+			_temporaryOptions.appIdentifier ?? "",
+			_selectedCert()?.uuid ?? "",
+			"\(certificates.count)",
+			_certificateProblem ?? "",
+			_temporaryOptions.removeFiles.sorted().joined(separator: ","),
+			_temporaryOptions.minimumAppRequirement.rawValue,
+			"\(_temporaryOptions.signingOption)"
+		].joined(separator: "|")
+	}
+	
+	private func _runCheck() async {
+		guard _temporaryOptions.signingOption == .default else {
+			_check = nil
+			return
+		}
+		if _parts == nil, let url = Storage.shared.getAppDirectory(for: app) {
+			let found = await Task.detached { AppPart.all(in: url) }.value
+			guard !Task.isCancelled else { return }
+			_parts = found
+			_info = NSDictionary(contentsOf: url.appendingPathComponent("Info.plist")) as? [String: Any] ?? [:]
+		}
+		guard let parts = _parts, !parts.isEmpty else { return }
+		
+		let removed = Set(_temporaryOptions.removeFiles)
+		let original = parts.first(where: \.isMain)?.bundleID ?? ""
+		let identifier = _temporaryOptions.appIdentifier ?? original
+		_check = AppCheck.run(
+			parts
+				.filter { !removed.contains($0.path) }
+				.map { $0.renamed(from: original, to: identifier) },
+			info: _info,
+			// one that doesn't fit the app at all has to be dealt with first
+			certificate: _certificateProblem == nil ? _selectedCert() : nil,
+			ignoresMinimum: _temporaryOptions.minimumAppRequirement != .default
+		)
+	}
+	
+	@ViewBuilder
+	private func _checkSection() -> some View {
+		if let check = _check, _selectedCert() != nil {
+			NBSection(.localized("Will It Work?")) {
+				if check.findings.isEmpty, _certificateProblem == nil {
+					Label(.localized("Everything looks good"), systemImage: "checkmark.circle.fill")
+						.foregroundColor(.green)
+				}
+				ForEach(check.findings) { finding in
+					Label {
+						VStack(alignment: .leading, spacing: 2) {
+							Text(verbatim: finding.title)
+							Text(verbatim: finding.detail)
+								.font(.footnote)
+								.foregroundColor(.secondary)
+						}
+					} icon: {
+						_icon(for: finding.level)
+					}
+				}
+				if !check.needsProfiles.isEmpty {
+					if _account.isLinked {
+						Button {
+							_confirmProfiles(for: check.needsProfiles)
+						} label: {
+							HStack {
+								Label(.localized("Set Up Profiles"), systemImage: "wand.and.stars")
+								if _isCreatingProfiles {
+									Spacer()
+									ProgressView()
+								}
+							}
+						}
+						.disabled(_isCreatingProfiles)
+					} else {
+						Text(.localized("Link your developer account and Quill can make the profiles, or add your own in Certificates."))
+							.font(.footnote)
+							.foregroundColor(.secondary)
+					}
+				}
+				if !check.missingExtensions.isEmpty {
+					Button(.localized("Remove These Extensions"), systemImage: "minus.circle") {
+						_temporaryOptions.removeFiles += check.missingExtensions.map(\.path)
+					}
+				}
+			}
+		}
+	}
+	
+	@ViewBuilder
+	private func _icon(for level: AppCheck.Finding.Level) -> some View {
+		switch level {
+		case .blocker:
+			Image(systemName: "xmark.octagon.fill").foregroundColor(.red)
+		case .warning:
+			Image(systemName: "exclamationmark.triangle.fill").foregroundColor(.orange)
+		case .note:
+			Image(systemName: "info.circle.fill").foregroundColor(.secondary)
+		}
+	}
+	
+	private func _confirmProfiles(for parts: [AppPart]) {
+		UIAlertController.showAlertWithCancel(
+			title: String.localized("Set Up Profiles?"),
+			message: String.localized("Quill will add these to your Apple developer account, with the permissions they need:")
+				+ "\n\n" + parts.map(\.bundleID).joined(separator: "\n"),
+			actions: [
+				UIAlertAction(title: String.localized("Set Up"), style: .default) { _ in
+					_createProfiles(for: parts)
+				}
+			]
+		)
+	}
+	
+	private func _createProfiles(for parts: [AppPart]) {
+		_isCreatingProfiles = true
+		Task { @MainActor in
+			defer { _isCreatingProfiles = false }
+			do {
+				if parts.contains(where: \.isMain) {
+					// the app's own new profile is picked once it shows up in the list
+					_didChooseCertificate = false
+				}
+				try await _account.createProfiles(for: parts, signedWith: _selectedCert())
+			} catch DeveloperAccount.Failure.noCertificate {
+				_lookup = .needsP12
+				_isCreatingCertificate = true
+			} catch {
+				UIAlertController.showAlertWithOk(
+					title: String.localized("Couldn't Set Up the Profiles"),
+					message: error.localizedDescription,
+					copyable: true
+				)
+			}
+		}
+	}
+}
+
 // MARK: - Extension: View (import)
 extension SigningView {
 	/// Picks the certificate that covers the app, unless one was chosen by hand
@@ -519,7 +668,28 @@ extension SigningView {
 			return
 		}
 		
-		if let problem = _certificateProblem {
+		if let blocker = _check?.blocker {
+			guard blocker.id != "encrypted" else {
+				UIAlertController.showAlertWithOk(title: blocker.title, message: blocker.detail)
+				return
+			}
+			UIAlertController.showAlertWithCancel(
+				title: blocker.title,
+				message: blocker.detail,
+				actions: [
+					UIAlertAction(title: String.localized("Sign Anyway"), style: .default) { _ in
+						_sign()
+					}
+				]
+			)
+			return
+		}
+		let extensions = _check?.missingExtensions ?? []
+		let extensionProblem: String? = extensions.isEmpty ? nil : .localized(
+			"These parts need a profile of their own: %@. Set up profiles or remove them first.",
+			arguments: extensions.map(\.name).joined(separator: ", ")
+		)
+		if let problem = _certificateProblem ?? extensionProblem {
 			UIAlertController.showAlertWithCancel(
 				title: String.localized("This Might Not Install"),
 				message: problem,

@@ -297,6 +297,26 @@ final class AppUpdater: ObservableObject {
 		
 		// one app signs at a time; the card shows whose turn it is
 		Task { @MainActor in
+			if let appURL = Storage.shared.getAppDirectory(for: imported) {
+				let removed = Set(options.removeFiles)
+				let original = imported.identifier ?? identifier
+				let parts = await Task.detached { AppPart.all(in: appURL) }.value
+					.filter { !removed.contains($0.path) }
+					.map { $0.renamed(from: original, to: identifier) }
+				let missing = ExtensionSigning.match(parts, signedWith: certificate).missing
+				guard missing.isEmpty else {
+					self._askToSign(
+						uuid,
+						for: job,
+						activity: activity,
+						message: .localized(
+							"Part of this app needs a profile of its own: %@. Open Library to set it up.",
+							arguments: missing.map(\.name).joined(separator: ", ")
+						)
+					)
+					return
+				}
+			}
 			guard
 				await AppActivityCenter.shared.acquireSignTurn(activity.id),
 				AppActivityCenter.shared.activity(for: activity.id) === activity

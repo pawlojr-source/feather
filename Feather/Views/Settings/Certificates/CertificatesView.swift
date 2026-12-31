@@ -262,7 +262,7 @@ extension CertificatesView {
 		if
 			_account.isLinked,
 			_bindingSelectedCert == nil,
-			Storage.shared.getProvisionFileDecoded(for: cert)?.appIDPattern?.hasSuffix("*") == true
+			Storage.shared.getProvisionFileDecoded(for: cert)?.appIDPattern != nil
 		{
 			Button(String.localized("Renew Profile"), systemImage: "arrow.clockwise") {
 				_confirmRenewal(of: cert)

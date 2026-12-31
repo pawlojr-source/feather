@@ -110,8 +110,21 @@ final class SigningHandler: NSObject {
 		
 		if
 			_options.signingOption == .default,
-			appCertificate != nil
+			let certificate = appCertificate
 		{
+			let parts = AppPart.all(in: movedAppPath)
+			guard !parts.contains(where: { $0.info?.isEncrypted == true }) else {
+				throw SigningFileHandlerError.appLocked
+			}
+			for part in parts where !part.isMain {
+				// one left from an earlier signing would be the wrong one now
+				try _fileManager.removeFileIfNeeded(
+					at: movedAppPath.appendingPathComponent(part.path).appendingPathComponent("embedded.mobileprovision")
+				)
+			}
+			handler.nestedProvisions = await MainActor.run {
+				ExtensionSigning.match(parts, signedWith: certificate).profiles.mapValues(\.path)
+			}
 			try await handler.sign()
 //		} else if _options.signingOption == .adhoc {
 //			try await handler.adhocSign()
@@ -460,6 +473,7 @@ enum SigningFileHandlerError: Error, LocalizedError {
 	case missingCertifcate
 	case disinjectFailed
 	case signFailed
+	case appLocked
 	
 	var errorDescription: String? {
 		switch self {
@@ -468,6 +482,7 @@ enum SigningFileHandlerError: Error, LocalizedError {
 		case .missingCertifcate: "No certificate was specified."
 		case .disinjectFailed: "Removing mach-O load paths failed."
 		case .signFailed: "Signing failed."
+		case .appLocked: .localized("This copy is still locked by the App Store, so it can't be signed.")
 		}
 	}
 }

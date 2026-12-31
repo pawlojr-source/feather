@@ -44,6 +44,7 @@ final class DeveloperAccount: ObservableObject {
 		case notOnAccount
 		case noDevices
 		case badIdentifier(String)
+		case identifierTaken(String)
 		case certificateEnding(Date)
 		
 		var errorDescription: String? {
@@ -58,6 +59,8 @@ final class DeveloperAccount: ObservableObject {
 				.localized("There are no iPhones or iPads on this account. Register this one on Apple's developer site first.")
 			case .badIdentifier(let identifier):
 				.localized("Quill can't make a wildcard for %@.", arguments: identifier)
+			case .identifierTaken(let identifier):
+				.localized("Apple says %@ already belongs to someone else. Change the app's identifier to one of your own, then try again.", arguments: identifier)
 			case .certificateEnding(let date):
 				.localized(
 					"The certificate itself runs out on %@, so a new profile wouldn't last any longer. Create a new certificate first.",
@@ -340,10 +343,89 @@ final class DeveloperAccount: ObservableObject {
 		let certificate: Certificate
 	}
 	
+	/// The certificate in a saved .p12, the way profiles list it
+	static func certificateData(of pair: CertificatePair) -> Data? {
+		guard let uuid = pair.uuid else { return nil }
+		if let known = _certificateData[uuid] { return known }
+		guard
+			let url = Storage.shared.getFile(.certificate, from: pair),
+			let certificate = SavedP12.certificate(at: url, password: pair.password ?? "")
+		else {
+			return nil
+		}
+		let data = SecCertificateCopyData(certificate) as Data
+		_certificateData[uuid] = data
+		return data
+	}
+	
+	private static var _certificateData: [String: Data] = [:]
+	
+	/// Makes a profile for each part of an app that needs its own, with the permissions
+	/// it uses, and adds them to Quill's certificates.
+	/// - Parameter pair: The certificate the app is signed with. All parts have to share it.
+	func createProfiles(for parts: [AppPart], signedWith pair: CertificatePair?) async throws {
+		let all = _matches(
+			SavedP12.all().map { (url: $0.url, password: $0.password) },
+			on: try await _api().list("certificates")
+		)
+		let certificate: Certificate
+		if parts.contains(where: \.isMain) {
+			// the app gets a new profile too, so any certificate will do
+			let current = pair.flatMap { Self.certificateData(of: $0) }
+			guard let best = all.first(where: { $0.data == current }) ?? all.max(by: { $0.expiration < $1.expiration }) else {
+				throw Failure.noCertificate
+			}
+			certificate = best
+		} else {
+			guard let data = pair.flatMap({ Self.certificateData(of: $0) }), let same = all.first(where: { $0.data == data }) else {
+				throw Failure.notOnAccount
+			}
+			certificate = same
+		}
+		
+		for part in parts {
+			// the account may already have the right one
+			if !_hasProfile(for: part, with: certificate) {
+				_ = try? await addExistingProfile(for: part.bundleID, pattern: part.bundleID)
+			}
+			guard !_hasProfile(for: part, with: certificate) else { continue }
+			
+			let capabilities = AppPermission.used(by: part).compactMap(\.capability)
+			do {
+				try await _makeProfile(for: part.bundleID, capabilities: capabilities, with: certificate)
+			} catch DeveloperAPI.Failure.refused(let reason) where reason.localizedCaseInsensitiveContains("not available") {
+				throw Failure.identifierTaken(part.bundleID)
+			}
+		}
+	}
+	
+	/// Whether Quill has a profile made for exactly this part, with everything it can't do without
+	private func _hasProfile(for part: AppPart, with certificate: Certificate) -> Bool {
+		Storage.shared.getAllCertificates().contains { pair in
+			guard
+				!pair.revoked,
+				let profile = Storage.shared.getProvisionFileDecoded(for: pair),
+				profile.ExpirationDate > Date(),
+				profile.appIDPattern == part.bundleID,
+				profile.DeveloperCertificates?.contains(certificate.data) == true
+			else {
+				return false
+			}
+			return !ExtensionSigning.missingPermissions(for: part, in: profile).contains(where: \.isEssential)
+		}
+	}
+	
 	/// Makes a profile for a wildcard such as "abc.*" and adds it to Quill's certificates.
 	func createProfile(for wildcard: String) async throws {
+		try await _makeProfile(for: wildcard, with: try await self.certificate())
+	}
+	
+	private func _makeProfile(
+		for wildcard: String,
+		capabilities: [String] = [],
+		with certificate: Certificate
+	) async throws {
 		let api = try _api()
-		let certificate = try await self.certificate()
 		
 		let devices = try await api.list("devices", ["filter[platform]": "IOS", "filter[status]": "ENABLED"])
 			.filter { ["IPHONE", "IPAD", "IPOD"].contains($0.string("deviceClass") ?? "IPHONE") }
@@ -362,6 +444,20 @@ final class DeveloperAccount: ObservableObject {
 				"bundleIds",
 				attributes: ["identifier": wildcard, "name": "Quill \(label)", "platform": "IOS"]
 			)
+		}
+		
+		// one that's on already is refused, which is fine; the profile shows what counts
+		var refusal: Error?
+		for capability in capabilities {
+			do {
+				_ = try await api.create(
+					"bundleIdCapabilities",
+					attributes: ["capabilityType": capability],
+					relationships: ["bundleId": ["data": ["type": "bundleIds", "id": bundleID.id]]]
+				)
+			} catch {
+				refusal = error
+			}
 		}
 		
 		let formatter = DateFormatter()
@@ -386,14 +482,21 @@ final class DeveloperAccount: ObservableObject {
 			throw DeveloperAPI.Failure.unreadable
 		}
 		
+		if let refusal, let made = CertificateReader.decode(content) {
+			let granted = Set((made.Entitlements ?? [:]).keys)
+			let isComplete = AppPermission.all
+				.filter { $0.isEssential && capabilities.contains($0.capability ?? "") }
+				.allSatisfy { granted.contains($0.key) }
+			guard isComplete else { throw refusal }
+		}
+		
 		try await _add(content, name: name, with: certificate)
 	}
 	
 	/// Makes a fresh profile for the same apps an existing one covers.
 	func renew(_ pair: CertificatePair) async throws {
 		guard
-			let pattern = Storage.shared.getProvisionFileDecoded(for: pair)?.appIDPattern,
-			pattern.hasSuffix("*")
+			let pattern = Storage.shared.getProvisionFileDecoded(for: pair)?.appIDPattern
 		else {
 			throw Failure.badIdentifier(pair.nickname ?? "")
 		}

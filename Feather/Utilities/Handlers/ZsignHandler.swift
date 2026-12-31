@@ -11,6 +11,8 @@ import UIKit
 
 final class ZsignHandler {
 	var hadError: Error?
+	/// Profiles for extensions, by their path in the app
+	var nestedProvisions: [String: String] = [:]
 	
 	private var _appUrl: URL
 	private var _options: Options
@@ -58,6 +60,7 @@ final class ZsignHandler {
 			p12Password: cert.password ?? "",
 			entitlementsPath: _options.appEntitlementsFile?.path ?? "",
 			removeProvision: !_options.removeProvisioning,
+			nestedProvisions: nestedProvisions,
 			completion: { _, error in
 				self.hadError = error
 			}
