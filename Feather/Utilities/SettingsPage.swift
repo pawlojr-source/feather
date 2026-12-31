@@ -15,7 +15,7 @@ enum SettingsPage: String {
 	case certificateTrust = "prefs:root=General&path=About/CERT_TRUST_SETTINGS"
 	
 	/// Adds the "Install Signing Profile" shortcut
-	static let shortcutURL = URL(string: "https://www.icloud.com/shortcuts/53af1500a5114602b70d1f376a70c528")!
+	static let shortcutURL = URL(string: "https://www.icloud.com/shortcuts/fc9111b79a504a5ba4edb55c7f1ff0cd")!
 	
 	/// Runs the shortcut, which opens the link it's given
 	@MainActor
