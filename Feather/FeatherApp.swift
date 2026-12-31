@@ -43,6 +43,7 @@ struct FeatherApp: App {
 			}
 			// dear god help me
 			.onAppear {
+				KeyboardDismissal.install()
 				if let style = UIUserInterfaceStyle(rawValue: UserDefaults.standard.integer(forKey: "Feather.userInterfaceStyle")) {
 					UIApplication.topViewController()?.view.window?.overrideUserInterfaceStyle = style
 				}
