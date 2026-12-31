@@ -14,12 +14,14 @@ struct LibraryView: View {
 	@StateObject var downloadManager = DownloadManager.shared
 	@StateObject var updateManager = UpdateManager.shared
 	@ObservedObject private var _installTracker = InstalledAppTracker.shared
+	@ObservedObject private var _readiness = QuillReadiness.shared
 	
 	@State private var _selectedInfoAppPresenting: AnyApp?
 	@State private var _selectedSigningAppPresenting: AnyApp?
 	@State private var _selectedInstallAppPresenting: AnyApp?
 	@State private var _isImportingPresenting = false
 	@State private var _isRestoringBackup = false
+	@State private var _fixIssue: QuillReadinessIssue?
 	@State private var _isAwaitingImport = false
 	@State private var _isDownloadingPresenting = false
 	@State private var _alertDownloadString: String = "" // for _isDownloadingPresenting
@@ -174,6 +176,41 @@ struct LibraryView: View {
 				}
 			}
 			.environment(\.editMode, $_editMode)
+			.overlay(alignment: .top) {
+				if !_readiness.isReady || DownloadManager.shared.waitingImportCount > 0 {
+					Button {
+						if let issue = _readiness.issues.first {
+							_fixIssue = issue
+						} else if _readiness.isReady, DownloadManager.shared.waitingImportCount > 0 {
+							DownloadManager.shared.resumeWaitingImports()
+						}
+					} label: {
+						HStack(spacing: 10) {
+							Image(systemName: (_readiness.isReady ? "tray.and.arrow.down.fill" : "exclamationmark.triangle.fill"))
+								.foregroundColor(_readiness.isReady ? .accentColor : .red)
+							VStack(alignment: .leading, spacing: 2) {
+								Text(_readiness.isReady ? .localized("Download Waiting") : .localized("Quill Isn't Ready"))
+									.font(.subheadline.weight(.semibold))
+								Text(verbatim: _readiness.isReady
+									? .localized("Tap to continue the kept download.")
+									: (_readiness.issues.first?.message ?? ""))
+									.font(.footnote)
+									.foregroundColor(.secondary)
+									.lineLimit(2)
+							}
+							Spacer(minLength: 0)
+						}
+						.padding(12)
+						.background(.regularMaterial, in: RoundedRectangle(cornerRadius: 16, style: .continuous))
+						.padding(.horizontal)
+						.padding(.top, 8)
+					}
+					.buttonStyle(.plain)
+				}
+			}
+			.sheet(item: $_fixIssue) { issue in
+				QuillFixView(issue: issue)
+			}
 			.sheet(item: $_selectedInfoAppPresenting) { app in
 				LibraryInfoView(app: app.base)
 			}

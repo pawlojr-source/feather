@@ -221,6 +221,7 @@ final class DeveloperAccount: ObservableObject {
 		try data.write(to: Self._importedP12URL, options: [.atomic, .completeFileProtection])
 		try SecretStore.save(Data(password.utf8), as: Self._importedPasswordName)
 		_syncBackup(Self._importedP12URL, as: Self._importedP12Name)
+		QuillReadiness.shared.refresh()
 	}
 	
 	/// Makes a new certificate on the account and keeps it as a .p12 with this password.
@@ -248,6 +249,7 @@ final class DeveloperAccount: ObservableObject {
 		try p12.write(to: Self._p12URL, options: [.atomic, .completeFileProtection])
 		try SecretStore.save(Data(password.utf8), as: Self._passwordName)
 		_syncBackup(Self._p12URL, as: Self._p12Name)
+		QuillReadiness.shared.refresh()
 	}
 	
 	// MARK: Profiles

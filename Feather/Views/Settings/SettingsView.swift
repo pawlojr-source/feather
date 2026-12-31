@@ -11,23 +11,80 @@ import UIKit
 
 // MARK: - View
 struct SettingsView: View {
+	@ObservedObject private var _readiness = QuillReadiness.shared
+		
+	private var _signingIssue: QuillReadinessIssue? {
+		_readiness.issues.first(where: { $0.kind == .signing })
+	}
+	
+	@ViewBuilder
+	private func _iconRow(title: String, systemImage: String, fix: QuillReadinessIssue.Fix) -> some View {
+		let broken = _readiness.issues.contains(where: { $0.fix == fix })
+		Label {
+			Text(verbatim: title)
+		} icon: {
+			if broken {
+				Image(systemName: "exclamationmark.triangle.fill")
+					.foregroundColor(.red)
+			} else {
+				Image(systemName: systemImage)
+			}
+		}
+	}
+	
+	@ViewBuilder
+	private var _signOptionsRow: some View {
+		let broken = _signingIssue != nil
+		Label {
+			VStack(alignment: .leading, spacing: 2) {
+				Text(.localized("Signing Options"))
+				if let issue = _signingIssue {
+					Text(verbatim: issue.message)
+						.font(.footnote)
+						.foregroundColor(.secondary)
+				}
+			}
+		} icon: {
+			if broken {
+				Image(systemName: "exclamationmark.triangle.fill")
+					.foregroundColor(.red)
+			} else {
+				Image(systemName: "signature")
+			}
+		}
+	}
+
 	// MARK: Body
 	var body: some View {
 		NBNavigationView(.localized("Settings")) {
 			Form {
 				NBSection(.localized("Features")) {
 					NavigationLink(destination: InstallationView()) {
-						Label(.localized("Installation"), systemImage: "arrow.down.circle")
+						_iconRow(
+							title: .localized("Installation"),
+							systemImage: "arrow.down.circle",
+							fix: .installation
+						)
 					}
 					NavigationLink(destination: CertificatesView()) {
-						Label(.localized("Certificates"), systemImage: "checkmark.seal")
+						_iconRow(
+							title: .localized("Certificates"),
+							systemImage: "checkmark.seal",
+							fix: .certificates
+						)
 					}
 					NavigationLink(destination: DeveloperAccountView()) {
-						Label(String.localized("Developer Account"), systemImage: "person.badge.key")
+						_iconRow(
+							title: String.localized("Developer Account"),
+							systemImage: "person.badge.key",
+							fix: .developerAccount
+						)
 					}
 					NavigationLink(destination: ConfigurationView()) {
-						Label(.localized("Signing Options"), systemImage: "signature")
+						_signOptionsRow
 					}
+					.disabled(_signingIssue != nil)
+					.disabledAppearance(_signingIssue != nil)
 				}
 				
 				NBSection(.localized("Misc")) {

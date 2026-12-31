@@ -156,6 +156,11 @@ struct DeveloperAccountView: View {
 			Button(String.localized("Import .p12"), systemImage: "square.and.arrow.down") {
 				_isImportingP12 = true
 			}
+			if _certificate == nil {
+				Button(String.localized("I Already Have It"), systemImage: "checkmark.seal") {
+					_checkExistingP12()
+				}
+			}
 			Button(
 				_certificate == nil ? String.localized("Create Certificate") : String.localized("Create New Certificate"),
 				systemImage: "plus"
@@ -253,7 +258,21 @@ extension DeveloperAccountView {
 			_issuerID = ""
 		}
 	}
-	
+		
+	private func _checkExistingP12() {
+		Task { @MainActor in
+			await _loadCertificate()
+			if _certificate == nil {
+				UIAlertController.showAlertWithOk(
+					title: .localized("No Working .p12 Found"),
+					message: _certificateMessage ?? .localized("Import a .p12 that belongs to this developer account, or create one.")
+				)
+			} else {
+				QuillReadiness.shared.refresh()
+			}
+		}
+	}
+
 	private func _createProfile(_ wildcard: String) {
 		_run(failure: .localized("Couldn't Add the Profile")) {
 			let isFound = try await _account.addExistingProfile(for: "\(wildcard.dropLast())app", pattern: wildcard)

@@ -172,17 +172,25 @@ struct LocalCertificateView: View {
 			}
 		}
 		
-		// iOS can't always tell if it's there, so there's a way back
-		if !_isReady, _canInstall, !_setup.isProfileDetected, _setup.didDownload || _setup.didVisitProfiles {
-			Button(String.localized("Download Again")) {
-				_setup.startOver()
-				_openInSafari()
+		if !_isReady, _canInstall, !_setup.isProfileDetected {
+			HStack {
+				Button(String.localized("I Already Have It")) {
+					_checkProfile()
+				}
+				Spacer()
+				if _setup.didDownload || _setup.didVisitProfiles {
+					Button(String.localized("Download Again")) {
+						_setup.startOver()
+						_openInSafari()
+					}
+				}
 			}
 			.font(.footnote)
 			.buttonStyle(.borderless)
 		}
 	}
 	
+	@ViewBuilder
 	private var _trustStep: some View {
 		LocalSetupRow(
 			number: 4,
@@ -192,6 +200,13 @@ struct LocalCertificateView: View {
 			detail: .localized("In Settings, turn on Quill Fully Local. It's under General, About, Certificate Trust Settings.")
 		) {
 			_open(.certificateTrust, title: .localized("Trust Profile"), steps: .localized("Open Settings and go to General, About, Certificate Trust Settings. Turn on Quill Fully Local."))
+		}
+		if !_isReady, _setup.isProfileDone {
+			Button(String.localized("I Already Have It")) {
+				_checkTrust()
+			}
+			.font(.footnote)
+			.buttonStyle(.borderless)
 		}
 	}
 	
@@ -252,6 +267,7 @@ extension LocalCertificateView {
 			}.value
 			_status = result.status
 			_setup.update(isProfileDetected: result.isInstalled)
+			QuillReadiness.shared.refresh()
 		}
 	}
 	
@@ -283,7 +299,51 @@ extension LocalCertificateView {
 			}
 		}
 	}
+		
+	private func _checkProfile() {
+		Task { @MainActor in
+			let result = await Task.detached {
+				(status: LocalCertificate.status(), isInstalled: LocalCertificate.isProfileInstalled())
+			}.value
+			_status = result.status
+			_setup.update(isProfileDetected: result.isInstalled)
+			QuillReadiness.shared.refresh()
+			if result.isInstalled || result.status == .ready || result.status == .untrusted {
+				return
+			}
+			UIAlertController.showAlertWithOk(
+				title: .localized("Profile Not Found"),
+				message: .localized("The profile isn't installed yet. Download it, then install Quill Fully Local in Settings > General > VPN & Device Management.")
+			)
+		}
+	}
 	
+	private func _checkTrust() {
+		Task { @MainActor in
+			let result = await Task.detached {
+				(status: LocalCertificate.status(), isInstalled: LocalCertificate.isProfileInstalled())
+			}.value
+			_status = result.status
+			_setup.update(isProfileDetected: result.isInstalled)
+			QuillReadiness.shared.refresh()
+			if result.status == .ready { return }
+			let message: String
+			switch result.status {
+			case .ready:
+				return
+			case .untrusted:
+				message = .localized("The profile is installed, but trust isn't on yet. Open Settings > General > About > Certificate Trust Settings and turn on Quill Fully Local.")
+			case .missing:
+				message = .localized("No Fully Local profile was found. Install it first from the Install Profile step.")
+			case .expired:
+				message = .localized("The Fully Local certificate has expired. Generate and trust a new one.")
+			case .unreadable:
+				message = .localized("The Fully Local certificate can't be read. Generate a new one.")
+			}
+			UIAlertController.showAlertWithOk(title: .localized("Not Ready Yet"), message: message)
+		}
+	}
+
 	private func _openInSafari() {
 		Task { @MainActor in
 			if let url = await LocalRootDownload.start() {
