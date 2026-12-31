@@ -559,19 +559,37 @@ enum BackupRestorer {
 	
 	private static func settingDiffers(key: String, newValue: Any) -> Bool {
 		let oldValue = UserDefaults.standard.object(forKey: key)
-		if key == "Quill.githubProjects" || key == "signing_options" {
-			return (oldValue as? Data) != (newValue as? Data)
-		}
-		guard let oldValue else { return true }
-		guard
-			let oldData = try? PropertyListSerialization.data(fromPropertyList: oldValue, format: .binary, options: 0),
-			let newData = try? PropertyListSerialization.data(fromPropertyList: newValue, format: .binary, options: 0)
-		else {
+		switch key {
+		case "Quill.githubProjects":
+			guard let oldData = oldValue as? Data, let newData = newValue as? Data else {
+				return oldValue != nil
+			}
+			guard
+				let old = try? JSONDecoder().decode([GitHubSource.Project].self, from: oldData),
+				let new = try? JSONDecoder().decode([GitHubSource.Project].self, from: newData)
+			else {
+				return oldData != newData
+			}
+			return old != new
+		case "signing_options":
+			guard let oldData = oldValue as? Data, let newData = newValue as? Data else {
+				return oldValue != nil
+			}
+			guard
+				let old = try? JSONDecoder().decode(Options.self, from: oldData),
+				let new = try? JSONDecoder().decode(Options.self, from: newData)
+			else {
+				return oldData != newData
+			}
+			return old != new
+		default:
+			guard let oldValue else { return true }
+			if let old = oldValue as? NSObject, let new = newValue as? NSObject {
+				return !old.isEqual(new)
+			}
 			return true
 		}
-		return oldData != newData
 	}
-
 	private static func certificateKey(p12: String?, provision: String?) -> String? {
 		guard let p12, let provision else { return nil }
 		return "\(p12)|\(provision)"
