@@ -427,7 +427,7 @@ extension DownloadManager: URLSessionDownloadDelegate {
 				}
 			} else {
 				self._removePending(id: dl.id)
-				NotificationCenter.default.post(name: Notification.Name("Quill.didImportApp"), object: nil)
+				NotificationCenter.default.post(name: Notification.Name("Quill.didImportApp"), object: dl.importedUUID)
 				let importedUUID = dl.importedUUID
 				Task { @MainActor in
 					if let importedUUID {

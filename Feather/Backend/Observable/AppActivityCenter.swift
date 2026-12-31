@@ -374,7 +374,7 @@ final class AppActivityCenter: ObservableObject {
 	// MARK: Endings
 	
 	/// The app reached the end of its story in good shape. The card clears
-	/// itself a moment later, leaving time to tap Open when there is one.
+	/// itself a moment later. A longer note stays up long enough to read.
 	func done(_ id: String, note: String, onOpen: (() -> Void)? = nil) {
 		guard let activity = activity(for: id) else { return }
 		guard !activity.isSettled else { return }
@@ -386,8 +386,9 @@ final class AppActivityCenter: ObservableObject {
 		activity.progressNote = nil
 		activity.log.note(note)
 		
+		let isShort = note.count <= 20
 		Task { @MainActor in
-			try? await Task.sleep(nanoseconds: onOpen == nil ? 4_000_000_000 : 5_000_000_000)
+			try? await Task.sleep(nanoseconds: isShort ? 1_500_000_000 : 4_000_000_000)
 			guard case .done = activity.stage else { return }
 			self._remove(activity)
 		}

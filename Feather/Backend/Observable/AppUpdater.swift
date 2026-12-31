@@ -147,6 +147,122 @@ final class AppUpdater: ObservableObject {
 			return center.activity(forAppUUID: uuid)
 		}()
 		
+		if let existing = duplicate(of: uuid) {
+			_askAboutDuplicate(uuid, existingUUID: existing, activity: activity)
+		} else {
+			_continueImport(uuid, activity: activity)
+		}
+	}
+	
+	/// The copy the Library already had of a new import: same app, same version.
+	/// - Returns: Its UUID, or nil when there's nothing to ask about
+	func duplicate(of importedUUID: String) -> String? {
+		guard
+			let imported = Storage.shared.getImported(importedUUID),
+			let identifier = imported.identifier, !identifier.isEmpty,
+			let version = imported.version, !version.isEmpty
+		else {
+			return nil
+		}
+		// the signed copy may have been given another identifier
+		let identifiers = [identifier, OptionsManager.shared.options.identifiers[identifier]].compactMap { $0 }
+		func matches(_ app: AppInfoPresentable) -> Bool {
+			guard let uuid = app.uuid, uuid != importedUUID, !busy.contains(uuid) else { return false }
+			return app.version == version && identifiers.contains(app.identifier ?? "")
+		}
+		
+		let signed = Storage.shared.getAllSigned().filter { matches($0) }
+		if let best = signed.first(where: { InstalledAppTracker.shared.isInstalled(uuid: $0.uuid) }) ?? signed.first {
+			return best.uuid
+		}
+		return Storage.shared.getAllImported().first(where: { matches($0) })?.uuid
+	}
+	
+	/// Two files can have the same version and still differ, so this is the user's call.
+	/// The card keeps the question, in case the alert can't be shown.
+	private func _askAboutDuplicate(_ uuid: String, existingUUID: String, activity: AppActivity?) {
+		guard
+			let imported = Storage.shared.getImported(uuid),
+			let existing = Storage.shared.getLibraryApp(existingUUID)
+		else {
+			// one of them is gone, so there's nothing left to choose
+			_continueImport(uuid, activity: activity)
+			return
+		}
+		let center = AppActivityCenter.shared
+		if let activity {
+			_keepCurrent(activity, imported: imported)
+			center.needsYou(activity.id, message: .localized("You already have this version. Choose which copy to keep.")) { [weak self, weak activity] in
+				self?._askAboutDuplicate(uuid, existingUUID: existingUUID, activity: activity)
+			}
+		}
+		
+		let name: String = imported.name ?? String.localized("This App")
+		let version: String = imported.version ?? ""
+		let alert = UIAlertController(
+			title: .localized("%@ %@ Is Already in Your Library", arguments: name, version),
+			message: existing.isSigned
+				? .localized("Replace signs and installs the new copy in place of the one you have.")
+				: .localized("Replace removes the copy you have and keeps the new one."),
+			preferredStyle: .alert
+		)
+		alert.addAction(UIAlertAction(title: .localized("Keep Current"), style: .cancel) { _ in
+			// the card goes first, because it points at the app
+			activity.map { center.remove($0.id) }
+			if let imported = Storage.shared.getImported(uuid) {
+				Storage.shared.deleteApp(for: imported)
+			}
+		})
+		alert.addAction(UIAlertAction(title: .localized("Replace"), style: .default) { [weak self] _ in
+			self?._replace(existingUUID, with: uuid, activity: activity)
+		})
+		alert.addAction(UIAlertAction(title: .localized("Keep Both"), style: .default) { _ in
+			// signing it would clear the older copy away, so it stays as it is
+			activity.map { center.done($0.id, note: .localized("Imported. You have two copies now.")) }
+		})
+		UIApplication.topViewController()?.present(alert, animated: true)
+	}
+	
+	private func _replace(_ existingUUID: String, with uuid: String, activity: AppActivity?) {
+		guard
+			let imported = Storage.shared.getImported(uuid),
+			let existing = Storage.shared.getLibraryApp(existingUUID),
+			!busy.contains(existingUUID)
+		else {
+			_continueImport(uuid, activity: activity)
+			return
+		}
+		guard existing.isSigned else {
+			Storage.shared.deleteApp(for: existing)
+			_continueImport(uuid, activity: activity)
+			return
+		}
+		
+		// the same as an update: the old copy stays until iOS has the new one
+		busy.insert(existingUUID)
+		let current = activity ?? AppActivityCenter.shared.registerSign(
+			id: "QuillSign_\(uuid)",
+			name: imported.name ?? .localized("Unknown"),
+			appUUID: uuid,
+			linkedApp: imported
+		)
+		_keepCurrent(current, imported: imported)
+		_sign(
+			imported,
+			uuid: uuid,
+			for: Job(
+				uuid: existingUUID,
+				identifier: existing.identifier,
+				isSigned: true,
+				name: imported.name ?? .localized("Unknown"),
+				activityID: current.id
+			),
+			activity: current
+		)
+	}
+	
+	private func _continueImport(_ uuid: String, activity: AppActivity?) {
+		let center = AppActivityCenter.shared
 		guard
 			OptionsManager.shared.options.autopilot_signImported,
 			let imported = Storage.shared.getImported(uuid)
@@ -182,6 +298,11 @@ final class AppUpdater: ObservableObject {
 			return
 		default:
 			break
+		}
+		if ReadyToInstall.check(imported) {
+			// signing it again would only throw away the signature it came with
+			activity.map { center.done($0.id, note: .localized("Imported. It's already signed, so you can install it as it is.")) }
+			return
 		}
 		
 		busy.insert(uuid)
@@ -599,6 +720,13 @@ extension Storage {
 	func getAllSigned() -> [Signed] {
 		let request: NSFetchRequest<Signed> = Signed.fetchRequest()
 		request.sortDescriptors = [NSSortDescriptor(keyPath: \Signed.date, ascending: false)]
+		return (try? context.fetch(request)) ?? []
+	}
+	
+	/// Newest first
+	func getAllImported() -> [Imported] {
+		let request: NSFetchRequest<Imported> = Imported.fetchRequest()
+		request.sortDescriptors = [NSSortDescriptor(keyPath: \Imported.date, ascending: false)]
 		return (try? context.fetch(request)) ?? []
 	}
 	
