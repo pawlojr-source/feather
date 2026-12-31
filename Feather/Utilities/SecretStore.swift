@@ -13,7 +13,6 @@ extension Notification.Name {
 enum SecretSurvival {
 	case unknown
 	case survives
-	case shared
 	case notSurvives
 }
 
@@ -23,13 +22,11 @@ struct SecretStoreHealth {
 	var needsHelp = false
 }
 
-/// Keeps secrets in the Keychain so they survive deleting Quill.
-///
-/// Quill can be signed with a wildcard App ID, so the default Keychain group may be
-/// shared with other apps from the same team. A file fallback is only used when the
-/// Keychain cannot be written at all.
+/// Keeps secrets private. Exact-App-ID builds use their private Keychain group;
+/// wildcard builds use files inside Quill's container so other team apps can't read them.
 enum SecretStore {
 	private static let _service = "com.kewp.quill.developer"
+	private static let _historyName = "installedApps"
 	private static let _knownNames = [
 		"apiKey",
 		"p12Password",
@@ -37,40 +34,42 @@ enum SecretStore {
 		"p12File",
 		"importedP12File",
 		"fullyLocal",
-		"settingsShortcut",
-		"installedApps"
+		"settingsShortcut"
 	]
 	
 	private static let _profile: Certificate? = Bundle.main
 		.url(forResource: "embedded", withExtension: "mobileprovision")
 		.flatMap { CertificateReader($0).decoded }
-	
-	private static let _prefix: String? = _profile?.ApplicationIdentifierPrefix?.first ?? _profile?.TeamIdentifier.first
-	
-	private static let _bundleID: String? = Bundle.main.bundleIdentifier
-	
 	private static let _appIdentifier: String? = _profile?.Entitlements?["application-identifier"]?.value as? String
-	
+	private static let _isExact = _appIdentifier?.contains("*") == false && _appIdentifier != nil
+	private static let _privateGroup: String? = _isExact ? _appIdentifier : nil
 	private static let _profileGroups: [String] = {
 		(_profile?.Entitlements?["keychain-access-groups"]?.value as? [String]) ?? []
 	}()
+	private static let _bundleID = Bundle.main.bundleIdentifier
+	private static let _prefix = _profile?.ApplicationIdentifierPrefix?.first ?? _profile?.TeamIdentifier.first
 	
-	private static let _isWildcard = _appIdentifier?.hasSuffix(".*") == true
-	
-	private static var _specificGroup: String? {
-		guard let prefix = _prefix, let bundleID = _bundleID else { return nil }
-		return "\(prefix).\(bundleID)"
-	}
-	
-	private static var _candidateGroups: [String] {
-		var groups: [String] = []
-		if let specific = _specificGroup {
-			groups.append(specific)
+	private static var _legacyGroups: [String] {
+		var groups = _profileGroups
+		if let prefix = _prefix, let bundleID = _bundleID {
+			groups.append("\(prefix).\(bundleID)")
 		}
-		groups += _profileGroups.sorted { !$0.contains("*") && $1.contains("*") }
 		var seen = Set<String>()
 		return groups.filter { seen.insert($0).inserted }
 	}
+	
+	private static func _displayName(_ name: String) -> String {
+		switch name {
+		case "apiKey": return .localized("Developer Account key")
+		case "p12Password", "importedP12Password": return .localized(".p12 password")
+		case "p12File", "importedP12File": return .localized(".p12 file")
+		case "fullyLocal": return .localized("Fully Local key")
+		case "settingsShortcut": return .localized("Settings shortcut")
+		case _historyName: return .localized("install history")
+		default: return .localized("saved secret")
+		}
+	}
+	
 	private static func _baseQuery(_ name: String) -> [String: Any] {
 		[
 			kSecClass as String: kSecClassGenericPassword,
@@ -96,19 +95,8 @@ enum SecretStore {
 		query[kSecReturnData as String] = true
 		query[kSecMatchLimit as String] = kSecMatchLimitOne
 		var result: CFTypeRef?
-		guard SecItemCopyMatching(query as CFDictionary, &result) == errSecSuccess else {
-			return nil
-		}
+		guard SecItemCopyMatching(query as CFDictionary, &result) == errSecSuccess else { return nil }
 		return result as? Data
-	}
-	
-	private static func _readKeychain(_ name: String) -> Data? {
-		for group in _candidateGroups {
-			if let data = _readKeychain(name, group: group) {
-				return data
-			}
-		}
-		return _readKeychain(name, group: nil)
 	}
 	
 	private static func _writeKeychain(_ data: Data, name: String, group: String?) -> Bool {
@@ -120,160 +108,190 @@ enum SecretStore {
 		let update = SecItemUpdate(query as CFDictionary, values as CFDictionary)
 		if update == errSecSuccess { return true }
 		if update != errSecItemNotFound { return false }
-		
 		var insert = query
-		for (key, value) in values {
-			insert[key] = value
-		}
+		for (key, value) in values { insert[key] = value }
 		return SecItemAdd(insert as CFDictionary, nil) == errSecSuccess
 	}
 	
-	private static func _writeKeychainPreferred(_ data: Data, name: String) -> (success: Bool, group: String?) {
-		var groups = _candidateGroups
-		groups.append("")
-		for group in groups {
-			let actual: String? = group.isEmpty ? nil : group
-			if _writeKeychain(data, name: name, group: actual) {
-				let check = actual == nil ? _readKeychain(name, group: nil) : _readKeychain(name, group: actual)
-				if check == data {
-					return (true, actual)
-				}
-			}
-		}
-		return (false, nil)
-	}
-	
-	private static func _removeKeychain(_ name: String) {
-		for group in _candidateGroups {
-			SecItemDelete(_query(name, group: group) as CFDictionary)
-		}
-		SecItemDelete(_query(name, group: nil) as CFDictionary)
-	}
-	
-	static func save(_ data: Data, as name: String) throws {
-		if _writeKeychainPreferred(data, name: name).success {
-			try? FileManager.default.removeItem(at: _fileURL(name))
-			return
-		}
-		
-		var url = _fileURL(name)
-		try FileManager.default.createDirectory(
-			at: url.deletingLastPathComponent(),
-			withIntermediateDirectories: true
-		)
-		try data.write(to: url, options: [.atomic, .completeFileProtection])
-		var values = URLResourceValues()
-		values.isExcludedFromBackup = true
-		try url.setResourceValues(values)
-	}
-	
-	static func read(_ name: String) -> Data? {
-		if let data = _readKeychain(name) {
+	private static func _readPrivate(_ name: String) -> Data? {
+		if let group = _privateGroup, let data = _readKeychain(name, group: group) {
 			return data
 		}
 		return try? Data(contentsOf: _fileURL(name))
 	}
 	
+	private static func _writePrivate(_ data: Data, name: String) -> Bool {
+		if let group = _privateGroup {
+			guard _writeKeychain(data, name: name, group: group), _readKeychain(name, group: group) == data else {
+				return false
+			}
+			try? FileManager.default.removeItem(at: _fileURL(name))
+			return true
+		}
+		let url = _fileURL(name)
+		do {
+			try FileManager.default.createDirectory(at: url.deletingLastPathComponent(), withIntermediateDirectories: true)
+			try data.write(to: url, options: [.atomic, .completeFileProtection])
+			var values = URLResourceValues()
+			values.isExcludedFromBackup = true
+			try url.setResourceValues(values)
+			guard try Data(contentsOf: url) == data else { return false }
+			return true
+		} catch {
+			return false
+		}
+	}
+	
+	private static func _readLegacyShared(_ name: String) -> Data? {
+		let groups = _isExact ? _legacyGroups.filter { $0 != _privateGroup } : _legacyGroups
+		for group in groups {
+			if let data = _readKeychain(name, group: group) { return data }
+		}
+		return _readKeychain(name, group: nil)
+	}
+	
+	private static func _removeLegacyShared(_ name: String) {
+		let groups = _isExact ? _legacyGroups.filter { $0 != _privateGroup } : _legacyGroups
+		for group in groups {
+			SecItemDelete(_query(name, group: group) as CFDictionary)
+		}
+		if !_isExact {
+			SecItemDelete(_query(name, group: nil) as CFDictionary)
+		}
+	}
+	
+	private static func _readHistoryKeychain(_ name: String) -> Data? {
+		for group in _legacyGroups {
+			if let data = _readKeychain(name, group: group) { return data }
+		}
+		if let data = _readKeychain(name, group: nil) { return data }
+		return nil
+	}
+	
+	private static func _writeHistoryKeychain(_ data: Data, name: String) -> Bool {
+		var groups = _legacyGroups
+		for group in groups {
+			if _writeKeychain(data, name: name, group: group), _readKeychain(name, group: group) == data { return true }
+		}
+		groups.append("")
+		for _ in groups where _writeKeychain(data, name: name, group: nil), _readKeychain(name, group: nil) == data {
+			return true
+		}
+		return false
+	}
+	
+	static func save(_ data: Data, as name: String) throws {
+		if name == _historyName {
+			if !_writeHistoryKeychain(data, name: name) {
+				try data.write(to: _fileURL(name), options: [.atomic, .completeFileProtection])
+			}
+			return
+		}
+		if _isExact, _writePrivate(data, name: name) { return }
+		_ = try? FileManager.default.createDirectory(at: DeveloperAccount.folder, withIntermediateDirectories: true)
+		try data.write(to: _fileURL(name), options: [.atomic, .completeFileProtection])
+	}
+	
+	static func read(_ name: String) -> Data? {
+		if name == _historyName {
+			return _readHistoryKeychain(name) ?? (try? Data(contentsOf: _fileURL(name)))
+		}
+		if let data = _readPrivate(name) { return data }
+		return _readLegacyShared(name)
+	}
+	
 	static func remove(_ name: String) {
-		_removeKeychain(name)
+		if let group = _privateGroup { SecItemDelete(_query(name, group: group) as CFDictionary) }
+		_removeLegacyShared(name)
 		try? FileManager.default.removeItem(at: _fileURL(name))
 	}
 	
 	// MARK: Health and migration
 	
-	private static func _legacyFiles() -> [(name: String, url: URL)] {
-		let manager = FileManager.default
-		guard let files = try? manager.contentsOfDirectory(
-			at: DeveloperAccount.folder,
-			includingPropertiesForKeys: nil,
-			options: []
-		) else {
-			return []
+	private static func _secretNames() -> Set<String> {
+		var names = Set(_knownNames)
+		if let files = try? FileManager.default.contentsOfDirectory(at: DeveloperAccount.folder, includingPropertiesForKeys: nil) {
+			for file in files where file.pathExtension == "secret" {
+				names.insert(file.deletingPathExtension().lastPathComponent)
+			}
 		}
-		return files.compactMap { url in
-			guard url.pathExtension == "secret" else { return nil }
-			return (url.deletingPathExtension().lastPathComponent, url)
-		}
+		return names
 	}
 	
-	private static func _migrateLegacyFiles() -> [String] {
+	private static func _migrate() -> [String] {
 		var issues: [String] = []
-		for item in _legacyFiles() {
-			guard let data = try? Data(contentsOf: item.url) else {
-				issues.append(String.localized("Couldn't read the saved %@ secret file.", arguments: item.name))
-				continue
-			}
-			if let existing = _readKeychain(item.name) {
-				if existing == data {
-					try? FileManager.default.removeItem(at: item.url)
-				} else {
-					issues.append(String.localized("The saved %@ secret differs from the Keychain copy, so both were kept.", arguments: item.name))
+		for name in _secretNames() {
+			let legacy = _readLegacyShared(name)
+			if let legacy {
+				if let privateData = _readPrivate(name), privateData != legacy {
+					issues.append(String.localized("The %@ could not be moved to private storage without losing a different saved copy.", arguments: _displayName(name)))
+					continue
 				}
-				continue
+				if _readPrivate(name) == nil, !_writePrivate(legacy, name: name) {
+					issues.append(String.localized("The %@ couldn't be moved to private storage.", arguments: _displayName(name)))
+					continue
+				}
+				guard _readPrivate(name) == legacy else {
+					issues.append(String.localized("The %@ didn't read back correctly after moving it.", arguments: _displayName(name)))
+					continue
+				}
+				_removeLegacyShared(name)
 			}
-			let written = _writeKeychainPreferred(data, name: item.name)
-			guard written.success else {
-				issues.append(String.localized("Couldn't move the %@ secret into the Keychain.", arguments: item.name))
-				continue
+			if _isExact, let fileData = try? Data(contentsOf: _fileURL(name)) {
+				if _readKeychain(name, group: _privateGroup) == nil, _writePrivate(fileData, name: name) {
+					try? FileManager.default.removeItem(at: _fileURL(name))
+				} else if _readPrivate(name) != fileData {
+					issues.append(String.localized("The %@ file couldn't be moved into the private Keychain.", arguments: _displayName(name)))
+				}
 			}
-			guard _readKeychain(item.name) == data else {
-				issues.append(String.localized("The %@ secret didn't read back correctly after moving it to the Keychain.", arguments: item.name))
-				continue
+			if !_isExact, let keychain = _readLegacyShared(name), _readPrivate(name) == nil {
+				_ = _writePrivate(keychain, name: name)
 			}
-			try? FileManager.default.removeItem(at: item.url)
+			if _readPrivate(name) == nil, _readLegacyShared(name) != nil {
+				issues.append(String.localized("The %@ is still only in a shared place.", arguments: _displayName(name)))
+			}
 		}
 		return issues
 	}
 	
 	static func performHealthCheck() -> SecretStoreHealth {
-		var issues = _migrateLegacyFiles()
+		let issues = _migrate()
+		if !_isExact {
+			if !issues.isEmpty {
+				return SecretStoreHealth(
+					survival: .notSurvives,
+					message: String.localized("Some secrets need help moving to private storage. Make a backup that includes your Developer Account. %@", arguments: issues.joined(separator: " ")),
+					needsHelp: true
+				)
+			}
+			return SecretStoreHealth(
+				survival: .notSurvives,
+				message: .localized("Secrets will be erased if you delete Quill. Make a backup that includes your Developer Account, or sign Quill with its own app profile."),
+				needsHelp: true
+			)
+		}
 		
 		let testName = "healthCheck-\(UUID().uuidString)"
 		let testData = Data("QuillKeychainTest".utf8)
-		let test = _writeKeychainPreferred(testData, name: testName)
-		let readBack = test.group.map { _readKeychain(testName, group: $0) } ?? _readKeychain(testName, group: nil)
-		_removeKeychain(testName)
-		
-		if !test.success || readBack != testData {
+		let tested = _writePrivate(testData, name: testName) && _readPrivate(testName) == testData
+		if let group = _privateGroup { SecItemDelete(_query(testName, group: group) as CFDictionary) }
+		if !tested {
 			return SecretStoreHealth(
 				survival: .notSurvives,
-				message: .localized("Secrets won't survive deleting Quill here. Make a backup that includes your Developer Account."),
+				message: .localized("Secrets can't use the private Keychain in this install, so they'll be erased with Quill. Make a backup that includes your Developer Account."),
 				needsHelp: true
 			)
 		}
-		
-		let chosenShared: Bool
-		if let group = test.group {
-			chosenShared = group.contains("*") || group != _specificGroup
-		} else {
-			chosenShared = _isWildcard || _profile == nil
-		}
-		
-		for name in _knownNames {
-			if _readKeychain(name) == nil, FileManager.default.fileExists(atPath: _fileURL(name).path) {
-				issues.append(String.localized("The %@ secret is only in a file that will be deleted with Quill.", arguments: name))
-			}
-		}
-		
 		if !issues.isEmpty {
 			return SecretStoreHealth(
-				survival: chosenShared ? .shared : .survives,
-				message: String.localized("Some secrets still need help moving to the Keychain. Make a backup that includes your Developer Account. %@", arguments: issues.joined(separator: " ")),
+				survival: .survives,
+				message: String.localized("Some secrets need help moving to the private Keychain. Make a backup that includes your Developer Account. %@", arguments: issues.joined(separator: " ")),
 				needsHelp: true
 			)
 		}
-		
-		if chosenShared {
-			return SecretStoreHealth(
-				survival: .shared,
-				message: .localized("Secrets will survive a reinstall, but other apps signed with your team's wildcard profile could read them. If that matters, make a backup that includes your Developer Account or install Quill signed with its own App ID."),
-				needsHelp: true
-			)
-		}
-		
 		return SecretStoreHealth(
 			survival: .survives,
-			message: .localized("Your developer key, .p12 passwords and Fully Local key will survive deleting and reinstalling Quill."),
+			message: .localized("Your Developer Account key, .p12 passwords and Fully Local key are private and will survive deleting and reinstalling Quill."),
 			needsHelp: false
 		)
 	}
@@ -282,7 +300,6 @@ enum SecretStore {
 @MainActor
 final class SecretHealth: ObservableObject {
 	static let shared = SecretHealth()
-	
 	@Published private(set) var status = SecretStoreHealth()
 	@Published private(set) var isChecking = false
 	private static let _noticeKey = "Quill.lastSecretHealthNotice"
@@ -292,9 +309,7 @@ final class SecretHealth: ObservableObject {
 	func check() async {
 		guard !isChecking else { return }
 		isChecking = true
-		let result = await Task.detached(priority: .utility) {
-			SecretStore.performHealthCheck()
-		}.value
+		let result = await Task.detached(priority: .utility) { SecretStore.performHealthCheck() }.value
 		status = result
 		isChecking = false
 		QuillReadiness.shared.refresh()
