@@ -1,6 +1,6 @@
 //
 //  CreateCertificateView.swift
-//  Quill
+//  Kwill
 //
 
 import SwiftUI
@@ -72,7 +72,7 @@ struct CreateCertificateView: View {
 						}
 					)
 				} footer: {
-					Text(verbatim: .localized("This protects the .p12 file. Quill remembers it, but you'll need it to use the file anywhere else."))
+					Text(verbatim: .localized("This protects the .p12 file. Kwill remembers it, but you'll need it to use the file anywhere else."))
 				}
 				
 				Section {
@@ -90,7 +90,7 @@ struct CreateCertificateView: View {
 					.disabledAppearance(!_isReady)
 					.disabled(!_isReady || !_account.isLinked)
 				} footer: {
-					Text(verbatim: .localized("This adds a certificate to your Apple developer account. Quill uses it for every profile it makes. The key is made on this device and never leaves it."))
+					Text(verbatim: .localized("This adds a certificate to your Apple developer account. Kwill uses it for every profile it makes. The key is made on this device and never leaves it."))
 				}
 			}
 			.toolbar {
@@ -104,7 +104,7 @@ struct CreateCertificateView: View {
 		guard _account.isLinked else {
 			UIAlertController.showAlertWithOk(
 				title: .localized("Link a Developer Account"),
-				message: .localized("A developer account must be linked before Quill can create a certificate.")
+				message: .localized("A developer account must be linked before Kwill can create a certificate.")
 			)
 			return
 		}

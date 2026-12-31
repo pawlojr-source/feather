@@ -1,6 +1,6 @@
 //
 //  AppUpdater.swift
-//  Quill
+//  Kwill
 //
 
 import Combine
@@ -26,7 +26,7 @@ final class AppUpdater: ObservableObject {
 		let activityID: String
 		/// Just imported, rather than an update to an app that was already here
 		var isNew = false
-		/// Quill itself, which has rules of its own
+		/// Kwill itself, which has rules of its own
 		var isQuill = false
 		/// Starts over after signing went wrong, for jobs without an imported app
 		var retry: (() -> Void)?
@@ -121,9 +121,9 @@ final class AppUpdater: ObservableObject {
 		_sign(imported, uuid: importedUUID, for: job, activity: _activity(for: job))
 	}
 	
-	// MARK: Quill itself
+	// MARK: Kwill itself
 	
-	/// Imports a new Quill, asks, signs it like this one and installs it over itself.
+	/// Imports a new Kwill, asks, signs it like this one and installs it over itself.
 	func updateQuill(from url: URL) {
 		let manager = DownloadManager.shared
 		guard let download = manager.startArchive(from: url, id: "QuillUpdate_\(UUID().uuidString)") else { return }
@@ -152,14 +152,14 @@ final class AppUpdater: ObservableObject {
 		guard let build = QuillUpdate.buildNumber(of: imported) else {
 			discard()
 			UIAlertController.showAlertWithOk(
-				title: .localized("That Isn't Quill"),
-				message: .localized("Pick a Quill .ipa, or the .zip GitHub gives you. Other apps go in the Library.")
+				title: .localized("That Isn't Kwill"),
+				message: .localized("Pick a Kwill .ipa, or the .zip GitHub gives you. Other apps go in the Library.")
 			)
 			return
 		}
 		
 		_keepCurrent(activity, imported: imported)
-		center.needsYou(activity.id, message: .localized("Quill is ready to update.")) { [weak self, weak activity] in
+		center.needsYou(activity.id, message: .localized("Kwill is ready to update.")) { [weak self, weak activity] in
 			guard let self, let activity, let imported = Storage.shared.getImported(uuid) else { return }
 			self._confirmQuill(imported, uuid: uuid, for: job, activity: activity)
 		}
@@ -171,9 +171,9 @@ final class AppUpdater: ObservableObject {
 		if build == QuillUpdate.build {
 			message += " " + String.localized("That's the build you already have.")
 		}
-		message += "\n\n" + String.localized("Quill closes while iOS replaces it. Give it a minute, then open it again. Your apps and settings stay.")
+		message += "\n\n" + String.localized("Kwill closes while iOS replaces it. Give it a minute, then open it again. Your apps and settings stay.")
 		
-		let alert = UIAlertController(title: .localized("Update Quill?"), message: message, preferredStyle: .alert)
+		let alert = UIAlertController(title: .localized("Update Kwill?"), message: message, preferredStyle: .alert)
 		alert.addAction(UIAlertAction(title: .localized("Cancel"), style: .cancel) { _ in discard() })
 		alert.addAction(UIAlertAction(title: .localized("Update"), style: .default) { [weak self] _ in
 			self?._signQuill(uuid: uuid, for: job, activity: activity)
@@ -192,7 +192,7 @@ final class AppUpdater: ObservableObject {
 		guard let imported = Storage.shared.getImported(uuid), let certificate = QuillUpdate.certificate else { return }
 		
 		_keepCurrent(activity, imported: imported)
-		// none of the choices made for other apps should end up in Quill
+		// none of the choices made for other apps should end up in Kwill
 		var options = Options.defaultOptions
 		if imported.identifier != QuillUpdate.ownID {
 			options.appIdentifier = QuillUpdate.ownID
@@ -533,7 +533,7 @@ final class AppUpdater: ObservableObject {
 			busy.remove(job.uuid)
 			AppActivityCenter.shared.needsYou(
 				activity.id,
-				message: .localized("Quill needs signing set up before it can continue.")
+				message: .localized("Kwill needs signing set up before it can continue.")
 			) { [weak self] in
 				self?._retrySign(uuid: uuid, job: job, didSearch: false)
 			}
@@ -544,7 +544,7 @@ final class AppUpdater: ObservableObject {
 			busy.remove(job.uuid)
 			AppActivityCenter.shared.needsYou(
 				activity.id,
-				message: .localized("Quill needs installation set up before it can continue.")
+				message: .localized("Kwill needs installation set up before it can continue.")
 			) { [weak self] in
 				self?._retrySign(uuid: uuid, job: job, didSearch: false)
 			}
@@ -820,7 +820,7 @@ final class AppUpdater: ObservableObject {
 			}
 			AppActivityCenter.shared.needsYou(
 				activity.id,
-				message: .localized("Quill needs installation set up before it can continue.")
+				message: .localized("Kwill needs installation set up before it can continue.")
 			) {
 				InstallCoordinator.shared.retryInstall(uuid: signedUUID)
 			}

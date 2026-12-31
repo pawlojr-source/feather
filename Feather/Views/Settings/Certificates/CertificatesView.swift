@@ -154,7 +154,7 @@ extension CertificatesView {
 				_expiryReminders = false
 				UIAlertController.showAlertWithOk(
 					title: String.localized("Notifications Are Off"),
-					message: String.localized("Allow notifications for Quill in the Settings app, then turn this on again.")
+					message: String.localized("Allow notifications for Kwill in the Settings app, then turn this on again.")
 				)
 				return
 			}
@@ -211,7 +211,7 @@ extension CertificatesView {
 	private func _confirmRenewal(of cert: CertificatePair) {
 		UIAlertController.showAlertWithCancel(
 			title: String.localized("Renew Profile?"),
-			message: String.localized("Quill will make a new profile on your developer account and add it here. The current one stays until you delete it."),
+			message: String.localized("Kwill will make a new profile on your developer account and add it here. The current one stays until you delete it."),
 			actions: [
 				UIAlertAction(title: String.localized("Renew"), style: .default) { _ in
 					_renew(cert)

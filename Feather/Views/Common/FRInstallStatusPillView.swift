@@ -1,6 +1,6 @@
 //
 //  FRInstallStatusPillView.swift
-//  Quill
+//  Kwill
 //
 
 import SwiftUI

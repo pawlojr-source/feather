@@ -1,6 +1,6 @@
 //
 //  AppParts.swift
-//  Quill
+//  Kwill
 //
 
 import Foundation
@@ -154,7 +154,7 @@ struct AppPermission {
 	/// The entitlement that grants it
 	let key: String
 	let title: String
-	/// What Apple calls it when it's turned on for an App ID, if Quill can do that
+	/// What Apple calls it when it's turned on for an App ID, if Kwill can do that
 	let capability: String?
 	/// Without it the app or extension is pointless
 	var isEssential = false

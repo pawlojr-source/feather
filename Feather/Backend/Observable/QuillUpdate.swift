@@ -1,17 +1,17 @@
 //
 //  QuillUpdate.swift
-//  Quill
+//  Kwill
 //
 
 import UIKit
 import Zip
 
-/// Updates Quill from inside Quill: the new file is signed like the one that's running
+/// Updates Kwill from inside Kwill: the new file is signed like the one that's running
 /// and installed over it.
 @MainActor
 enum QuillUpdate {
-	/// What Quill's own builds are called before anyone signs them
-	private nonisolated static let _originalID = "com.kewp.quill"
+	/// What Kwill's own builds are called before anyone signs them
+	private nonisolated static let _originalID = "com.kewp.kwill"
 	
 	nonisolated static var ownID: String { Bundle.main.bundleIdentifier ?? _originalID }
 	
@@ -26,9 +26,9 @@ enum QuillUpdate {
 		var message: String {
 			switch self {
 			case .installation:
-				.localized("iOS won't let Quill replace itself with the Server method. Switch to On-Device or iDevice first.")
+				.localized("iOS won't let Kwill replace itself with the Server method. Switch to On-Device or iDevice first.")
 			case .certificate:
-				.localized("Quill needs a certificate from the same team it's signed with now, and it has to cover %@. Anything else would install as a separate app.", arguments: QuillUpdate.ownID)
+				.localized("Kwill needs a certificate from the same team it's signed with now, and it has to cover %@. Anything else would install as a separate app.", arguments: QuillUpdate.ownID)
 			}
 		}
 	}
@@ -38,7 +38,7 @@ enum QuillUpdate {
 		return certificate == nil ? .certificate : nil
 	}
 	
-	/// iOS only installs over an app from the same team, and Quill's saved keys need it too.
+	/// iOS only installs over an app from the same team, and Kwill's saved keys need it too.
 	static var certificate: CertificatePair? {
 		guard
 			let own = Bundle.main.url(forResource: "embedded", withExtension: "mobileprovision")
@@ -68,7 +68,7 @@ enum QuillUpdate {
 		return app
 	}
 	
-	/// The build inside, or nil when the app isn't Quill
+	/// The build inside, or nil when the app isn't Kwill
 	static func buildNumber(of app: AppInfoPresentable) -> String? {
 		guard
 			let url = Storage.shared.getAppDirectory(for: app),

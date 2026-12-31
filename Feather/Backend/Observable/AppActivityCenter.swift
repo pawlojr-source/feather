@@ -1,13 +1,13 @@
 //
 //  AppActivityCenter.swift
-//  Quill
+//  Kwill
 //
 
 import CoreData
 import Combine
 import NimbleExtensions
 
-/// One app Quill is working on, from the moment it starts downloading or importing
+/// One app Kwill is working on, from the moment it starts downloading or importing
 /// until it is signed and installed, or gives up. The progress card draws from this.
 @MainActor
 final class AppActivity: ObservableObject, Identifiable {
@@ -18,7 +18,7 @@ final class AppActivity: ObservableObject, Identifiable {
 		case downloading
 		case preparing
 		case signing
-		/// Quill can't continue without the person using it
+		/// Kwill can't continue without the person using it
 		case needsYou(String)
 		case installing
 		/// The story ended well; the text says what happened
@@ -142,7 +142,7 @@ final class AppActivity: ObservableObject, Identifiable {
 	}
 }
 
-/// The single place that knows what Quill is doing to which app.
+/// The single place that knows what Kwill is doing to which app.
 /// The card shows the front activity; anything else waits its turn.
 @MainActor
 final class AppActivityCenter: ObservableObject {
@@ -406,7 +406,7 @@ final class AppActivityCenter: ObservableObject {
 		_reveal(activity)
 	}
 	
-	/// Quill can't continue without the person using it; the text says what's needed
+	/// Kwill can't continue without the person using it; the text says what's needed
 	/// and `onContinue` picks the work up again afterwards.
 	func needsYou(_ id: String, message: String, onContinue: @escaping () -> Void) {
 		guard let activity = activity(for: id), !activity.isSettled else { return }

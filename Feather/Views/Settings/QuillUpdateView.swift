@@ -1,20 +1,20 @@
 //
 //  QuillUpdateView.swift
-//  Quill
+//  Kwill
 //
 
 import NimbleViews
 import SwiftUI
 import UniformTypeIdentifiers
 
-/// Installs a new Quill over this one.
+/// Installs a new Kwill over this one.
 struct QuillUpdateView: View {
 	@State private var _isPicking = false
 	@State private var _isOpening = false
 	@State private var _blocker: QuillUpdate.Blocker?
 	
 	var body: some View {
-		NBList(.localized("Update Quill")) {
+		NBList(.localized("Update Kwill")) {
 			Section {
 				HStack {
 					Text(.localized("Version"))
@@ -63,7 +63,7 @@ struct QuillUpdateView: View {
 				}
 				.disabled(_blocker != nil || _isOpening)
 			} footer: {
-				Text(.localized("Pick a new Quill .ipa, or the .zip GitHub gives you. Quill signs it the way it's signed now, then iOS installs it over this one. Turn on your local VPN app first."))
+				Text(.localized("Pick a new Kwill .ipa, or the .zip GitHub gives you. Kwill signs it the way it's signed now, then iOS installs it over this one. Turn on your local VPN app first."))
 			}
 		}
 		.onAppear {

@@ -1,6 +1,6 @@
 //
 //  LocalCertificateView.swift
-//  Quill
+//  Kwill
 //
 
 import SwiftUI
@@ -96,7 +96,7 @@ struct LocalCertificateView: View {
 			title: .localized("Generate Certificate"),
 			state: _isGenerated ? .done : _setup.isShortcutDone ? .current : .locked,
 			isWorking: _isWorking,
-			detail: .localized("Quill makes a certificate on this device. Its key never leaves it.")
+			detail: .localized("Kwill makes a certificate on this device. Its key never leaves it.")
 		) {
 			_generate()
 		}
@@ -131,8 +131,8 @@ struct LocalCertificateView: View {
 			state: _isReady || _setup.isShortcutDone ? .done : .current,
 			isWorking: _setup.isCheckingShortcut,
 			detail: _setup.didShortcutFail
-				? .localized("Quill couldn't run it. Make sure it's in Shortcuts and named Quill Settings.")
-				: .localized("Lets Quill open the right pages in Settings. Tap Add Shortcut, then come back here.")
+				? .localized("Kwill couldn't run it. Make sure it's in Shortcuts and named Quill Settings.")
+				: .localized("Lets Kwill open the right pages in Settings. Tap Add Shortcut, then come back here.")
 		) {
 			_setup.addShortcut()
 		}
@@ -161,12 +161,12 @@ struct LocalCertificateView: View {
 			state: _isReady ? .done : !_canInstall ? .locked : _setup.isProfileDone ? .done : .current,
 			isWorking: false,
 			detail: _setup.didDownload
-				? .localized("In Settings, tap Quill Fully Local, then Install in the top corner. It's under General, VPN & Device Management.")
+				? .localized("In Settings, tap Kwill Fully Local, then Install in the top corner. It's under General, VPN & Device Management.")
 				: .localized("Safari asks to download a profile. Tap Allow, then come back here.")
 		) {
 			if _setup.didDownload {
 				_setup.willVisitProfiles()
-				_open(.profiles, title: .localized("Install Profile"), steps: .localized("Open Settings and go to General, VPN & Device Management. Tap Quill Fully Local, then Install."))
+				_open(.profiles, title: .localized("Install Profile"), steps: .localized("Open Settings and go to General, VPN & Device Management. Tap Kwill Fully Local, then Install."))
 			} else {
 				_openInSafari()
 			}
@@ -197,9 +197,9 @@ struct LocalCertificateView: View {
 			title: .localized("Trust Profile"),
 			state: _isReady ? .done : _canInstall && _setup.isProfileDone ? .current : .locked,
 			isWorking: false,
-			detail: .localized("In Settings, turn on Quill Fully Local. It's under General, About, Certificate Trust Settings.")
+			detail: .localized("In Settings, turn on Kwill Fully Local. It's under General, About, Certificate Trust Settings.")
 		) {
-			_open(.certificateTrust, title: .localized("Trust Profile"), steps: .localized("Open Settings and go to General, About, Certificate Trust Settings. Turn on Quill Fully Local."))
+			_open(.certificateTrust, title: .localized("Trust Profile"), steps: .localized("Open Settings and go to General, About, Certificate Trust Settings. Turn on Kwill Fully Local."))
 		}
 		if !_isReady, _setup.isProfileDone {
 			Button(String.localized("I Already Have It")) {
@@ -240,7 +240,7 @@ struct LocalCertificateView: View {
 		
 		return Label {
 			VStack(alignment: .leading, spacing: 2) {
-				Text(verbatim: "\(String.localized("Quill Status")): \(title)")
+				Text(verbatim: "\(String.localized("Kwill Status")): \(title)")
 				if let detail {
 					Text(verbatim: detail)
 						.font(.footnote)
@@ -317,7 +317,7 @@ extension LocalCertificateView {
 			}
 			UIAlertController.showAlertWithOk(
 				title: .localized("Profile Not Found"),
-				message: .localized("The profile isn't installed yet. Download it, then install Quill Fully Local in Settings > General > VPN & Device Management.")
+				message: .localized("The profile isn't installed yet. Download it, then install Kwill Fully Local in Settings > General > VPN & Device Management.")
 			)
 		}
 	}
@@ -335,7 +335,7 @@ extension LocalCertificateView {
 			case .ready(_):
 				return
 			case .untrusted:
-				message = .localized("The profile is installed, but trust isn't on yet. Open Settings > General > About > Certificate Trust Settings and turn on Quill Fully Local.")
+				message = .localized("The profile is installed, but trust isn't on yet. Open Settings > General > About > Certificate Trust Settings and turn on Kwill Fully Local.")
 			case .missing:
 				message = .localized("No Fully Local profile was found. Install it first from the Install Profile step.")
 			case .expired(_):

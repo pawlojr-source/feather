@@ -47,7 +47,7 @@ struct LibraryCellView: View {
 		return selectedAppUUIDs.contains(uuid)
 	}
 	
-	/// The work Quill is doing on this app right now, if any
+	/// The work Kwill is doing on this app right now, if any
 	private var _activity: AppActivity? {
 		guard let uuid = app.uuid else { return nil }
 		guard let activity = _activityCenter.activity(forAppUUID: uuid), !activity.isSettled else {
@@ -136,7 +136,7 @@ struct LibraryCellView: View {
 			// Autopilot is already on it; opening the signing screen would sign twice
 			UIAlertController.showAlertWithOk(
 				title: .localized("Already Signing This App"),
-				message: .localized("Quill is signing this app right now. Watch for it on the card at the bottom of the screen.")
+				message: .localized("Kwill is signing this app right now. Watch for it on the card at the bottom of the screen.")
 			)
 			return
 		}
@@ -174,7 +174,7 @@ struct LibraryCellView: View {
 	}
 	
 	private func alertForUnknown() {
-		let alert = UIAlertController(title: .localized("App May Already Be Installed"), message: .localized("Quill can't tell which version is installed. It may have been signed differently; iOS won't replace it automatically, so it has to be deleted first, which erases its data. Continue to sign it?"), preferredStyle: .alert)
+		let alert = UIAlertController(title: .localized("App May Already Be Installed"), message: .localized("Kwill can't tell which version is installed. It may have been signed differently; iOS won't replace it automatically, so it has to be deleted first, which erases its data. Continue to sign it?"), preferredStyle: .alert)
 		alert.addAction(UIAlertAction(title: .localized("Continue"), style: .default) { _ in selectedSigningAppPresenting = AnyApp(base: app) })
 		alert.addAction(UIAlertAction(title: .localized("Cancel"), style: .cancel))
 		UIApplication.topViewController()?.present(alert, animated: true)
@@ -465,7 +465,7 @@ private struct ActivityBadgeView: View {
 	}
 }
 
-/// The Library row's title while Quill is working on the app, with the step
+/// The Library row's title while Kwill is working on the app, with the step
 /// in place of the version.
 private struct ActivityRowTitleView: View {
 	@ObservedObject var activity: AppActivity

@@ -1,6 +1,6 @@
 //
 //  CertificateRequest.swift
-//  Quill
+//  Kwill
 //
 
 import Foundation
@@ -21,7 +21,7 @@ struct CertificateRequest {
 		var errorDescription: String? {
 			switch self {
 			case .key(let reason): String.localized("Couldn't make a key.") + " " + reason
-			case .mismatch: .localized("The certificate Apple sent doesn't fit the key Quill made.")
+			case .mismatch: .localized("The certificate Apple sent doesn't fit the key Kwill made.")
 			}
 		}
 	}

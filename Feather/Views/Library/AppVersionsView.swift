@@ -1,6 +1,6 @@
 //
 //  AppVersionsView.swift
-//  Quill
+//  Kwill
 //
 
 import AltSourceKit
@@ -44,7 +44,7 @@ struct AppVersionsView: View {
 							_row(version, index: index)
 						}
 					} footer: {
-						Text(.localized("Quill signs the version you pick the way it signed this one, and installs it over it."))
+						Text(.localized("Kwill signs the version you pick the way it signed this one, and installs it over it."))
 					}
 				}
 			}

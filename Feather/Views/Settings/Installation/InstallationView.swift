@@ -23,7 +23,7 @@ struct InstallationView: View {
 	private var _explanation: String {
 		switch _installationMethod {
 		case 0:
-			.localized("Recommended. Quill hands apps to iOS from this iPhone, and iOS asks before each install. No VPN needed.")
+			.localized("Recommended. Kwill hands apps to iOS from this iPhone, and iOS asks before each install. No VPN needed.")
 		case HeartbeatManager.onDeviceMethod:
 			.localized("Installs apps with no pop-ups. Requires a local VPN app, such as LocalDevVPN, turned on while installing. It only connects your iPhone to itself.")
 		default:

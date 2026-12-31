@@ -1,6 +1,6 @@
 //
 //  SettingsPage.swift
-//  Quill
+//  Kwill
 //
 
 import UIKit

@@ -315,7 +315,7 @@ extension SigningView {
 					ProgressView()
 				}
 			case .needsP12:
-				Text(verbatim: .localized("Your developer account is linked, but Quill needs a .p12 from it to sign with."))
+				Text(verbatim: .localized("Your developer account is linked, but Kwill needs a .p12 from it to sign with."))
 					.font(.footnote)
 					.foregroundColor(.secondary)
 				Button(String.localized("Import .p12"), systemImage: "square.and.arrow.down") {
@@ -488,7 +488,7 @@ extension SigningView {
 						}
 						.disabled(_isCreatingProfiles)
 					} else {
-						Text(.localized("Link your developer account and Quill can make the profiles, or add your own in Certificates."))
+						Text(.localized("Link your developer account and Kwill can make the profiles, or add your own in Certificates."))
 							.font(.footnote)
 							.foregroundColor(.secondary)
 					}
@@ -517,7 +517,7 @@ extension SigningView {
 	private func _confirmProfiles(for parts: [AppPart]) {
 		UIAlertController.showAlertWithCancel(
 			title: String.localized("Set Up Profiles?"),
-			message: String.localized("Quill will add these to your Apple developer account, with the permissions they need:")
+			message: String.localized("Kwill will add these to your Apple developer account, with the permissions they need:")
 				+ "\n\n" + parts.map(\.bundleID).joined(separator: "\n"),
 			actions: [
 				UIAlertAction(title: String.localized("Set Up"), style: .default) { _ in
@@ -614,7 +614,7 @@ extension SigningView {
 	private func _confirmProfile(for wildcard: String) {
 		UIAlertController.showAlertWithCancel(
 			title: String.localized("Create a Profile for %@?", arguments: wildcard),
-			message: String.localized("Your account doesn't have a profile Quill can use for this app. Quill will add one to your Apple developer account. It covers every app whose identifier starts the same way."),
+			message: String.localized("Your account doesn't have a profile Kwill can use for this app. Kwill will add one to your Apple developer account. It covers every app whose identifier starts the same way."),
 			actions: [
 				UIAlertAction(title: String.localized("Create"), style: .default) { _ in
 					_createProfile(for: wildcard)

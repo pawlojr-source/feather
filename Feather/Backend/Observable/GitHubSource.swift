@@ -1,6 +1,6 @@
 //
 //  GitHubSource.swift
-//  Quill
+//  Kwill
 //
 
 import AltSourceKit
@@ -340,7 +340,7 @@ enum SourceLink {
 			})
 			UIAlertController.showAlert(
 				title: String.localized("Which File?"),
-				message: String.localized("This project offers several. Quill uses the same one for updates."),
+				message: String.localized("This project offers several. Kwill uses the same one for updates."),
 				actions: actions
 			)
 		}

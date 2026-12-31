@@ -46,7 +46,7 @@ struct FeatherApp: App {
 				guard let message = note.object as? String else { return }
 				DispatchQueue.main.async {
 					UIAlertController.showAlertWithOk(
-						title: .localized("Secrets and Reinstalling Quill"),
+						title: .localized("Secrets and Reinstalling Kwill"),
 						message: message
 					)
 				}
@@ -161,7 +161,7 @@ struct FeatherApp: App {
 				}
 				UIAlertController.showAlertWithCancel(
 					title: .localized("Download App?"),
-					message: .localized("A link wants Quill to download this file:") + "\n\n\(downloadURL.absoluteString)",
+					message: .localized("A link wants Kwill to download this file:") + "\n\n\(downloadURL.absoluteString)",
 					actions: [
 						UIAlertAction(title: .localized("Download"), style: .default) { _ in
 							_ = DownloadManager.shared.startDownload(from: downloadURL)

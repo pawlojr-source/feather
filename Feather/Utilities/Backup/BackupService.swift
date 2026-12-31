@@ -1,6 +1,6 @@
 //
 //  BackupService.swift
-//  Quill
+//  Kwill
 //
 
 import CoreData
@@ -219,11 +219,11 @@ enum BackupService {
 			try BackupStaging.ensureFreeSpace(at: FileManager.default.temporaryDirectory, additionalBytes: estimated)
 			
 			let destination = FileManager.default.temporaryDirectory
-				.appendingPathComponent("Quill Backup \(Self.dateString(Date())).quillbackup")
+				.appendingPathComponent("Kwill Backup \(Self.dateString(Date())).quillbackup")
 			let uniqueDestination: URL
 			if FileManager.default.fileExists(atPath: destination.path) {
 				uniqueDestination = FileManager.default.temporaryDirectory
-					.appendingPathComponent("Quill Backup \(Self.dateString(Date())) \(UUID().uuidString.prefix(8)).quillbackup")
+					.appendingPathComponent("Kwill Backup \(Self.dateString(Date())) \(UUID().uuidString.prefix(8)).quillbackup")
 			} else {
 				uniqueDestination = destination
 			}

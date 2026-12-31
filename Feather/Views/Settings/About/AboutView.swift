@@ -25,11 +25,11 @@ struct AboutView: View {
 	
 	private let _developer = CreditsModel(
 		name: "Kewp",
-		desc: .localized("Developer of Quill"),
+		desc: .localized("Developer of Kwill"),
 		github: "pawlojr-source"
 	)
 	
-	// other people's work that Quill is made from; they don't work on Quill itself
+	// other people's work that Kwill is made from; they don't work on Kwill itself
 	private let _credits: [CreditsModel] = [
 		.init(name: "Feather", desc: .localized("Original app · claration, Asami"), github: "claration/Feather"),
 		.init(name: "idevice", desc: .localized("Installing · jkcoxson"), github: "jkcoxson/idevice"),
@@ -74,7 +74,7 @@ struct AboutView: View {
 			}
 			
 			NBSection(.localized("Disclaimer")) {
-				Text(.localized("Quill is provided as is, with no warranty. Only sign and install apps you made or have permission to use. You're responsible for the apps you install, your certificates, and following Apple's terms and your local laws. Quill doesn't host or provide any apps, and isn't affiliated with or endorsed by Apple."))
+				Text(.localized("Kwill is provided as is, with no warranty. Only sign and install apps you made or have permission to use. You're responsible for the apps you install, your certificates, and following Apple's terms and your local laws. Kwill doesn't host or provide any apps, and isn't affiliated with or endorsed by Apple."))
 					.font(.footnote)
 					.foregroundStyle(.secondary)
 			}
@@ -88,7 +88,7 @@ struct AboutView: View {
 					_credit(credit)
 				}
 			} footer: {
-				Text(.localized("Thank you to the developers and contributors whose open-source work made Quill possible. Quill is developed independently, so please don't contact them for support."))
+				Text(.localized("Thank you to the developers and contributors whose open-source work made Kwill possible. Kwill is developed independently, so please don't contact them for support."))
 			}
 		}
 	}

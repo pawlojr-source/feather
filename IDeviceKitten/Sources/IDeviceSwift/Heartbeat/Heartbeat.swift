@@ -73,7 +73,7 @@ public class HeartbeatManager {
 	/// The method that pairs without a computer (`Feather.installationMethod`)
 	static public let onDeviceMethod = 2
 	
-	/// The pairing file Quill made itself. It opens this iPhone to whoever has it, so
+	/// The pairing file Kwill made itself. It opens this iPhone to whoever has it, so
 	/// it's kept out of Documents, which the Files app can show.
 	static public var onDevicePairingFile: URL {
 		FileManager.default.urls(for: .applicationSupportDirectory, in: .userDomainMask).first!
@@ -82,7 +82,7 @@ public class HeartbeatManager {
 	}
 	
 	/// Returns the pairing file path for the chosen install method
-	/// - Returns: `Documents/pairingFile.plist`, or the one Quill made
+	/// - Returns: `Documents/pairingFile.plist`, or the one Kwill made
 	static public func pairingFile() -> String {
 		if UserDefaults.standard.integer(forKey: "Feather.installationMethod") == onDeviceMethod {
 			return onDevicePairingFile.path

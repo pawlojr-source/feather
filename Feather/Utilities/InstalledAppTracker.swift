@@ -1,6 +1,6 @@
 //
 //  InstalledAppTracker.swift
-//  Quill
+//  Kwill
 //
 
 import CryptoKit
@@ -57,7 +57,7 @@ final class InstalledAppTracker: ObservableObject {
 		}
 	}
 	
-	/// Opens an app. If Quill is still in front a moment later the app isn't there.
+	/// Opens an app. If Kwill is still in front a moment later the app isn't there.
 	@MainActor
 	func open(identifier: String, uuid: String?) {
 		let start = Date()
@@ -98,7 +98,8 @@ final class InstalledAppTracker: ObservableObject {
 	}
 	
 	static func typeIdentifier(for uuid: String) -> String {
-		"com.kewp.quill.installed.\(uuid.lowercased())"
+		// apps installed back when Kwill was called Quill carry this, so it never changes
+		return "com.kewp.quill.installed.\(uuid.lowercased())"
 	}
 	
 	static func bundleTypeIdentifier(for bundleID: String) -> String {

@@ -1,6 +1,6 @@
 //
 //  SavedP12.swift
-//  Quill
+//  Kwill
 //
 
 import CryptoKit
@@ -15,7 +15,7 @@ struct SavedP12: Identifiable {
 	let password: String
 	let name: String
 	
-	/// Every different .p12 Quill has, newest first, then any added for the developer account.
+	/// Every different .p12 Kwill has, newest first, then any added for the developer account.
 	@MainActor
 	static func all() -> [SavedP12] {
 		var seen: Set<String> = []

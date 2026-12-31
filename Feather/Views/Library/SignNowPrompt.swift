@@ -1,6 +1,6 @@
 //
 //  SignNowPrompt.swift
-//  Quill
+//  Kwill
 //
 
 import SwiftUI

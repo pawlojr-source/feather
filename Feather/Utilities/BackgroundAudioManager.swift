@@ -14,7 +14,7 @@ class BackgroundAudioManager {
 	private let _engine = AVAudioEngine()
 	private var _silence: AVAudioSourceNode?
 	
-	/// While pairing, something else finishing must not put Quill to sleep
+	/// While pairing, something else finishing must not put Kwill to sleep
 	var isHeld = false
 	
 	var isPlaying: Bool { _engine.isRunning }

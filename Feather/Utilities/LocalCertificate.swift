@@ -1,6 +1,6 @@
 //
 //  LocalCertificate.swift
-//  Quill
+//  Kwill
 //
 
 import CryptoKit
@@ -109,7 +109,7 @@ enum LocalCertificate {
 		let rootID = Data(Insecure.SHA1.hash(data: rootPublic))
 		let serverID = Data(Insecure.SHA1.hash(data: serverPublic))
 		
-		let rootName = "Quill Fully Local"
+		let rootName = "Kwill Fully Local"
 		let start = Date().addingTimeInterval(-86400)
 		let end = start.addingTimeInterval(_days * 86400)
 		let dnsName = DER.tag(0x82, Data(address.utf8))
@@ -178,7 +178,7 @@ enum LocalCertificate {
 		try? SecretStore.save(data, as: _backupName)
 	}
 	
-	/// Deleting Quill deletes its files but not what's in the Keychain, and iOS still trusts
+	/// Deleting Kwill deletes its files but not what's in the Keychain, and iOS still trusts
 	/// the profile. So keep a copy there and put it back after a reinstall.
 	static func syncBackup() {
 		let isPresent = _madeFiles.allSatisfy {

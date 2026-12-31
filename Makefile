@@ -41,7 +41,7 @@ $(PLATFORMS):
 	mkdir -p packages
 
 	@if [ "$@" = "iphoneos" ]; then \
-		ditto -c -k --sequesterRsrc --keepParent _build/Payload "packages/Quill.ipa"; \
+		ditto -c -k --sequesterRsrc --keepParent _build/Payload "packages/Kwill.ipa"; \
 	else \
-		ditto -c -k --sequesterRsrc --keepParent _build/Payload/Feather.app "packages/Quill_Catalyst.zip"; \
+		ditto -c -k --sequesterRsrc --keepParent _build/Payload/Feather.app "packages/Kwill_Catalyst.zip"; \
 	fi

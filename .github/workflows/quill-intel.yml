@@ -1,6 +1,6 @@
-name: Build Quill (Intel)
+name: Build Kwill (Intel)
 
-# Same build as "Build Quill", on GitHub's Intel Macs, which are easier to get
+# Same build as "Build Kwill", on GitHub's Intel Macs, which are easier to get
 # while Apple silicon runners are short. The app itself is still an iPhone build.
 on:
   workflow_dispatch:
@@ -25,7 +25,7 @@ jobs:
           sudo xcode-select -s "$XCODE"
           xcodebuild -version
 
-      - name: Compile Quill
+      - name: Compile Kwill
         run: |
           agvtool new-version -all $(git rev-parse HEAD)
           make iphoneos
@@ -35,6 +35,6 @@ jobs:
       - name: Upload IPA artifact
         uses: actions/upload-artifact@v4
         with:
-          name: Quill-intel-ipa
+          name: Kwill-intel-ipa
           path: upload/*
           if-no-files-found: error

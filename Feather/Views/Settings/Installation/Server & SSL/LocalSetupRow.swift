@@ -1,6 +1,6 @@
 //
 //  LocalSetupRow.swift
-//  Quill
+//  Kwill
 //
 
 import SwiftUI

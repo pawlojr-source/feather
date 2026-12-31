@@ -1,6 +1,6 @@
 //
 //  ExtensionSigning.swift
-//  Quill
+//  Kwill
 //
 
 import Foundation
@@ -13,7 +13,7 @@ enum ExtensionSigning {
 	struct Match {
 		/// Profiles to use, by the extension's path. Anything else uses the app's profile.
 		var profiles: [String: URL] = [:]
-		/// Extensions that iOS won't accept with what Quill has
+		/// Extensions that iOS won't accept with what Kwill has
 		var missing: [AppPart] = []
 	}
 	

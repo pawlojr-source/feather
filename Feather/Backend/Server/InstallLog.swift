@@ -1,6 +1,6 @@
 //
 //  InstallLog.swift
-//  Quill
+//  Kwill
 //
 
 import CFNetwork
@@ -57,7 +57,7 @@ final class InstallLog: @unchecked Sendable {
 		_isSecure = isSecure
 		_header = [
 			title,
-			"Quill \(version) (\(build.prefix(7)))",
+			"Kwill \(version) (\(build.prefix(7)))",
 			"iOS \(ProcessInfo.processInfo.operatingSystemVersionString)",
 			"VPN: \(Self._isVPNActive ? "appears to be on" : "not detected")"
 		] + details
@@ -130,19 +130,19 @@ final class InstallLog: @unchecked Sendable {
 			return _conclusion
 		}
 		if let _startupError {
-			return "Quill's server didn't start: \(_startupError)"
+			return "Kwill's server didn't start: \(_startupError)"
 		}
 		
 		var text: String
 		switch _milestone {
 		case .nothing:
 			text = _isSecure
-				? "Nothing connected to Quill. This points to the address, the network or a VPN, not the certificate."
-				: "Nothing asked Quill for the app."
+				? "Nothing connected to Kwill. This points to the address, the network or a VPN, not the certificate."
+				: "Nothing asked Kwill for the app."
 		case .connected:
-			text = "Something connected to Quill but closed before the secure handshake started."
+			text = "Something connected to Kwill but closed before the secure handshake started."
 		case .hello:
-			text = "Something connected to Quill but gave up during the secure handshake. The certificate was most likely rejected. Check that it's trusted in Settings and matches the address."
+			text = "Something connected to Kwill but gave up during the secure handshake. The certificate was most likely rejected. Check that it's trusted in Settings and matches the address."
 		case .secured:
 			text = "The certificate was accepted, but nothing asked for the app description."
 		case .manifest:
@@ -156,7 +156,7 @@ final class InstallLog: @unchecked Sendable {
 		}
 		
 		if _wasPaused {
-			text += " Quill was also paused by iOS along the way."
+			text += " Kwill was also paused by iOS along the way."
 		}
 		return text
 	}
@@ -209,7 +209,7 @@ final class InstallLog: @unchecked Sendable {
 		_lock.unlock()
 		
 		if gap > 4 {
-			_add(String(format: "Quill was paused for about %.0f seconds", gap), nil)
+			_add(String(format: "Kwill was paused for about %.0f seconds", gap), nil)
 		}
 	}
 	

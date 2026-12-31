@@ -1,11 +1,11 @@
 //
 //  ActivityLog.swift
-//  Quill
+//  Kwill
 //
 
 import Foundation
 
-/// A short plain-language record of what Quill did to one app, so the progress card
+/// A short plain-language record of what Kwill did to one app, so the progress card
 /// always has something to share. Saved beside the install logs in Documents/Logs.
 ///
 /// Never pass passwords, keys or certificate material to this class.
@@ -60,7 +60,7 @@ final class ActivityLog: @unchecked Sendable {
 		formatter.locale = Locale(identifier: "en_US_POSIX")
 		formatter.dateFormat = "yyyy-MM-dd HH.mm.ss"
 		let url = Self._folder.appendingPathComponent(
-			"Quill Activity \(formatter.string(from: _created)) \(safeName).txt"
+			"Kwill Activity \(formatter.string(from: _created)) \(safeName).txt"
 		)
 		
 		if _lines.isEmpty {
@@ -84,7 +84,7 @@ final class ActivityLog: @unchecked Sendable {
 			)
 		else { return }
 		
-		for file in files where file.lastPathComponent.hasPrefix("Quill Activity") {
+		for file in files where file.lastPathComponent.hasPrefix("Kwill Activity") {
 			let modified = (try? file.resourceValues(forKeys: [.contentModificationDateKey]))?
 				.contentModificationDate
 			if let modified, Date().timeIntervalSince(modified) < 7 * 86400 {

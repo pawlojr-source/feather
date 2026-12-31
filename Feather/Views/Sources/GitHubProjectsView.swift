@@ -1,6 +1,6 @@
 //
 //  GitHubProjectsView.swift
-//  Quill
+//  Kwill
 //
 
 import SwiftUI

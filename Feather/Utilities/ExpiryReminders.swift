@@ -1,13 +1,13 @@
 //
 //  ExpiryReminders.swift
-//  Quill
+//  Kwill
 //
 
 import Foundation
 import UserNotifications
 
 /// Notifications shown before a certificate runs out. They're scheduled on this
-/// device, so they arrive even if Quill isn't open.
+/// device, so they arrive even if Kwill isn't open.
 @MainActor
 enum ExpiryReminders {
 	static let enabledKey = "Quill.expiryReminders"
@@ -61,7 +61,7 @@ enum ExpiryReminders {
 			)
 		}
 		
-		// Quill is signed too
+		// Kwill is signed too
 		if
 			let url = Bundle.main.url(forResource: "embedded", withExtension: "mobileprovision"),
 			let profile = CertificateReader(url).decoded

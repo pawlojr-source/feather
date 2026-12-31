@@ -1,6 +1,6 @@
 //
 //  BackupPasswordPrompt.swift
-//  Quill
+//  Kwill
 //
 
 import SwiftUI
@@ -79,7 +79,7 @@ struct BackupPasswordPrompt: View {
 					onSubmit: _submit
 				)
 				.offset(x: _shake)
-				Text(.localized("Quill can't recover the password if you forget it."))
+				Text(.localized("Kwill can't recover the password if you forget it."))
 					.font(.footnote)
 					.foregroundColor(.secondary)
 			}

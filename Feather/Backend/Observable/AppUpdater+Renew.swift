@@ -1,6 +1,6 @@
 //
 //  AppUpdater+Renew.swift
-//  Quill
+//  Kwill
 //
 
 import UIKit
@@ -26,7 +26,7 @@ extension AppUpdater {
 		guard !candidates.isEmpty else {
 			UIAlertController.showAlertWithOk(
 				title: .localized("Nothing to Renew"),
-				message: .localized("Apps you sign and install with Quill can be renewed here.")
+				message: .localized("Apps you sign and install with Kwill can be renewed here.")
 			)
 			return
 		}
@@ -42,10 +42,10 @@ extension AppUpdater {
 			return
 		}
 		
-		var message: String = .localized("Quill signs and installs these again, one at a time. Your data stays. Keep Quill open until it's done.")
+		var message: String = .localized("Kwill signs and installs these again, one at a time. Your data stays. Keep Kwill open until it's done.")
 		message += "\n\n" + (ready + ending).map(\.name).joined(separator: ", ")
 		if !ending.isEmpty {
-			message += "\n\n" + String.localized("Quill will also make new profiles on your developer account where they're needed.")
+			message += "\n\n" + String.localized("Kwill will also make new profiles on your developer account where they're needed.")
 		}
 		UIAlertController.showAlert(
 			title: .localized("Renew Apps?"),
@@ -152,7 +152,7 @@ extension AppUpdater {
 			}
 		}
 		
-		// installing Quill closes it, so it goes last
+		// installing Kwill closes it, so it goes last
 		let quill = Bundle.main.bundleIdentifier
 		let ordered = candidates.filter { $0.identifier != quill } + candidates.filter { $0.identifier == quill }
 		let endingIDs = Set(ending.map(\.uuid))
@@ -172,7 +172,7 @@ extension AppUpdater {
 		
 		if !skipped.isEmpty {
 			var message: String = .localized(
-				"%@ couldn't be renewed. Each app needs a certificate from the same team that lasts longer, and Quill itself needs On-Device or iDevice installing.",
+				"%@ couldn't be renewed. Each app needs a certificate from the same team that lasts longer, and Kwill itself needs On-Device or iDevice installing.",
 				arguments: skipped.joined(separator: ", ")
 			)
 			if let problem {

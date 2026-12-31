@@ -1,6 +1,6 @@
 //
 //  QuillReadiness.swift
-//  Quill
+//  Kwill
 //
 
 import Combine
@@ -180,7 +180,7 @@ final class QuillReadiness: ObservableObject {
 			: relevant.map(\.message).joined(separator: "\n")
 		DispatchQueue.main.async {
 			UIAlertController.showAlertWithOk(
-				title: .localized("Quill Isn't Ready"),
+				title: .localized("Kwill Isn't Ready"),
 				message: message
 			)
 		}
@@ -191,7 +191,7 @@ final class QuillReadiness: ObservableObject {
 		do {
 			certificates = try Storage.shared.context.fetch(CertificatePair.fetchRequest())
 		} catch {
-			// If local storage can't be checked yet, never claim Quill is broken.
+			// If local storage can't be checked yet, never claim Kwill is broken.
 			return nil
 		}
 		let validCertificate = certificates.contains { cert in
@@ -220,7 +220,7 @@ final class QuillReadiness: ObservableObject {
 			id: "signing",
 			kind: .signing,
 			message: linked
-				? .localized("Your developer account is linked, but Quill needs a working .p12 to sign apps.")
+				? .localized("Your developer account is linked, but Kwill needs a working .p12 to sign apps.")
 				: .localized("Link a developer account with a .p12, or add a certificate and profile."),
 			fix: linked ? .developerAccount : .certificates
 		)

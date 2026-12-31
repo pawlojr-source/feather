@@ -1,6 +1,6 @@
 //
 //  BackupRestorePreviewView.swift
-//  Quill
+//  Kwill
 //
 
 import Foundation
@@ -160,11 +160,11 @@ struct BackupRestorePreviewView: View {
 		if result.existingDeveloperAccountKey { existing.append(.localized("Developer Account key")) }
 		if restored.isEmpty {
 			if result.signingMemories > 0 { return .localized("Restored.") }
-			return .localized("Everything was already in Quill.")
+			return .localized("Everything was already in Kwill.")
 		}
 		var message = String.localized("Restored %@.", arguments: restored.joined(separator: ", "))
 		if !existing.isEmpty {
-			message += " " + String.localized("Already in Quill: %@.", arguments: existing.joined(separator: ", "))
+			message += " " + String.localized("Already in Kwill: %@.", arguments: existing.joined(separator: ", "))
 		}
 		if result.appsNeedingSign > 0 {
 			message += " " + String.localized("Apps that need to be signed again before installation: %@.", arguments: "\(result.appsNeedingSign)")

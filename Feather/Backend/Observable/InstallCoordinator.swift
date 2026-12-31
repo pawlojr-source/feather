@@ -1,6 +1,6 @@
 //
 //  InstallCoordinator.swift
-//  Quill
+//  Kwill
 //
 
 import SwiftUI
@@ -45,7 +45,7 @@ final class InstallCoordinator: ObservableObject {
 		var isCancelled = false
 		/// The person was told that packaging is taking a while
 		var saidSlow = false
-		/// Ready for iOS, but Quill isn't on screen to ask
+		/// Ready for iOS, but Kwill isn't on screen to ask
 		var isWaitingForReturn = false
 		/// iOS reported some progress of its own
 		var hasStartedInstalling = false
@@ -131,7 +131,7 @@ final class InstallCoordinator: ObservableObject {
 			let uuid = app.uuid ?? ""
 			center.needsYou(
 				activity.id,
-				message: .localized("Quill needs installation set up before it can continue.")
+				message: .localized("Kwill needs installation set up before it can continue.")
 			) { [weak self] in
 				self?.retryInstall(uuid: uuid)
 			}
@@ -178,13 +178,13 @@ final class InstallCoordinator: ObservableObject {
 		let center = AppActivityCenter.shared
 		center.needsYou(
 			activity.id,
-			message: .localized("Turn on your local VPN app and Quill will continue.")
+			message: .localized("Turn on your local VPN app and Kwill will continue.")
 		) { [weak self] in
 			self?.retryInstall(uuid: uuid)
 		}
 		center.releaseSignTurn(activity.id)
 		
-		if let url = URL(string: "localdevvpn://enable?scheme=quill"), UIApplication.shared.canOpenURL(url) {
+		if let url = URL(string: "localdevvpn://enable?scheme=kwill"), UIApplication.shared.canOpenURL(url) {
 			activity.secondary = (title: .localized("Turn On VPN"), action: { UIApplication.shared.open(url) })
 		}
 		
@@ -310,7 +310,7 @@ final class InstallCoordinator: ObservableObject {
 		}
 		let name = activity.name
 		
-		_attempt?.installer?.log.note("Cancelled in Quill")
+		_attempt?.installer?.log.note("Cancelled in Kwill")
 		_attempt?.poll?.cancel()
 		_attempt?.watchdog?.cancel()
 		_attempt = nil
@@ -366,7 +366,7 @@ final class InstallCoordinator: ObservableObject {
 					activity,
 					attempt: nil,
 					appUUID: appUUID,
-					message: .localized("Quill couldn't start the server it needs to install. %@", arguments: String(describing: error))
+					message: .localized("Kwill couldn't start the server it needs to install. %@", arguments: String(describing: error))
 				)
 				return
 			}
@@ -440,8 +440,8 @@ final class InstallCoordinator: ObservableObject {
 					attempt: attempt,
 					appUUID: appUUID,
 					message: attempt.isPackaged
-						? .localized("Quill couldn't install the app. %@", arguments: Self._describe(error))
-						: .localized("Quill couldn't package the app for installing. %@", arguments: String(describing: error))
+						? .localized("Kwill couldn't install the app. %@", arguments: Self._describe(error))
+						: .localized("Kwill couldn't package the app for installing. %@", arguments: String(describing: error))
 				)
 			}
 		}
@@ -539,12 +539,12 @@ final class InstallCoordinator: ObservableObject {
 	}
 	
 	/// iOS only listens to the app on screen, so this waits for the person to
-	/// come back if they left Quill or locked the phone.
+	/// come back if they left Kwill or locked the phone.
 	private func _handOver(_ installer: ServerInstaller, activity: AppActivity, attempt: _Attempt) {
 		guard UIApplication.shared.applicationState == .active else {
 			attempt.isWaitingForReturn = true
-			installer.log.note("Waiting for Quill to be on screen")
-			AppActivityCenter.shared.installDetail(activity.id, note: .localized("Continues when you're back in Quill"))
+			installer.log.note("Waiting for Kwill to be on screen")
+			AppActivityCenter.shared.installDetail(activity.id, note: .localized("Continues when you're back in Kwill"))
 			NotificationCenter.default.publisher(for: UIApplication.didBecomeActiveNotification)
 				.first()
 				.receive(on: DispatchQueue.main)
@@ -610,7 +610,7 @@ final class InstallCoordinator: ObservableObject {
 				try? await Task.sleep(nanoseconds: 1_000_000_000)
 				guard !Task.isCancelled, let self, let attempt, self._attempt === attempt else { return }
 				
-				// iOS paused Quill for a while; that time says nothing about the install
+				// iOS paused Kwill for a while; that time says nothing about the install
 				if Date().timeIntervalSince(lastTick) > 10 {
 					attempt.lastMovement = Date()
 				}

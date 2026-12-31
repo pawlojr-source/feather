@@ -1,6 +1,6 @@
 //
 //  QuillTheme.swift
-//  Quill
+//  Kwill
 //
 
 import SwiftUI

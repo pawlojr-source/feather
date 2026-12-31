@@ -1,6 +1,6 @@
 //
 //  AppearanceTintColorView.swift
-//  Quill
+//  Kwill
 //
 //  Created by samara on 14.06.2025.
 //

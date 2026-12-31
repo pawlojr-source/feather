@@ -1,6 +1,6 @@
 //
 //  DeveloperAPI.swift
-//  Quill
+//  Kwill
 //
 
 import CryptoKit
@@ -37,7 +37,7 @@ struct DeveloperAPI {
 			case .refused(let reason):
 				reason
 			case .unreadable:
-				.localized("Apple sent an answer Quill couldn't read.")
+				.localized("Apple sent an answer Kwill couldn't read.")
 			}
 		}
 	}

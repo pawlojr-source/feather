@@ -1,6 +1,6 @@
 //
 //  SecretStore.swift
-//  Quill
+//  Kwill
 //
 
 import Foundation
@@ -23,7 +23,7 @@ struct SecretStoreHealth {
 }
 
 /// Keeps secrets private. Exact-App-ID builds use their private Keychain group;
-/// wildcard builds use files inside Quill's container so other team apps can't read them.
+/// wildcard builds use files inside Kwill's container so other team apps can't read them.
 enum SecretStore {
 	enum StoreError: LocalizedError {
 		case writeFailed
@@ -279,7 +279,7 @@ enum SecretStore {
 			}
 			return SecretStoreHealth(
 				survival: .notSurvives,
-				message: .localized("Secrets will be erased if you delete Quill. Make a backup that includes your Developer Account, or sign Quill with its own app profile."),
+				message: .localized("Secrets will be erased if you delete Kwill. Make a backup that includes your Developer Account, or sign Kwill with its own app profile."),
 				needsHelp: true
 			)
 		}
@@ -291,7 +291,7 @@ enum SecretStore {
 		if !tested {
 			return SecretStoreHealth(
 				survival: .notSurvives,
-				message: .localized("Secrets can't use the private Keychain in this install, so they'll be erased with Quill. Make a backup that includes your Developer Account."),
+				message: .localized("Secrets can't use the private Keychain in this install, so they'll be erased with Kwill. Make a backup that includes your Developer Account."),
 				needsHelp: true
 			)
 		}
@@ -304,7 +304,7 @@ enum SecretStore {
 		}
 		return SecretStoreHealth(
 			survival: .survives,
-			message: .localized("Your Developer Account key, .p12 passwords and Fully Local key are private and will survive deleting and reinstalling Quill."),
+			message: .localized("Your Developer Account key, .p12 passwords and Fully Local key are private and will survive deleting and reinstalling Kwill."),
 			needsHelp: false
 		)
 	}

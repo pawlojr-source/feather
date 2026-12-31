@@ -1,13 +1,13 @@
 //
 //  ReadyToInstall.swift
-//  Quill
+//  Kwill
 //
 
 import Foundation
 
 /// Finds imported apps that arrived already signed, so they can be installed as they are.
 ///
-/// iOS has the final say. This only decides which button Quill offers first, so when
+/// iOS has the final say. This only decides which button Kwill offers first, so when
 /// anything doesn't add up the answer is no.
 @MainActor
 enum ReadyToInstall {
@@ -15,7 +15,7 @@ enum ReadyToInstall {
 	/// Imported apps don't change, so each one is only read once.
 	private static var _expirations: [String: Date] = [:]
 	
-	/// The devices Quill's own profile allows. This iPhone is one of them.
+	/// The devices Kwill's own profile allows. This iPhone is one of them.
 	private static let _ownDevices: Set<String> = {
 		let url = Bundle.main.url(forResource: "embedded", withExtension: "mobileprovision")
 		return Set(url.flatMap { CertificateReader($0).decoded?.ProvisionedDevices } ?? [])

@@ -62,7 +62,7 @@ struct TunnelView: View {
 				}
 				if isLocalDevVpnAvailable {
 					Button(.localized("Connect to LocalDevVPN"), systemImage: "link") {
-						UIApplication.open("localdevvpn://enable?scheme=quill")
+						UIApplication.open("localdevvpn://enable?scheme=kwill")
 					}
 				} else {
 					Text(.localized("Requires a local VPN app, such as LocalDevVPN, turned on while installing. It only connects your iPhone to itself."))

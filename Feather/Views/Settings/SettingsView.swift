@@ -102,7 +102,7 @@ struct SettingsView: View {
 						}
 					}
 					NavigationLink(destination: QuillUpdateView()) {
-						Label(.localized("Update Quill"), systemImage: "arrow.down.app")
+						Label(.localized("Update Kwill"), systemImage: "arrow.down.app")
 					}
 				}
 				
@@ -114,12 +114,12 @@ struct SettingsView: View {
 
 // MARK: - View extension
 extension SettingsView {
-	/// Quill is a fork, so say so and link to the original
+	/// Kwill is a fork, so say so and link to the original
 	private func _attribution() -> some View {
 		Section {
 			EmptyView()
 		} footer: {
-			Text("Quill is an independent, modified version of [Feather](https://github.com/claration/Feather) by claration and contributors. It isn't affiliated with or endorsed by the Feather project.\n\nLicensed under [GPL-3.0](https://www.gnu.org/licenses/gpl-3.0.html) · [Source code](https://github.com/pawlojr-source/quill)")
+			Text("Kwill is an independent, modified version of [Feather](https://github.com/claration/Feather) by claration and contributors. It isn't affiliated with or endorsed by the Feather project.\n\nLicensed under [GPL-3.0](https://www.gnu.org/licenses/gpl-3.0.html) · [Source code](https://github.com/pawlojr-source/quill)")
 				.multilineTextAlignment(.center)
 				.frame(maxWidth: .infinity)
 		}

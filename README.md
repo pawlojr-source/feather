@@ -1,6 +1,6 @@
-<p align="center"><img src="Images/Quill.png" alt="Quill app icon" width="128"></p>
+<p align="center"><img src="Images/Kwill.png" alt="Kwill app icon" width="128"></p>
 
-<h1 align="center">Quill</h1>
+<h1 align="center">Kwill</h1>
 
 <p align="center">Sign, install and update iPhone and iPad apps, right on your device.</p>
 
@@ -10,10 +10,10 @@
   <img src="https://img.shields.io/badge/version-0.9.0%20in%20testing-orange" alt="Version 0.9.0, in testing">
 </p>
 
-Quill signs `.ipa` files with your own Apple developer certificate and installs them without a computer. It's an independent, modified version of [Feather](https://github.com/claration/Feather), developed by Kewp.
+Kwill signs `.ipa` files with your own Apple developer certificate and installs them without a computer. It's an independent, modified version of [Feather](https://github.com/claration/Feather), developed by Kewp.
 
 > [!NOTE]
-> Quill is still being tested on the way to 1.0, and there's no public download yet.
+> Kwill is still being tested on the way to 1.0, and there's no public download yet.
 
 ## Features
 
@@ -24,12 +24,12 @@ Quill signs `.ipa` files with your own Apple developer certificate and installs 
 - Add tweaks (`.deb` and `.dylib`) using [ElleKit](https://github.com/tealbathingsuit/ellekit).
 
 **Certificates**
-- Link your Apple developer account to create certificates and profiles inside Quill.
-- Quill picks the profile that fits each app and warns you before one runs out.
+- Link your Apple developer account to create certificates and profiles inside Kwill.
+- Kwill picks the profile that fits each app and warns you before one runs out.
 
 **Apps and updates**
 - Add AltStore sources, or paste a link to a GitHub project that offers an `.ipa`.
-- Update an app with one tap. Quill downloads, signs and installs it.
+- Update an app with one tap. Kwill downloads, signs and installs it.
 - Follow every download, signing and install on one progress card.
 
 **Backups**
@@ -38,7 +38,7 @@ Quill signs `.ipa` files with your own Apple developer certificate and installs 
 **In testing for 1.0**
 - On-Device installing, with no computer and no iOS pop-ups.
 - Separate profiles for app extensions, such as widgets and VPNs.
-- Renewing every app at once, going back to an older version, and updating Quill from inside Quill.
+- Renewing every app at once, going back to an older version, and updating Kwill from inside Kwill.
 
 ## What you need
 
@@ -55,9 +55,9 @@ Quill signs `.ipa` files with your own Apple developer certificate and installs 
 
 ## Credits
 
-Thank you to the developers and contributors whose open-source work made Quill possible. Quill is developed independently, so please don't contact them for support.
+Thank you to the developers and contributors whose open-source work made Kwill possible. Kwill is developed independently, so please don't contact them for support.
 
-- [Feather](https://github.com/claration/Feather) by claration, Asami and contributors: the app Quill is based on
+- [Feather](https://github.com/claration/Feather) by claration, Asami and contributors: the app Kwill is based on
 - [idevice](https://github.com/jkcoxson/idevice) by jkcoxson: pairing and installing
 - [Zsign](https://github.com/zhlynn/zsign) by zhlynn: app signing
 - [AltSourceKit](https://github.com/llsc12) by Lakhan Lothiyi: AltStore source support
@@ -69,8 +69,8 @@ Thank you to the developers and contributors whose open-source work made Quill p
 
 ## Disclaimer
 
-Quill is provided as is, with no warranty. Only sign and install apps you made or have permission to use. You're responsible for the apps you install, your certificates, and following Apple's terms and your local laws. Quill doesn't host or provide any apps, and isn't affiliated with or endorsed by Apple or the Feather project.
+Kwill is provided as is, with no warranty. Only sign and install apps you made or have permission to use. You're responsible for the apps you install, your certificates, and following Apple's terms and your local laws. Kwill doesn't host or provide any apps, and isn't affiliated with or endorsed by Apple or the Feather project.
 
 ## License
 
-Quill is licensed under the [GNU General Public License v3.0](LICENSE), the same license as Feather. You can use, change and share it, as long as you share your changes under the same license.
+Kwill is licensed under the [GNU General Public License v3.0](LICENSE), the same license as Feather. You can use, change and share it, as long as you share your changes under the same license.

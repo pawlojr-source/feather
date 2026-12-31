@@ -1,6 +1,6 @@
 //
 //  DeveloperAccountView.swift
-//  Quill
+//  Kwill
 //
 
 import SwiftUI
@@ -81,7 +81,7 @@ struct DeveloperAccountView: View {
 			}
 			Button(.localized("Later"), role: .cancel) {}
 		} message: {
-			Text(.localized("Your developer account is linked, but Quill doesn't have a working .p12 for it yet. Import one or create one to finish setup."))
+			Text(.localized("Your developer account is linked, but Kwill doesn't have a working .p12 for it yet. Import one or create one to finish setup."))
 		}
 	}
 		
@@ -89,8 +89,8 @@ struct DeveloperAccountView: View {
 		Section {
 			Label {
 				VStack(alignment: .leading, spacing: 2) {
-					Text(.localized("Reinstalling Quill"))
-					Text(verbatim: _secretHealth.status.message ?? .localized("Checking whether secrets will survive reinstalling Quill…"))
+					Text(.localized("Reinstalling Kwill"))
+					Text(verbatim: _secretHealth.status.message ?? .localized("Checking whether secrets will survive reinstalling Kwill…"))
 						.font(.footnote)
 						.foregroundColor(.secondary)
 				}
@@ -143,7 +143,7 @@ struct DeveloperAccountView: View {
 			.disabledAppearance(_privateKey == nil || _trimmed(_keyID).isEmpty || _trimmed(_issuerID).isEmpty)
 			.disabled(_privateKey == nil || _trimmed(_keyID).isEmpty || _trimmed(_issuerID).isEmpty)
 		} footer: {
-			Text(verbatim: .localized("The key is kept on this device and only used to talk to Apple. Quill adds certificates, identifiers and profiles when you ask it to, and never removes anything from your account."))
+			Text(verbatim: .localized("The key is kept on this device and only used to talk to Apple. Kwill adds certificates, identifiers and profiles when you ask it to, and never removes anything from your account."))
 		}
 	}
 	
@@ -184,14 +184,14 @@ struct DeveloperAccountView: View {
 			}
 			
 			if let url = _account.createdP12 {
-				Button(String.localized("Share .p12 Made by Quill"), systemImage: "square.and.arrow.up") {
+				Button(String.localized("Share .p12 Made by Kwill"), systemImage: "square.and.arrow.up") {
 					UIActivityViewController.show(activityItems: [url])
 				}
 			}
 		} header: {
 			Text(verbatim: .localized("Certificate"))
 		} footer: {
-			Text(verbatim: .localized("Quill uses any .p12 you've added that belongs to this account. If you have the one your profiles were made with, import it here. Otherwise, create one."))
+			Text(verbatim: .localized("Kwill uses any .p12 you've added that belongs to this account. If you have the one your profiles were made with, import it here. Otherwise, create one."))
 		}
 	}
 	
@@ -219,7 +219,7 @@ struct DeveloperAccountView: View {
 		} header: {
 			Text(verbatim: .localized("Profile"))
 		} footer: {
-			Text(verbatim: .localized("Quill uses a matching profile from your account if there is one. When you sign an app that nothing covers, it does this by itself and asks before making a new one. New profiles include every iPhone and iPad registered on the account."))
+			Text(verbatim: .localized("Kwill uses a matching profile from your account if there is one. When you sign an app that nothing covers, it does this by itself and asks before making a new one. New profiles include every iPhone and iPad registered on the account."))
 		}
 	}
 	
@@ -234,7 +234,7 @@ struct DeveloperAccountView: View {
 				}
 				Button(String.localized("Cancel"), role: .cancel) {}
 			} message: {
-				Text(verbatim: .localized("Quill forgets the key. Your certificates and profiles stay. To turn the key off for good, revoke it on App Store Connect."))
+				Text(verbatim: .localized("Kwill forgets the key. Your certificates and profiles stay. To turn the key off for good, revoke it on App Store Connect."))
 			}
 		}
 	}

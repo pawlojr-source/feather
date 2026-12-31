@@ -369,7 +369,7 @@ extension DownloadManager: URLSessionDownloadDelegate {
 				}
 				UIAlertController.showAlertWithOk(
 					title: .localized("Import Kept"),
-					message: .localized("Quill isn't ready yet, so the download was kept. Finish setup and it will continue, even after reopening Quill.")
+					message: .localized("Kwill isn't ready yet, so the download was kept. Finish setup and it will continue, even after reopening Kwill.")
 				)
 			}
 			return
@@ -421,7 +421,7 @@ extension DownloadManager: URLSessionDownloadDelegate {
 					let center = AppActivityCenter.shared
 					center.failed(
 						dl.id,
-						message: .localized("The download isn't an app Quill can read."),
+						message: .localized("The download isn't an app Kwill can read."),
 						retry: center.activity(for: dl.id)?.retry
 					)
 				}
@@ -436,7 +436,7 @@ extension DownloadManager: URLSessionDownloadDelegate {
 				}
 			}
 			
-			self._tellUpdater(dl, message: err?.localizedDescription ?? String.localized("The download isn't an app Quill can read."))
+			self._tellUpdater(dl, message: err?.localizedDescription ?? String.localized("The download isn't an app Kwill can read."))
 			
 			DispatchQueue.main.async {
 				if let index = DownloadManager.shared.getDownloadIndex(by: dl.id) {

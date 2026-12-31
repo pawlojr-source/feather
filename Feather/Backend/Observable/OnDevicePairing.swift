@@ -1,6 +1,6 @@
 //
 //  OnDevicePairing.swift
-//  Quill
+//  Kwill
 //
 
 import Foundation
@@ -8,10 +8,10 @@ import IDeviceSwift
 import UIKit
 import UserNotifications
 
-/// Pairs this iPhone with Quill without a computer (iOS 27).
+/// Pairs this iPhone with Kwill without a computer (iOS 27).
 ///
-/// iOS finds Quill on the local network from Settings, Privacy & Security, Developer
-/// Mode, and asks for a code. The person is in Settings by then, so Quill picks the
+/// iOS finds Kwill on the local network from Settings, Privacy & Security, Developer
+/// Mode, and asks for a code. The person is in Settings by then, so Kwill picks the
 /// code first, shows it before they leave and sends it along as a notification. It also
 /// has to stay awake in the background, or iOS gets no answer.
 @MainActor
@@ -19,15 +19,15 @@ final class OnDevicePairing: NSObject, ObservableObject {
 	enum Stage: Equatable {
 		case idle
 		case starting
-		/// Settings can find Quill now, and this is the code to type there
+		/// Settings can find Kwill now, and this is the code to type there
 		case waiting(code: String)
 		case failed(String)
 	}
 	
 	static let shared = OnDevicePairing()
 	
-	/// What Settings calls Quill
-	static let hostName = "Quill"
+	/// What Settings calls Kwill
+	static let hostName = "Kwill"
 	
 	nonisolated static var isSupported: Bool {
 		if #available(iOS 27.0, *) { true } else { false }
@@ -91,7 +91,7 @@ final class OnDevicePairing: NSObject, ObservableObject {
 			self._limit = Task { @MainActor [weak self] in
 				try? await Task.sleep(nanoseconds: Self._timeLimit * 1_000_000_000)
 				guard !Task.isCancelled, let self, self._host === host else { return }
-				self._end(.failed(.localized("Pairing took too long, so Quill stopped waiting.")))
+				self._end(.failed(.localized("Pairing took too long, so Kwill stopped waiting.")))
 				host.cancel()
 			}
 			
@@ -118,7 +118,7 @@ final class OnDevicePairing: NSObject, ObservableObject {
 					self._finished(result, for: host)
 				}
 			}
-			thread.name = "Quill Pairing"
+			thread.name = "Kwill Pairing"
 			thread.qualityOfService = .userInitiated
 			thread.start()
 		}
@@ -159,7 +159,7 @@ final class OnDevicePairing: NSObject, ObservableObject {
 		guard _host === host else { return }
 		switch event {
 		case .connected:
-			note = .localized("Your iPhone found Quill.")
+			note = .localized("Your iPhone found Kwill.")
 		case .wantsCode:
 			note = .localized("Your iPhone is waiting for the code.")
 		case .attemptEnded(let reason):
@@ -167,7 +167,7 @@ final class OnDevicePairing: NSObject, ObservableObject {
 		}
 	}
 	
-	/// Quill has to answer while Settings is open. The silent audio normally does it; the
+	/// Kwill has to answer while Settings is open. The silent audio normally does it; the
 	/// background task covers the first half minute in case iOS ignores that.
 	private func _followBackground() {
 		let center = NotificationCenter.default
@@ -187,18 +187,18 @@ final class OnDevicePairing: NSObject, ObservableObject {
 		// a call or Siri may have stopped it since
 		BackgroundAudioManager.shared.start()
 		if !BackgroundAudioManager.shared.isPlaying {
-			note = .localized("iOS may pause Quill while Settings is open, so be quick.")
+			note = .localized("iOS may pause Kwill while Settings is open, so be quick.")
 		}
 		#endif
 		if _backgroundTask == .invalid {
-			_backgroundTask = UIApplication.shared.beginBackgroundTask(withName: "Quill Pairing") { [weak self] in
+			_backgroundTask = UIApplication.shared.beginBackgroundTask(withName: "Kwill Pairing") { [weak self] in
 				MainActor.assumeIsolated { self?._endBackgroundTask() }
 			}
 		}
 		_notify(
 			id: Self._codeNotificationID,
 			title: .localized("Pairing Code: %@", arguments: _code),
-			body: .localized("Enter this code in Settings to pair this iPhone with Quill.")
+			body: .localized("Enter this code in Settings to pair this iPhone with Kwill.")
 		)
 	}
 	
@@ -221,7 +221,7 @@ final class OnDevicePairing: NSObject, ObservableObject {
 				_notify(
 					id: Self._doneNotificationID,
 					title: .localized("iPhone Paired"),
-					body: .localized("You can go back to Quill now.")
+					body: .localized("You can go back to Kwill now.")
 				)
 			}
 		case .failure(let error):
@@ -283,7 +283,7 @@ extension OnDevicePairing: NetServiceDelegate {
 		Task { @MainActor in
 			guard self.isRunning else { return }
 			let host = self._host
-			self._end(.failed(.localized("Quill couldn't be found on your network. Join Wi-Fi, and allow Local Network for Quill in Settings. (%@)", arguments: "\(code)")))
+			self._end(.failed(.localized("Kwill couldn't be found on your network. Join Wi-Fi, and allow Local Network for Kwill in Settings. (%@)", arguments: "\(code)")))
 			host?.cancel()
 		}
 	}

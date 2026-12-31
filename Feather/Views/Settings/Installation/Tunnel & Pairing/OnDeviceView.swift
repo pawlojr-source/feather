@@ -1,6 +1,6 @@
 //
 //  OnDeviceView.swift
-//  Quill
+//  Kwill
 //
 
 import SwiftUI
@@ -10,7 +10,7 @@ import IDeviceSwift
 
 // MARK: - View
 /// Setup for the On-Device method: a VPN that leads back to this iPhone, and a pairing
-/// Quill makes itself.
+/// Kwill makes itself.
 struct OnDeviceView: View {
 	@ObservedObject private var _pairing = OnDevicePairing.shared
 	@State private var _isReachable: Bool?
@@ -32,7 +32,7 @@ struct OnDeviceView: View {
 						: .localized("Turn on your local VPN app, then tap to check again.")
 				) {
 					if _hasLocalDevVPN {
-						UIApplication.open("localdevvpn://enable?scheme=quill")
+						UIApplication.open("localdevvpn://enable?scheme=kwill")
 					} else {
 						_check()
 					}
@@ -72,7 +72,7 @@ struct OnDeviceView: View {
 			}
 			Button(.localized("Cancel"), role: .cancel) {}
 		} message: {
-			Text(.localized("Quill won't be able to install with On-Device until you pair again."))
+			Text(.localized("Kwill won't be able to install with On-Device until you pair again."))
 		}
 		.onAppear {
 			_pairing.refresh()
@@ -84,7 +84,7 @@ struct OnDeviceView: View {
 		}
 	}
 	
-	/// What to do in Settings while Quill waits
+	/// What to do in Settings while Kwill waits
 	@ViewBuilder
 	private var _progress: some View {
 		switch _pairing.stage {
@@ -98,7 +98,7 @@ struct OnDeviceView: View {
 				Text(verbatim: "\(code.prefix(3)) \(code.suffix(3))")
 					.font(.system(.largeTitle, design: .monospaced).weight(.semibold))
 					.accessibilityLabel(code.map(String.init).joined(separator: " "))
-				Text(.localized("Remember it, then open Settings, Privacy & Security, Developer Mode. Tap the option to pair with Quill and type it in."))
+				Text(.localized("Remember it, then open Settings, Privacy & Security, Developer Mode. Tap the option to pair with Kwill and type it in."))
 					.font(.footnote)
 				if let note = _pairing.note {
 					Text(verbatim: note)

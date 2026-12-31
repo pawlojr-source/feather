@@ -1,6 +1,6 @@
 //
 //  ImportP12View.swift
-//  Quill
+//  Kwill
 //
 
 import SwiftUI
@@ -53,7 +53,7 @@ struct ImportP12View: View {
 						}
 					)
 				} footer: {
-					Text(verbatim: .localized("Use the .p12 your profiles were made with. Quill can then use the profiles on your account without you importing them."))
+					Text(verbatim: .localized("Use the .p12 your profiles were made with. Kwill can then use the profiles on your account without you importing them."))
 				}
 			}
 			.toolbar {

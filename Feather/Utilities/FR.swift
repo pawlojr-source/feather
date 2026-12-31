@@ -21,7 +21,7 @@ enum FR {
 	) {
 		guard QuillReadiness.snapshotReady else {
 			DispatchQueue.main.async {
-				completion(QuillNotReadyError.notReady(.localized("Quill isn't ready to import apps yet.")))
+				completion(QuillNotReadyError.notReady(.localized("Kwill isn't ready to import apps yet.")))
 			}
 			return
 		}
@@ -63,7 +63,7 @@ enum FR {
 			: QuillReadiness.snapshotInstallReady
 		guard ready else {
 			DispatchQueue.main.async {
-				completion(QuillNotReadyError.notReady(.localized("Quill isn't ready for this yet.")))
+				completion(QuillNotReadyError.notReady(.localized("Kwill isn't ready for this yet.")))
 			}
 			return
 		}

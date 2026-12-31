@@ -1,6 +1,6 @@
 //
 //  BackupFormat.swift
-//  Quill
+//  Kwill
 //
 
 import Foundation
@@ -24,9 +24,9 @@ enum BackupError: LocalizedError {
 	var errorDescription: String? {
 		switch self {
 		case .notABackup:
-			.localized("That file isn't a Quill backup.")
+			.localized("That file isn't a Kwill backup.")
 		case .unsupportedVersion(let version):
-			String.localized("This backup uses format version %@, which this version of Quill can't read.", arguments: "\(version)")
+			String.localized("This backup uses format version %@, which this version of Kwill can't read.", arguments: "\(version)")
 		case .badHeader:
 			.localized("This backup file is damaged.")
 		case .wrongPasswordOrDamaged:

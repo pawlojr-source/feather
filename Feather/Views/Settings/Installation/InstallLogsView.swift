@@ -1,6 +1,6 @@
 //
 //  InstallLogsView.swift
-//  Quill
+//  Kwill
 //
 
 import SwiftUI

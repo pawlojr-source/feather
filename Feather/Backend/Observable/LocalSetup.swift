@@ -1,6 +1,6 @@
 //
 //  LocalSetup.swift
-//  Quill
+//  Kwill
 //
 
 import UIKit
@@ -11,7 +11,7 @@ final class LocalSetup: ObservableObject {
 	static let shared = LocalSetup()
 	
 	/// The shortcut opens this, which brings the user back and proves that it works
-	static let shortcutReply = URL(string: "quill://shortcut-ok")!
+	static let shortcutReply = URL(string: "kwill://shortcut-ok")!
 	
 	/// The shortcut that opens pages in Settings has run at least once
 	@Published private(set) var hasShortcut: Bool

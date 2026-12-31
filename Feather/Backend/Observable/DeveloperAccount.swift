@@ -1,6 +1,6 @@
 //
 //  DeveloperAccount.swift
-//  Quill
+//  Kwill
 //
 
 import Foundation
@@ -58,7 +58,7 @@ final class DeveloperAccount: ObservableObject {
 			case .noDevices:
 				.localized("There are no iPhones or iPads on this account. Register this one on Apple's developer site first.")
 			case .badIdentifier(let identifier):
-				.localized("Quill can't make a wildcard for %@.", arguments: identifier)
+				.localized("Kwill can't make a wildcard for %@.", arguments: identifier)
 			case .identifierTaken(let identifier):
 				.localized("Apple says %@ already belongs to someone else. Change the app's identifier to one of your own, then try again.", arguments: identifier)
 			case .certificateEnding(let date):
@@ -82,7 +82,7 @@ final class DeveloperAccount: ObservableObject {
 		URL.applicationSupportDirectory.appendingPathComponent("DeveloperAccount", isDirectory: true)
 	}
 	
-	/// The .p12 Quill made, if it has made one
+	/// The .p12 Kwill made, if it has made one
 	private static var _p12URL: URL {
 		folder.appendingPathComponent("Quill.p12")
 	}
@@ -118,7 +118,7 @@ final class DeveloperAccount: ObservableObject {
 		_syncBackup(Self._p12URL, as: Self._p12Name)
 	}
 	
-	/// The Keychain survives deleting Quill, so a copy there brings the .p12 back afterwards.
+	/// The Keychain survives deleting Kwill, so a copy there brings the .p12 back afterwards.
 	private func _syncBackup(_ url: URL, as name: String) {
 		let backup = SecretStore.read(name)
 		if let data = try? Data(contentsOf: url) {
@@ -166,7 +166,7 @@ final class DeveloperAccount: ObservableObject {
 
 	// MARK: Certificates
 	
-	/// The .p12 to make profiles with: any in Quill that's on the account, lasting longest first.
+	/// The .p12 to make profiles with: any in Kwill that's on the account, lasting longest first.
 	func certificate() async throws -> Certificate {
 		let matches = _matches(
 			SavedP12.all().map { (url: $0.url, password: $0.password) },
@@ -230,7 +230,7 @@ final class DeveloperAccount: ObservableObject {
 	/// Makes a new certificate on the account and keeps it as a .p12 with this password.
 	func createCertificate(_ kind: Kind, password: String) async throws {
 		let api = try _api()
-		let request = try await Task.detached { try CertificateRequest(commonName: "Quill") }.value
+		let request = try await Task.detached { try CertificateRequest(commonName: "Kwill") }.value
 		let made = try await api.create(
 			"certificates",
 			attributes: ["certificateType": kind.rawValue, "csrContent": request.pem]
@@ -247,7 +247,7 @@ final class DeveloperAccount: ObservableObject {
 		if let old = createdP12 {
 			// never lose a key, even an old one
 			let stamp = Int(Date().timeIntervalSince1970)
-			try manager.moveItem(at: old, to: Self.folder.appendingPathComponent("Quill \(stamp).p12"))
+			try manager.moveItem(at: old, to: Self.folder.appendingPathComponent("Kwill \(stamp).p12"))
 		}
 		try p12.write(to: Self._p12URL, options: [.atomic, .completeFileProtection])
 		try SecretStore.save(Data(password.utf8), as: Self._passwordName)
@@ -270,8 +270,8 @@ final class DeveloperAccount: ObservableObject {
 		return "\(first).*"
 	}
 	
-	/// Looks for a profile on the account that covers an app and works with a .p12 in Quill,
-	/// and adds it to Quill's certificates. Changes nothing on the account.
+	/// Looks for a profile on the account that covers an app and works with a .p12 in Kwill,
+	/// and adds it to Kwill's certificates. Changes nothing on the account.
 	/// - Parameter pattern: Only accept a profile for exactly this App ID
 	/// - Returns: Whether there was one
 	func addExistingProfile(for bundleID: String, pattern: String? = nil) async throws -> Bool {
@@ -282,7 +282,7 @@ final class DeveloperAccount: ObservableObject {
 		)
 		guard !certificates.isEmpty else { throw Failure.noCertificate }
 		
-		// Quill runs here, so this device is one of these
+		// Kwill runs here, so this device is one of these
 		let own = Bundle.main.url(forResource: "embedded", withExtension: "mobileprovision")
 			.flatMap { CertificateReader($0).decoded?.ProvisionedDevices }
 			.map { Set($0) } ?? []
@@ -361,7 +361,7 @@ final class DeveloperAccount: ObservableObject {
 	private static var _certificateData: [String: Data] = [:]
 	
 	/// Makes a profile for each part of an app that needs its own, with the permissions
-	/// it uses, and adds them to Quill's certificates.
+	/// it uses, and adds them to Kwill's certificates.
 	/// - Parameter pair: The certificate the app is signed with. All parts have to share it.
 	func createProfiles(for parts: [AppPart], signedWith pair: CertificatePair?) async throws {
 		let all = _matches(
@@ -399,7 +399,7 @@ final class DeveloperAccount: ObservableObject {
 		}
 	}
 	
-	/// Whether Quill has a profile made for exactly this part, with everything it can't do without
+	/// Whether Kwill has a profile made for exactly this part, with everything it can't do without
 	private func _hasProfile(for part: AppPart, with certificate: Certificate) -> Bool {
 		Storage.shared.getAllCertificates().contains { pair in
 			guard
@@ -415,7 +415,7 @@ final class DeveloperAccount: ObservableObject {
 		}
 	}
 	
-	/// Makes a profile for a wildcard such as "abc.*" and adds it to Quill's certificates.
+	/// Makes a profile for a wildcard such as "abc.*" and adds it to Kwill's certificates.
 	func createProfile(for wildcard: String) async throws {
 		try await _makeProfile(for: wildcard, with: try await self.certificate())
 	}
@@ -442,7 +442,7 @@ final class DeveloperAccount: ObservableObject {
 		} else {
 			bundleID = try await api.create(
 				"bundleIds",
-				attributes: ["identifier": wildcard, "name": "Quill \(label)", "platform": "IOS"]
+				attributes: ["identifier": wildcard, "name": "Kwill \(label)", "platform": "IOS"]
 			)
 		}
 		
@@ -463,7 +463,7 @@ final class DeveloperAccount: ObservableObject {
 		let formatter = DateFormatter()
 		formatter.locale = Locale(identifier: "en_US_POSIX")
 		formatter.dateFormat = "yyyyMMdd HHmmss"
-		let name = "Quill \(label) \(formatter.string(from: Date()))"
+		let name = "Kwill \(label) \(formatter.string(from: Date()))"
 		let profile = try await api.create(
 			"profiles",
 			attributes: [

@@ -1,12 +1,12 @@
 //
 //  PairingHost.swift
-//  Quill
+//  Kwill
 //
 
 import Foundation
 import IDevice
 
-/// Lets this iPhone pair with Quill, the way it would with a computer (iOS 27).
+/// Lets this iPhone pair with Kwill, the way it would with a computer (iOS 27).
 ///
 /// The caller announces the host with Bonjour once `onReady` gives it the details.
 /// Keys never leave the pairing file.
@@ -26,11 +26,11 @@ public final class PairingHost: @unchecked Sendable {
 	}
 	
 	public enum Event {
-		/// The iPhone found Quill and connected
+		/// The iPhone found Kwill and connected
 		case connected
 		/// It's waiting for the code
 		case wantsCode
-		/// An attempt ended early; Quill is still waiting for another
+		/// An attempt ended early; Kwill is still waiting for another
 		case attemptEnded(String)
 	}
 	

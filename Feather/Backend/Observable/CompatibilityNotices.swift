@@ -1,13 +1,13 @@
 //
 //  CompatibilityNotices.swift
-//  Quill
+//  Kwill
 //
 
 import Foundation
 import IDeviceSwift
 import UIKit
 
-/// Things to know about this iOS version, kept in `compatibility.json` in Quill's own
+/// Things to know about this iOS version, kept in `compatibility.json` in Kwill's own
 /// repository, so a problem Apple causes can be explained without a new build.
 ///
 /// The file can only show text and steer people away from an install method. It can't
@@ -37,7 +37,7 @@ final class CompatibilityNotices: ObservableObject {
 		/// The iOS versions it's about, both included. Missing means no limit.
 		var minimumIOS: String?
 		var maximumIOS: String?
-		/// The last Quill version it's about
+		/// The last Kwill version it's about
 		var maximumQuill: String?
 		/// The install method that has the problem. Unknown ones are ignored.
 		var method: String?
@@ -51,7 +51,7 @@ final class CompatibilityNotices: ObservableObject {
 	
 	static let shared = CompatibilityNotices()
 	
-	/// What applies to this iPhone and this version of Quill
+	/// What applies to this iPhone and this version of Kwill
 	@Published private(set) var notices: [Notice] = []
 	
 	private static let _url = URL(string: "https://raw.githubusercontent.com/pawlojr-source/quill/quill/compatibility.json")!

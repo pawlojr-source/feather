@@ -1,6 +1,6 @@
 //
 //  InstallCheck.swift
-//  Quill
+//  Kwill
 //
 
 import Foundation

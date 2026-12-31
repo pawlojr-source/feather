@@ -189,7 +189,7 @@ struct LibraryView: View {
 							Image(systemName: (_readiness.isReady ? "tray.and.arrow.down.fill" : "exclamationmark.triangle.fill"))
 								.foregroundColor(_readiness.isReady ? .accentColor : .red)
 							VStack(alignment: .leading, spacing: 2) {
-								Text(_readiness.isReady ? .localized("Download Waiting") : .localized("Quill Isn't Ready"))
+								Text(_readiness.isReady ? .localized("Download Waiting") : .localized("Kwill Isn't Ready"))
 									.font(.subheadline.weight(.semibold))
 								Text(verbatim: _readiness.isReady
 									? .localized("Tap to continue the kept download.")

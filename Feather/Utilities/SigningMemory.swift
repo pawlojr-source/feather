@@ -1,6 +1,6 @@
 //
 //  SigningMemory.swift
-//  Quill
+//  Kwill
 //
 
 import UIKit
@@ -60,7 +60,7 @@ struct SigningMemory {
 		options.injectionFiles = entry.tweaks.map { copy.appendingPathComponent($0) }
 		options.appEntitlementsFile = entry.entitlements.map { copy.appendingPathComponent($0) }
 		
-		// these are about Quill rather than the app
+		// these are about Kwill rather than the app
 		let current = OptionsManager.shared.options
 		options.identifiers = current.identifiers
 		options.displayNames = current.displayNames

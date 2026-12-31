@@ -44,7 +44,7 @@ enum TabEnum: String, CaseIterable, Hashable {
 	
 	static let startKey = "Quill.startTab"
 	
-	/// The tab Quill opens to
+	/// The tab Kwill opens to
 	static var start: TabEnum {
 		UserDefaults.standard.string(forKey: startKey).flatMap { TabEnum(rawValue: $0) } ?? .library
 	}

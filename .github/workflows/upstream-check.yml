@@ -1,6 +1,6 @@
 name: Check for upstream updates
 
-# Once a week, looks for new versions of the projects Quill is built on. It fails on
+# Once a week, looks for new versions of the projects Kwill is built on. It fails on
 # purpose when there is one, because GitHub emails about failed runs. After looking at
 # the update, change the version in .github/upstream-versions.json.
 on:
