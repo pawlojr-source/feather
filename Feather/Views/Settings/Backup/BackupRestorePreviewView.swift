@@ -171,6 +171,9 @@ struct BackupRestorePreviewView: View {
 		if !existing.isEmpty {
 			message += " " + String.localized("Already in Quill: %@.", arguments: existing.joined(separator: ", "))
 		}
+		if result.appsNeedingSign > 0 {
+			message += " " + String.localized("Apps that need to be signed again before installation: %@.", arguments: "\(result.appsNeedingSign)")
+		}
 		return message
 	}
 	

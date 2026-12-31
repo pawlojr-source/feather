@@ -24,6 +24,13 @@ enum BackupRestorer {
 		let backup: URL
 	}
 	
+	private struct ExistingCertificate {
+		let uuid: String
+		let pattern: String?
+		let expiration: Date
+		let revoked: Bool
+	}
+	
 	private struct AppToCreate {
 		let uuid: String
 		let record: BackupAppRecord
@@ -50,7 +57,8 @@ enum BackupRestorer {
 			settings: 0,
 			settingsChanged: false,
 			developerAccountKey: false,
-			existingDeveloperAccountKey: false
+			existingDeveloperAccountKey: false,
+			appsNeedingSign: 0
 		)
 		
 		// Validate and prepare settings before touching anything.
@@ -86,6 +94,30 @@ enum BackupRestorer {
 			}
 		}
 		
+		var stagedPatterns: [String: String] = [:]
+		var expiredBackupApps: Set<String> = []
+		for (index, entry) in manifest.entries.enumerated() {
+			guard index < staged.count else { continue }
+			if
+				entry.kind == .certificate,
+				entry.path.lowercased().hasSuffix(".mobileprovision"),
+				let owner = entry.ownerUUID,
+				let profile = CertificateReader(staged[index]).decoded,
+				let pattern = profile.appIDPattern
+			{
+				stagedPatterns[owner] = pattern
+			}
+			if
+				entry.kind == .signedApp,
+				entry.path.hasSuffix("/embedded.mobileprovision"),
+				let owner = entry.ownerUUID,
+				let profile = CertificateReader(staged[index]).decoded,
+				profile.ExpirationDate <= Date()
+			{
+				expiredBackupApps.insert(owner)
+			}
+		}
+		
 		var developerKeyToRestore: Data?
 		if
 			manifest.includesDeveloperAccountKey,
@@ -107,6 +139,7 @@ enum BackupRestorer {
 		let existingCerts = storage.getAllCertificates()
 		var certByUUID: [String: CertificatePair] = [:]
 		var certByFingerprint: [String: String] = [:]
+		var certsByP12: [String: [ExistingCertificate]] = [:]
 		for cert in existingCerts {
 			guard let uuid = cert.uuid else { continue }
 			certByUUID[uuid] = cert
@@ -114,6 +147,15 @@ enum BackupRestorer {
 			let provision = storage.getFile(.provision, from: cert).flatMap { fingerprint(at: $0) }
 			if let key = certificateKey(p12: p12, provision: provision) {
 				certByFingerprint[key] = uuid
+			}
+			if let p12 {
+				let profile = storage.getProvisionFileDecoded(for: cert)
+				certsByP12[p12, default: []].append(ExistingCertificate(
+					uuid: uuid,
+					pattern: profile?.appIDPattern,
+					expiration: profile?.ExpirationDate ?? cert.expiration ?? .distantPast,
+					revoked: cert.revoked
+				))
 			}
 		}
 		
@@ -140,6 +182,19 @@ enum BackupRestorer {
 				certMap[record.uuid] = existingUUID
 				result.existingCertificates += 1
 				continue
+			}
+			if let p12 = record.p12Fingerprint {
+				let pattern = record.appIDPattern ?? stagedPatterns[record.uuid]
+				let newer = (certsByP12[p12] ?? []).filter { existing in
+					!existing.revoked &&
+					existing.expiration > record.expiration &&
+					(pattern == nil || existing.pattern == pattern)
+				}.max { $0.expiration < $1.expiration }
+				if let newer {
+					certMap[record.uuid] = newer.uuid
+					result.existingCertificates += 1
+					continue
+				}
 			}
 			var uuid = record.uuid
 			if
@@ -327,6 +382,16 @@ enum BackupRestorer {
 				try manager.moveItem(at: displacement.original, to: displacement.backup)
 			}
 			for move in moves {
+				let entry = manifest.entries[move.stagedIndex]
+				if entry.kind == .signingMemory, entry.path.hasSuffix("/entry.json") {
+					remapSigningMemoryCertificate(at: staged[move.stagedIndex], certMap: certMap)
+					if let permissions = entry.permissions {
+						try? manager.setAttributes(
+							[.posixPermissions: Int(permissions)],
+							ofItemAtPath: staged[move.stagedIndex].path
+						)
+					}
+				}
 				let parent = move.destination.deletingLastPathComponent()
 				if !manager.fileExists(atPath: parent.path) {
 					createdParents.append(parent)
@@ -466,10 +531,31 @@ enum BackupRestorer {
 		}
 		
 		result.developerAccountKey = developerKeyToRestore != nil
+		result.appsNeedingSign = expiredBackupApps.filter { owner in
+			guard let mapped = appMap[owner] else { return false }
+			return newAppIDs[mapped] != nil
+		}.count
 		DeveloperAccount.shared.refreshLinkState()
 		return result
 	}
 	
+	
+	private static func remapSigningMemoryCertificate(at url: URL, certMap: [String: String]) {
+		guard
+			let data = try? Data(contentsOf: url),
+			var object = try? JSONSerialization.jsonObject(with: data) as? [String: Any],
+			let old = object["certificateUUID"] as? String,
+			let new = certMap[old],
+			new != old
+		else {
+			return
+		}
+		object["certificateUUID"] = new
+		guard let updated = try? JSONSerialization.data(withJSONObject: object, options: [.sortedKeys]) else {
+			return
+		}
+		try? updated.write(to: url, options: .atomic)
+	}
 	
 	private static func settingDiffers(key: String, newValue: Any) -> Bool {
 		let oldValue = UserDefaults.standard.object(forKey: key)

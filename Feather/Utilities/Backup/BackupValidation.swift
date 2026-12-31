@@ -131,6 +131,7 @@ enum BackupValidation {
 			try checkOptional(cert.nickname)
 			try checkOptional(cert.p12Fingerprint)
 			try checkOptional(cert.provisionFingerprint)
+			try checkOptional(cert.appIDPattern)
 		}
 		let allowedStandalone = [
 			"Quill.p12": "p12Password",

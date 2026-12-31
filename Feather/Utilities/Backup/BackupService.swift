@@ -44,6 +44,7 @@ enum BackupService {
 			guard let uuid = cert.uuid else { return nil }
 			let fingerprint = storage.getFile(.certificate, from: cert).flatMap { Self.p12Fingerprint(at: $0) }
 			let provisionFingerprint = storage.getFile(.provision, from: cert).flatMap { Self.p12Fingerprint(at: $0) }
+			let appIDPattern = storage.getProvisionFileDecoded(for: cert)?.appIDPattern
 			if let directory = storage.getUuidDirectory(for: cert) {
 				roots.append(BackupPendingRoot(kind: .certificate, ownerUUID: uuid, url: directory, ipaOnly: false))
 			}
@@ -57,7 +58,8 @@ enum BackupService {
 				revoked: cert.revoked,
 				isDefault: cert.isDefault,
 				p12Fingerprint: fingerprint,
-				provisionFingerprint: provisionFingerprint
+				provisionFingerprint: provisionFingerprint,
+				appIDPattern: appIDPattern
 			)
 		}
 		

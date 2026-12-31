@@ -122,6 +122,7 @@ struct BackupCertificateRecord: Codable {
 	var isDefault: Bool?
 	var p12Fingerprint: String?
 	var provisionFingerprint: String?
+	var appIDPattern: String?
 }
 
 struct BackupStandaloneP12: Codable {
@@ -200,4 +201,5 @@ struct BackupRestoreResult {
 	var settingsChanged: Bool
 	var developerAccountKey: Bool
 	var existingDeveloperAccountKey: Bool
+	var appsNeedingSign: Int
 }
