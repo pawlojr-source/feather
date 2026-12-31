@@ -654,6 +654,34 @@ final class InstallCoordinator: ObservableObject {
 		}
 	}
 	
+	/// The person closed Semi Local's page. That's fine once iOS has asked for the app,
+	/// but before that nothing else is going to happen.
+	func pageClosed() {
+		// Kwill closes it too, when it's done with it
+		guard webviewURL != nil else { return }
+		webviewURL = nil
+		guard let attempt = _attempt, case .ready = attempt.viewModel.status else { return }
+		attempt.installer?.log.note("Install page closed")
+		
+		Task { @MainActor [weak self, weak attempt] in
+			// iOS may have been asked just before it closed
+			try? await Task.sleep(nanoseconds: 5_000_000_000)
+			guard
+				let self, let attempt, self._attempt === attempt,
+				case .ready = attempt.viewModel.status
+			else {
+				return
+			}
+			let activity = attempt.activity
+			self._fail(
+				activity,
+				attempt: attempt,
+				appUUID: activity.appUUID ?? "",
+				message: .localized("The install page was closed before iOS started. Try again to open it.")
+			)
+		}
+	}
+	
 	private func _packageProgress(_ progress: Double, activity: AppActivity, attempt: _Attempt) {
 		guard case .none = attempt.viewModel.status, !attempt.isCancelled else { return }
 		_moved(to: progress, activity: activity, attempt: attempt)
@@ -912,7 +940,10 @@ struct InstallWebviewModifier: ViewModifier {
 		content
 			.sheet(isPresented: _isPresenting) {
 				if let url = _coordinator.webviewURL {
-					SafariRepresentableView(url: url).ignoresSafeArea()
+					SafariRepresentableView(url: url) {
+						_coordinator.pageClosed()
+					}
+					.ignoresSafeArea()
 				}
 			}
 	}
@@ -922,7 +953,7 @@ struct InstallWebviewModifier: ViewModifier {
 			get: { _coordinator.webviewURL != nil },
 			set: { showing in
 				if !showing {
-					_coordinator.webviewURL = nil
+					_coordinator.pageClosed()
 				}
 			}
 		)
