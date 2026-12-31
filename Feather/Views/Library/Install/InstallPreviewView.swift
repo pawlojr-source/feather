@@ -206,7 +206,16 @@ struct InstallPreviewView: View {
 				Button(.localized("OK"), role: .cancel) {}
 			} message: {
 				let relation = InstalledAppTracker.shared.relation(bundleID: app.identifier, version: app.version)
-				Text(verbatim: installer.log.verdict + ((relation == .unknown || relation == .same) ? " " + .localized("The app may already be installed.") : ""))
+				let extra: String
+				switch relation {
+				case .unknown, .older:
+					extra = " " + .localized("An older copy may already be installed. It may have been signed differently; iOS won't replace it, so it has to be deleted first, which erases its data.")
+				case .same:
+					extra = " " + .localized("The app may already be installed.")
+				default:
+					extra = ""
+				}
+				Text(verbatim: installer.log.verdict + extra)
 			}
 	}
 	
@@ -406,7 +415,7 @@ struct InstallPreviewView: View {
 				}
 				if Date().timeIntervalSince(lastChange) > 300, !hasStarted {
 					await MainActor.run {
-						viewModel.status = .broken(NSError(domain: "QuillInstall", code: 1, userInfo: [NSLocalizedDescriptionKey: String.localized("iOS didn't start installing. The app may already be installed.")]))
+						viewModel.status = .broken(NSError(domain: "QuillInstall", code: 1, userInfo: [NSLocalizedDescriptionKey: String.localized("iOS didn't start installing. An older copy may already be installed. It may have been signed differently; iOS won't replace it, so it has to be deleted first, which erases its data.")]))
 					}
 					break
 				}
