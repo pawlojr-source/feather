@@ -5,6 +5,7 @@
 
 import CryptoKit
 import Foundation
+import NIOSSL
 import Security
 
 /// A .p12 that was already imported with another certificate.
@@ -66,6 +67,19 @@ struct SavedP12: Identifiable {
 		var certificate: SecCertificate?
 		SecIdentityCopyCertificate(value as! SecIdentity, &certificate)
 		return certificate
+	}
+	
+	static func expiration(at url: URL, password: String) -> Date? {
+		guard
+			let certificate = certificate(at: url, password: password),
+			let parsed = try? NIOSSLCertificate(
+				bytes: [UInt8](SecCertificateCopyData(certificate) as Data),
+				format: .der
+			)
+		else {
+			return nil
+		}
+		return Date(timeIntervalSince1970: Double(parsed.notValidAfter))
 	}
 	
 	/// Whether a profile was made with this .p12, or nil if that can't be worked out.

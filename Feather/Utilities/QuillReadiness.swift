@@ -163,17 +163,20 @@ final class QuillReadiness: ObservableObject {
 				!cert.revoked,
 				let provision = Storage.shared.getProvisionFileDecoded(for: cert),
 				provision.ExpirationDate > Date(),
-				let p12 = Storage.shared.getFile(.certificate, from: cert)
+				let p12 = Storage.shared.getFile(.certificate, from: cert),
+				let expiration = SavedP12.expiration(at: p12, password: cert.password ?? ""),
+				expiration > Date()
 			else {
 				return false
 			}
-			return SavedP12.certificate(at: p12, password: cert.password ?? "") != nil
+			return true
 		}
 		if validCertificate { return nil }
 		
 		let linked = DeveloperAccount.shared.isLinked
 		let workingP12 = linked && DeveloperAccount.shared.p12Files.contains { file in
-			SavedP12.certificate(at: file.url, password: file.password) != nil
+			guard let expiration = SavedP12.expiration(at: file.url, password: file.password) else { return false }
+			return expiration > Date()
 		}
 		if workingP12 { return nil }
 		
