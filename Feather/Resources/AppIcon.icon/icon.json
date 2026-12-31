@@ -18,28 +18,9 @@
   "groups" : [
     {
       "layers" : [
-
-      ],
-      "shadow" : {
-        "kind" : "neutral",
-        "opacity" : 0.5
-      },
-      "translucency" : {
-        "enabled" : true,
-        "value" : 0.5
-      }
-    },
-    {
-      "layers" : [
         {
-          "image-name" : "feather.png",
-          "name" : "feather"
-        },
-        {
-          "glass" : false,
-          "image-name" : "feather 5.png",
-          "name" : "feather 5",
-          "opacity" : 0.14
+          "image-name" : "quill.png",
+          "name" : "quill"
         }
       ],
       "shadow" : {

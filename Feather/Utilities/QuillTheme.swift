@@ -16,11 +16,8 @@ enum QuillTheme {
 	static func colorHex(for iconName: String?) -> String {
 		switch iconName {
 		case "QuillGreen": "#A2E89C"
-		case "V0": "#6469F4"
-		case "V1", "V1Mac": "#6065E5"
-		case "V2Mac": "#A080D0"
-		case "Donor": "#F76080"
-		case "Wing": "#6C8AE4"
+		case "QuillBlue": "#5AA9FF"
+		case "QuillPurple": "#B08CFF"
 		default: "#F98F2B"
 		}
 	}

@@ -36,34 +36,20 @@ struct AppIconView: View {
 	@Binding var currentIcon: String?
 	
 	// dont translate
-	var sections: [String: [AltIcon]] = [
-		"Quill": [
-			AltIcon(displayName: "Orange", author: "Default", key: nil),
-			AltIcon(displayName: "Light Green", author: "Quill", key: "QuillGreen")
-		],
-		"Feather": [
-			AltIcon(displayName: "Feather (macOS)", author: "Samara", key: "V2Mac"),
-			AltIcon(displayName: "Feather v1", author: "Samara", key: "V1"),
-			AltIcon(displayName: "Feather v1 (macOS)", author: "Samara", key: "V1Mac"),
-			AltIcon(displayName: "Feather v0", author: "Samara", key: "V0"),
-			AltIcon(displayName: "Feather Donor", author: "Samara", key: "Donor")
-		],
-		"Wingio": [
-			AltIcon(displayName: "Feather", author: "Wingio", key: "Wing"),
-		]
+	var icons: [AltIcon] = [
+		AltIcon(displayName: "Orange", author: "Default", key: nil),
+		AltIcon(displayName: "White", author: "Orange feather", key: "QuillWhite"),
+		AltIcon(displayName: "Bright", author: "White on orange", key: "QuillBright"),
+		AltIcon(displayName: "Green", author: "On dark", key: "QuillGreen"),
+		AltIcon(displayName: "Blue", author: "On dark", key: "QuillBlue"),
+		AltIcon(displayName: "Purple", author: "On dark", key: "QuillPurple")
 	]
 	
 	// MARK: Body
 	var body: some View {
 		NBList(.localized("App Icon")) {
-			ForEach(["Quill", "Feather", "Wingio"], id: \.self) { section in
-				if let icons = sections[section] {
-					NBSection(section) {
-						ForEach(icons) { icon in
-							_icon(icon: icon)
-						}
-					}
-				}
+			ForEach(icons) { icon in
+				_icon(icon: icon)
 			}
 		}
 		.onAppear {

@@ -10,7 +10,7 @@
 	<array>
 		<dict>
 			<key>CFBundleTypeIconFile</key>
-			<string>feather_extension</string>
+			<string>quill_extension</string>
 			<key>CFBundleTypeName</key>
 			<string>iOS Package Archive</string>
 			<key>CFBundleTypeRole</key>
@@ -24,7 +24,7 @@
 		</dict>
 		<dict>
 			<key>CFBundleTypeIconFile</key>
-			<string>feather_extension</string>
+			<string>quill_extension</string>
 			<key>CFBundleTypeName</key>
 			<string>AirDrop friendly iOS app</string>
 			<key>CFBundleTypeRole</key>
@@ -41,11 +41,20 @@
 	<dict>
 		<key>CFBundleAlternateIcons</key>
 		<dict>
-			<key>Donor</key>
+			<key>QuillBlue</key>
 			<dict>
 				<key>CFBundleIconFiles</key>
 				<array>
-					<string>Donor</string>
+					<string>QuillBlue</string>
+				</array>
+				<key>UIPrerenderedIcon</key>
+				<false/>
+			</dict>
+			<key>QuillBright</key>
+			<dict>
+				<key>CFBundleIconFiles</key>
+				<array>
+					<string>QuillBright</string>
 				</array>
 				<key>UIPrerenderedIcon</key>
 				<false/>
@@ -59,47 +68,20 @@
 				<key>UIPrerenderedIcon</key>
 				<false/>
 			</dict>
-			<key>V0</key>
+			<key>QuillPurple</key>
 			<dict>
 				<key>CFBundleIconFiles</key>
 				<array>
-					<string>V0</string>
+					<string>QuillPurple</string>
 				</array>
 				<key>UIPrerenderedIcon</key>
 				<false/>
 			</dict>
-			<key>V1</key>
+			<key>QuillWhite</key>
 			<dict>
 				<key>CFBundleIconFiles</key>
 				<array>
-					<string>V1</string>
-				</array>
-				<key>UIPrerenderedIcon</key>
-				<false/>
-			</dict>
-			<key>V1Mac</key>
-			<dict>
-				<key>CFBundleIconFiles</key>
-				<array>
-					<string>V1Mac</string>
-				</array>
-				<key>UIPrerenderedIcon</key>
-				<false/>
-			</dict>
-			<key>V2Mac</key>
-			<dict>
-				<key>CFBundleIconFiles</key>
-				<array>
-					<string>V2Mac</string>
-				</array>
-				<key>UIPrerenderedIcon</key>
-				<false/>
-			</dict>
-			<key>Wing</key>
-			<dict>
-				<key>CFBundleIconFiles</key>
-				<array>
-					<string>Wing</string>
+					<string>QuillWhite</string>
 				</array>
 				<key>UIPrerenderedIcon</key>
 				<false/>
@@ -121,7 +103,7 @@
 			<key>CFBundleTypeRole</key>
 			<string>Editor</string>
 			<key>CFBundleURLIconFile</key>
-			<string>feather_extension</string>
+			<string>quill_extension</string>
 			<key>CFBundleURLName</key>
 			<string>thewonderofyou.Feather</string>
 			<key>CFBundleURLSchemes</key>
@@ -168,7 +150,7 @@
 			<key>UTTypeDescription</key>
 			<string>iOS Package Archive</string>
 			<key>UTTypeIconFile</key>
-			<string>feather_extension</string>
+			<string>quill_extension</string>
 			<key>UTTypeIcons</key>
 			<dict>
 				<key>UTTypeIconText</key>
@@ -198,7 +180,7 @@
 			<key>UTTypeDescription</key>
 			<string>AirDrop friendly iOS app</string>
 			<key>UTTypeIconFile</key>
-			<string>feather_extension</string>
+			<string>quill_extension</string>
 			<key>UTTypeIcons</key>
 			<dict>
 				<key>UTTypeIconBadgeName</key>
