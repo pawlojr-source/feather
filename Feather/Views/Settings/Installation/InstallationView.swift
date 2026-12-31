@@ -43,6 +43,7 @@ struct InstallationView: View {
 			}
 		}
 		.onChange(of: _installationMethod) { newValue in
+			QuillReadiness.shared.refresh()
 			guard newValue == 1 else { return }
 			_showMethodChangedAlert = true
 		}

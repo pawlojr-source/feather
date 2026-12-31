@@ -75,13 +75,15 @@ final class QuillReadiness: ObservableObject {
 	}
 	private var _localCertificateStatus: LocalCertificate.Status?
 	private var _isCheckingLocal = false
+	private var _lastLocalCheck = Date.distantPast
+	private var _refreshTask: Task<Void, Never>?
+	private var _lastEvaluation = Date.distantPast
 	private var _observers: [NSObjectProtocol] = []
 	
 	private init() {
 		let names: [Notification.Name] = [
 			.NSManagedObjectContextDidSave,
 			UIApplication.didBecomeActiveNotification,
-			UserDefaults.didChangeNotification,
 			.quillDidRestoreBackup
 		]
 		_observers = names.map { name in
@@ -93,12 +95,22 @@ final class QuillReadiness: ObservableObject {
 	}
 	
 	func refresh() {
-		_evaluate()
-		checkLocalCertificate()
+		_refreshTask?.cancel()
+		_refreshTask = Task { @MainActor [weak self] in
+			try? await Task.sleep(nanoseconds: 350_000_000)
+			guard let self, !Task.isCancelled else { return }
+			let now = Date()
+			guard now.timeIntervalSince(self._lastEvaluation) >= 0.75 else { return }
+			self._lastEvaluation = now
+			self._evaluate()
+			self.checkLocalCertificate()
+		}
 	}
 	
 	private func checkLocalCertificate() {
 		guard !_isCheckingLocal else { return }
+		guard Date().timeIntervalSince(_lastLocalCheck) >= 2.0 else { return }
+		_lastLocalCheck = Date()
 		_isCheckingLocal = true
 		Task.detached(priority: .utility) {
 			let status = LocalCertificate.status()
