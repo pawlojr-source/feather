@@ -26,6 +26,27 @@ enum KeyboardDismissal {
 			}
 			return true
 		}
+		
+		func gestureRecognizer(
+			_ gestureRecognizer: UIGestureRecognizer,
+			shouldRecognizeSimultaneouslyWith otherGestureRecognizer: UIGestureRecognizer
+		) -> Bool {
+			true
+		}
+		
+		func gestureRecognizer(
+			_ gestureRecognizer: UIGestureRecognizer,
+			shouldBeRequiredToFailBy otherGestureRecognizer: UIGestureRecognizer
+		) -> Bool {
+			false
+		}
+		
+		func gestureRecognizer(
+			_ gestureRecognizer: UIGestureRecognizer,
+			shouldRequireFailureOf otherGestureRecognizer: UIGestureRecognizer
+		) -> Bool {
+			false
+		}
 	}
 	
 	private static let _delegate = Delegate()
