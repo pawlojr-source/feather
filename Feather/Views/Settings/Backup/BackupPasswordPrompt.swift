@@ -35,14 +35,14 @@ struct BackupPasswordPrompt: View {
 			if _password.count < BackupCrypto.minimumPasswordLength {
 				return .invalid(String.localized("Use at least %@ characters.", arguments: "\(BackupCrypto.minimumPasswordLength)"))
 			}
-			return .valid
+			return .none
 		}
 		return _errorMessage.isEmpty ? .none : .invalid(_errorMessage)
 	}
 	
 	private var _confirmationStatus: PasswordStatus {
 		if _confirmation.isEmpty { return .none }
-		return _confirmation == _password ? .valid : .invalid(.localized("Passwords don't match."))
+		return _confirmation == _password ? .none : .invalid(.localized("Passwords don't match."))
 	}
 	
 	var body: some View {
