@@ -33,5 +33,8 @@ struct ServerView: View {
 				LocalCertificateView()
 			}
 		}
+		.onChange(of: _serverMethod) { _ in
+			QuillReadiness.shared.refresh()
+		}
 	}
 }

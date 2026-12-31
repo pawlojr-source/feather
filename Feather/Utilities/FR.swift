@@ -147,6 +147,7 @@ enum FR {
 		try? fileManager.copyItem(at: url, to: dest)
 		
 		HeartbeatManager.shared.start(true)
+		Task { @MainActor in QuillReadiness.shared.refresh() }
 	}
 	
 	static func handleSource(

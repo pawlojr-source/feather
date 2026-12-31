@@ -75,16 +75,19 @@ final class QuillReadiness: ObservableObject {
 	nonisolated static var snapshotInstallReady: Bool { quillReadinessSnapshot.installReady }
 
 	private var _localCertificateStatus: LocalCertificate.Status?
-	private var _isCheckingLocal = false
 	private var _lastLocalCheck = Date.distantPast
 	private var _refreshTask: Task<Void, Never>?
+	private var _pendingRefresh = false
 	private var _lastEvaluation = Date.distantPast
+	private var _localCheckTask: Task<Void, Never>?
+	private var _needsLocalCheck = false
 	private var _observers: [NSObjectProtocol] = []
 	
 	private init() {
 		let names: [Notification.Name] = [
 			.NSManagedObjectContextDidSave,
 			UIApplication.didBecomeActiveNotification,
+			UserDefaults.didChangeNotification,
 			.quillDidRestoreBackup
 		]
 		_observers = names.map { name in
@@ -96,30 +99,45 @@ final class QuillReadiness: ObservableObject {
 	}
 	
 	func refresh() {
-		_refreshTask?.cancel()
+		_pendingRefresh = true
+		guard _refreshTask == nil else { return }
 		_refreshTask = Task { @MainActor [weak self] in
-			try? await Task.sleep(nanoseconds: 350_000_000)
-			guard let self, !Task.isCancelled else { return }
-			let now = Date()
-			guard now.timeIntervalSince(self._lastEvaluation) >= 0.75 else { return }
-			self._lastEvaluation = now
-			self._evaluate()
-			self.checkLocalCertificate()
+			try? await Task.sleep(nanoseconds: 200_000_000)
+			guard let self else { return }
+			while self._pendingRefresh {
+				self._pendingRefresh = false
+				let elapsed = Date().timeIntervalSince(self._lastEvaluation)
+				if elapsed < 0.75 {
+					try? await Task.sleep(nanoseconds: UInt64((0.75 - elapsed) * 1_000_000_000))
+				}
+				self._lastEvaluation = Date()
+				self._evaluate()
+				self.checkLocalCertificate()
+			}
+			self._refreshTask = nil
 		}
 	}
 	
 	private func checkLocalCertificate() {
-		guard !_isCheckingLocal else { return }
-		guard Date().timeIntervalSince(_lastLocalCheck) >= 2.0 else { return }
-		_lastLocalCheck = Date()
-		_isCheckingLocal = true
-		Task.detached(priority: .utility) {
-			let status = LocalCertificate.status()
-			await MainActor.run { [weak self] in
-				self?._localCertificateStatus = status
-				self?._isCheckingLocal = false
-				self?._evaluate()
+		_needsLocalCheck = true
+		guard _localCheckTask == nil else { return }
+		_localCheckTask = Task { @MainActor [weak self] in
+			guard let self else { return }
+			while self._needsLocalCheck {
+				self._needsLocalCheck = false
+				let elapsed = Date().timeIntervalSince(self._lastLocalCheck)
+				if elapsed < 0.5 {
+					try? await Task.sleep(nanoseconds: UInt64((0.5 - elapsed) * 1_000_000_000))
+					self._needsLocalCheck = false
+				}
+				self._lastLocalCheck = Date()
+				let status = await Task.detached(priority: .utility) {
+					LocalCertificate.status()
+				}.value
+				self._localCertificateStatus = status
+				self._evaluate()
 			}
+			self._localCheckTask = nil
 		}
 	}
 	
