@@ -82,15 +82,8 @@ private struct PasswordTextField: UIViewRepresentable {
 		}
 		field.placeholder = placeholder
 		context.coordinator.updateButton()
-		if autoFocus {
-			let coordinator = context.coordinator
-			if field.window == nil {
-				DispatchQueue.main.asyncAfter(deadline: .now() + 0.2) {
-					coordinator.focusIfNeeded(field)
-				}
-			} else {
-				coordinator.focusIfNeeded(field)
-			}
+		if autoFocus, !context.coordinator.didAutoFocus {
+			context.coordinator.requestAutoFocus(field)
 		}
 	}
 	
@@ -98,6 +91,8 @@ private struct PasswordTextField: UIViewRepresentable {
 		var parent: PasswordTextField
 		weak var field: UITextField?
 		weak var button: UIButton?
+		var didAutoFocus = false
+		private var _isFocusScheduled = false
 		
 		init(_ parent: PasswordTextField) {
 			self.parent = parent
@@ -107,24 +102,65 @@ private struct PasswordTextField: UIViewRepresentable {
 			parent.text = field.text ?? ""
 		}
 		
-		func focusIfNeeded(_ field: UITextField) {
-			guard parent.autoFocus, field.window != nil, !field.isFirstResponder else { return }
+		func requestAutoFocus(_ field: UITextField) {
+			guard parent.autoFocus, !didAutoFocus, !_isFocusScheduled else { return }
+			_isFocusScheduled = true
+			_attemptAutoFocus(field, attempt: 0)
+		}
+		
+		private func _attemptAutoFocus(_ field: UITextField, attempt: Int) {
+			guard !didAutoFocus else {
+				_isFocusScheduled = false
+				return
+			}
+			guard field.window != nil else {
+				if attempt < 6 {
+					DispatchQueue.main.asyncAfter(deadline: .now() + 0.1) { [weak self, weak field] in
+						guard let self, let field else { return }
+						self._attemptAutoFocus(field, attempt: attempt + 1)
+					}
+				} else {
+					_isFocusScheduled = false
+				}
+				return
+			}
+			didAutoFocus = true
+			_isFocusScheduled = false
 			field.becomeFirstResponder()
 		}
 		
 		func textFieldShouldReturn(_ textField: UITextField) -> Bool {
-			parent.onSubmit?()
-			return false
+			if let onSubmit = parent.onSubmit {
+				onSubmit()
+				return false
+			}
+			textField.resignFirstResponder()
+			return true
 		}
 		
 		@objc func toggle(_ sender: UIButton) {
-			let wasFirstResponder = field?.isFirstResponder == true
-			parent.isSecure.toggle()
-			field?.isSecureTextEntry = parent.isSecure
-			updateButton()
-			if wasFirstResponder {
-				field?.becomeFirstResponder()
+			guard let field else { return }
+			let wasFirstResponder = field.isFirstResponder
+			let startOffset = field.selectedTextRange.map {
+				field.offset(from: field.beginningOfDocument, to: $0.start)
 			}
+			let endOffset = field.selectedTextRange.map {
+				field.offset(from: field.beginningOfDocument, to: $0.end)
+			}
+			parent.isSecure.toggle()
+			field.isSecureTextEntry = parent.isSecure
+			if wasFirstResponder, !field.isFirstResponder {
+				field.becomeFirstResponder()
+			}
+			if
+				let startOffset,
+				let endOffset,
+				let start = field.position(from: field.beginningOfDocument, offset: startOffset),
+				let end = field.position(from: field.beginningOfDocument, offset: endOffset)
+			{
+				field.selectedTextRange = field.textRange(from: start, to: end)
+			}
+			updateButton()
 		}
 		
 		func updateButton() {
