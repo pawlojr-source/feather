@@ -12,7 +12,7 @@ struct BackupCreateView: View {
 	@Environment(\.dismiss) private var dismiss
 	
 	@State private var _password = ""
-	@State private var _confirmation = ""
+	@State private var _isSettingPassword = false
 	@State private var _includeApps = false
 	@State private var _includeDeveloperAccountKey = false
 	@State private var _isWorking = false
@@ -20,14 +20,8 @@ struct BackupCreateView: View {
 	@State private var _appsSize: UInt64?
 	@State private var _isCheckingSize = false
 	
-	private var _passwordProblem: String? {
-		if _password.count < BackupCrypto.minimumPasswordLength {
-			return String.localized("Use at least %@ characters.", arguments: "\(BackupCrypto.minimumPasswordLength)")
-		}
-		if _password != _confirmation {
-			return .localized("The passwords don't match.")
-		}
-		return nil
+	private var _isPasswordUsable: Bool {
+		_password.count >= BackupCrypto.minimumPasswordLength
 	}
 	
 	var body: some View {
@@ -36,10 +30,13 @@ struct BackupCreateView: View {
 				title: .localized("Password"),
 				footer: .localized("The password encrypts the backup. Quill can't recover it if you forget it.")
 			) {
-				SecureField(.localized("Password"), text: $_password)
-					.textContentType(.newPassword)
-				SecureField(.localized("Confirm Password"), text: $_confirmation)
-					.textContentType(.newPassword)
+				Button(_password.isEmpty ? .localized("Set Password") : .localized("Change Password")) {
+					_isSettingPassword = true
+				}
+				if _isPasswordUsable {
+					Label(.localized("Password Set"), systemImage: "checkmark.circle.fill")
+						.foregroundColor(.green)
+				}
 			}
 			
 			Section {
@@ -66,14 +63,11 @@ struct BackupCreateView: View {
 				Text(.localized("Apps can make the backup much larger. The Developer Account key is sensitive, so it is left out unless you turn it on."))
 			}
 			
-			BackupPageSection(
-				title: "",
-				footer: _passwordProblem.flatMap { $0.isEmpty ? nil : $0 }
-			) {
+			BackupPageSection(title: "") {
 				BackupActionButton(
 					title: .localized("Create Backup"),
 					systemImage: "lock.doc",
-					isDisabled: _isWorking || _passwordProblem != nil,
+					isDisabled: _isWorking || !_isPasswordUsable,
 					action: _create
 				)
 			}
@@ -86,6 +80,11 @@ struct BackupCreateView: View {
 			}
 		}
 		.interactiveDismissDisabled(_isWorking)
+		.sheet(isPresented: $_isSettingPassword) {
+			BackupPasswordPrompt(title: .localized("Set Password"), needsConfirmation: true) { password in
+				_password = password
+			}
+		}
 		.task {
 			guard _appsSize == nil, !_isCheckingSize else { return }
 			_isCheckingSize = true
@@ -95,7 +94,7 @@ struct BackupCreateView: View {
 	}
 	
 	private func _create() {
-		guard _passwordProblem == nil else { return }
+		guard _isPasswordUsable else { return }
 		let password = _password
 		let includeApps = _includeApps
 		let includeKey = _includeDeveloperAccountKey
@@ -114,8 +113,6 @@ struct BackupCreateView: View {
 					}
 				}
 				_isWorking = false
-				_password = ""
-				_confirmation = ""
 				UIActivityViewController.show(activityItems: [url])
 			} catch {
 				_isWorking = false

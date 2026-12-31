@@ -15,11 +15,12 @@ struct BackupRestorePreviewView: View {
 	@State private var _manifest: BackupManifest?
 	@State private var _isWorking = false
 	@State private var _progress: Double = 0
-	@State private var _workingText = ""
 	@State private var _alertTitle = ""
 	@State private var _alertMessage = ""
 	@State private var _isAlertPresenting = false
 	@State private var _didRestore = false
+	@State private var _showPasswordPrompt = false
+	@State private var _didAskPassword = false
 	
 	var body: some View {
 		Form {
@@ -27,23 +28,18 @@ struct BackupRestorePreviewView: View {
 				_preview(manifest)
 			} else {
 				Section {
-					SecureField(.localized("Password"), text: $_password)
-						.textContentType(.password)
-					Button(.localized("Open Backup"), systemImage: "lock.open") {
-						_inspect()
+					Text(.localized("Enter the password to see what's inside."))
+						.foregroundColor(.secondary)
+					Button(.localized("Enter Password"), systemImage: "lock.open") {
+						_showPasswordPrompt = true
 					}
-					.disabled(_password.isEmpty || _isWorking)
-				} header: {
-					Text(.localized("Password"))
-				} footer: {
-					Text(.localized("Enter the password you used when making this backup."))
 				}
 			}
 		}
 		.disabled(_isWorking)
 		.overlay {
 			if _isWorking {
-				BackupProgressOverlay(title: _workingText, progress: _progress)
+				BackupProgressOverlay(title: .localized("Restoring"), progress: _progress)
 			}
 		}
 		.alert(_alertTitle, isPresented: $_isAlertPresenting) {
@@ -58,6 +54,23 @@ struct BackupRestorePreviewView: View {
 			Text(verbatim: _alertMessage)
 		}
 		.interactiveDismissDisabled(_isWorking)
+		.onAppear {
+			guard _manifest == nil, !_didAskPassword else { return }
+			_didAskPassword = true
+			_showPasswordPrompt = true
+		}
+		.sheet(isPresented: $_showPasswordPrompt) {
+			BackupPasswordPrompt(
+				title: .localized("Enter Password"),
+				needsConfirmation: false,
+				check: { password in
+					await _checkPassword(password)
+				},
+				onSuccess: { password in
+					_password = password
+				}
+			)
+		}
 	}
 	
 	@ViewBuilder
@@ -95,25 +108,23 @@ struct BackupRestorePreviewView: View {
 		}
 	}
 	
-	private func _inspect() {
-		let password = _password
-		_isWorking = true
-		_workingText = .localized("Opening")
-		Task { @MainActor in
-			do {
-				_manifest = try await BackupService.inspect(url: url, password: password)
-				_isWorking = false
-			} catch {
-				_isWorking = false
-				_show(title: .localized("Couldn't Open Backup"), message: error.localizedDescription)
+	private func _checkPassword(_ password: String) async -> String? {
+		do {
+			_manifest = try await BackupService.inspect(url: url, password: password)
+			return nil
+		} catch let error as BackupError {
+			if case .wrongPasswordOrDamaged = error {
+				return .localized("Incorrect password")
 			}
+			return error.localizedDescription
+		} catch {
+			return error.localizedDescription
 		}
 	}
 	
 	private func _restore() {
 		let password = _password
 		_isWorking = true
-		_workingText = .localized("Restoring")
 		_progress = 0
 		Task { @MainActor in
 			do {
