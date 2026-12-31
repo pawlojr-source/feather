@@ -241,7 +241,7 @@ final class QuillReadiness: ObservableObject {
 			}
 			return nil
 		}
-		if !FileManager.default.fileExists(atPath: HeartbeatManager.pairingFile().path) {
+		if !FileManager.default.fileExists(atPath: HeartbeatManager.pairingFile()) {
 			return QuillReadinessIssue(id: "install", kind: .installation, message: .localized("Add a pairing file in Installation for the iDevice method."), fix: .installation)
 		}
 		return nil

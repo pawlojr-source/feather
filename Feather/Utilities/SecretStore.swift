@@ -136,7 +136,7 @@ enum SecretStore {
 			try? FileManager.default.removeItem(at: _fileURL(name))
 			return true
 		}
-		let url = _fileURL(name)
+		var url = _fileURL(name)
 		do {
 			try FileManager.default.createDirectory(at: url.deletingLastPathComponent(), withIntermediateDirectories: true)
 			try data.write(to: url, options: [.atomic, .completeFileProtection])
