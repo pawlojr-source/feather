@@ -75,15 +75,27 @@ private struct ProgressCardBody: View {
 					.font(.caption)
 					.foregroundColor(.secondary)
 					.lineLimit(3)
-				if activity.onContinue != nil {
-					Button {
-						_center.resume(activity)
-					} label: {
-						Text(.localized("Continue"))
-							.font(.footnote.weight(.semibold))
+				HStack(spacing: 12) {
+					if activity.onContinue != nil {
+						Button {
+							_center.resume(activity)
+						} label: {
+							Text(.localized("Continue"))
+								.font(.footnote.weight(.semibold))
+						}
+						.buttonStyle(.borderedProminent)
+						.controlSize(.mini)
 					}
-					.buttonStyle(.borderedProminent)
-					.controlSize(.mini)
+					if let secondary = activity.secondary {
+						Button {
+							secondary.action()
+						} label: {
+							Text(verbatim: secondary.title)
+								.font(.footnote.weight(.semibold))
+						}
+						.buttonStyle(.bordered)
+						.controlSize(.mini)
+					}
 				}
 			case .downloading:
 				Button {

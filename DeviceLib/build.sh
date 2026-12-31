@@ -29,4 +29,4 @@ xcodebuild -create-xcframework \
 
 mkdir -p "$HERE/out"
 ditto -c -k --sequesterRsrc --keepParent IDevice.xcframework "$HERE/out/IDevice.xcframework.zip"
-swift package compute-checksum "$HERE/out/IDevice.xcframework.zip" | tee "$HERE/out/checksum.txt"
+shasum -a 256 "$HERE/out/IDevice.xcframework.zip" | cut -d" " -f1 | tee "$HERE/out/checksum.txt"

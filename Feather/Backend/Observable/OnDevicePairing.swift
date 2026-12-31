@@ -37,7 +37,8 @@ final class OnDevicePairing: NSObject, ObservableObject {
 	@Published private(set) var stage: Stage = .idle
 	@Published private(set) var isPaired = false
 	
-	private static let _notificationID = "Quill.onDevicePairing"
+	private static let _codeNotificationID = "Quill.onDevicePairing"
+	private static let _doneNotificationID = "Quill.onDevicePaired"
 	private static let _timeLimit: UInt64 = 300
 	
 	private var _host: PairingHost?
@@ -147,6 +148,7 @@ final class OnDevicePairing: NSObject, ObservableObject {
 		guard _host === host else { return }
 		stage = .code(code)
 		_notify(
+			id: Self._codeNotificationID,
 			title: .localized("Pairing Code: %@", arguments: code),
 			body: .localized("Enter this code in Settings to pair this iPhone with Quill.")
 		)
@@ -163,6 +165,7 @@ final class OnDevicePairing: NSObject, ObservableObject {
 			QuillReadiness.shared.refresh()
 			if UIApplication.shared.applicationState != .active {
 				_notify(
+					id: Self._doneNotificationID,
 					title: .localized("iPhone Paired"),
 					body: .localized("You can go back to Quill now.")
 				)
@@ -184,7 +187,7 @@ final class OnDevicePairing: NSObject, ObservableObject {
 		_service?.delegate = nil
 		_service?.stop()
 		_service = nil
-		UNUserNotificationCenter.current().removeDeliveredNotifications(withIdentifiers: [Self._notificationID])
+		UNUserNotificationCenter.current().removeDeliveredNotifications(withIdentifiers: [Self._codeNotificationID])
 		#if !targetEnvironment(macCatalyst)
 		// an install or download may still need it
 		if AppActivityCenter.shared.activities.allSatisfy(\.isSettled) {
@@ -193,13 +196,13 @@ final class OnDevicePairing: NSObject, ObservableObject {
 		#endif
 	}
 	
-	private func _notify(title: String, body: String) {
+	private func _notify(id: String, title: String, body: String) {
 		let content = UNMutableNotificationContent()
 		content.title = title
 		content.body = body
 		content.sound = .default
 		UNUserNotificationCenter.current().add(UNNotificationRequest(
-			identifier: Self._notificationID,
+			identifier: id,
 			content: content,
 			trigger: nil
 		))

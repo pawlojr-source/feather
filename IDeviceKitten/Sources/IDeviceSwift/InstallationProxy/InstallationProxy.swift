@@ -43,7 +43,14 @@ public class InstallationProxy: Identifiable, ObservableObject {
 				}
 			}
 			
+			let stagingDir = "PublicStaging"
+			let remoteDir = "/\(stagingDir)/\(self._uuid).ipa"
+			
 			defer {
+				if let afcClient {
+					// installed or not, the copy that was sent is only taking up space now
+					idevice_error_free(afc_remove_path(afcClient, remoteDir))
+				}
 				afc_client_free(afcClient)
 				installation_proxy_client_free(installproxy)
 			}
@@ -72,23 +79,15 @@ public class InstallationProxy: Identifiable, ObservableObject {
 				}
 			}
 			
-			let stagingDir = "PublicStaging"
-			
 			let afc_make_directory_result =  afc_make_directory(afcClient, stagingDir)
 			guard afc_make_directory_result == nil else {
 				throw IDeviceSwiftError(afc_make_directory_result)
 			}
 			
-			print("1")
-			
-			let remoteDir = "/\(stagingDir)/\(self._uuid).ipa"
-			
 			let afc_file_open_result = afc_file_open(afcClient, remoteDir, AfcWrOnly, &fileHandle)
 			guard afc_file_open_result == nil else {
 				throw IDeviceSwiftError(afc_file_open_result)
 			}
-			
-			print("2")
 			
 			try await self._updateStatus(with: .sendingPayload)
 			
@@ -96,32 +95,35 @@ public class InstallationProxy: Identifiable, ObservableObject {
 				throw IDeviceSwiftError(message: "Missing File Handle")
 			}
 			
-			let data = try Data(contentsOf: url)
-			let totalSize = data.count
-			let chunkSize = 64 * 1024 * 1024 // 67mb
-			var totalBytesWritten = 0
-			
-			guard let rawBuffer = data.withUnsafeBytes({ $0.baseAddress })?.assumingMemoryBound(to: UInt8.self) else {
-				throw IDeviceSwiftError(message: "Error writing to AFC")
+			// a big app doesn't fit in memory, so it goes over in pieces
+			let source = try FileHandle(forReadingFrom: url)
+			defer { try? source.close() }
+			let totalSize = try source.seekToEnd()
+			try source.seek(toOffset: 0)
+			guard totalSize > 0 else {
+				throw IDeviceSwiftError(message: "The packaged app is empty")
 			}
+			
+			let chunkSize = 4 * 1024 * 1024
+			var totalBytesWritten: UInt64 = 0
 			
 			while totalBytesWritten < totalSize {
-				let bytesLeft = totalSize - totalBytesWritten
-				let bytesToWrite = min(chunkSize, bytesLeft)
-				let writePtr = rawBuffer.advanced(by: totalBytesWritten)
-				
-				let result = afc_file_write(fileHandle, writePtr, bytesToWrite)
-				if result != nil {
-					throw IDeviceSwiftError(result)
+				let written: Int = try autoreleasepool {
+					guard let chunk = try source.read(upToCount: chunkSize), !chunk.isEmpty else {
+						throw IDeviceSwiftError(message: "The packaged app changed while it was being sent")
+					}
+					let result = chunk.withUnsafeBytes { buffer in
+						afc_file_write(fileHandle, buffer.bindMemory(to: UInt8.self).baseAddress, chunk.count)
+					}
+					if result != nil {
+						throw IDeviceSwiftError(result)
+					}
+					return chunk.count
 				}
 				
-				totalBytesWritten += bytesToWrite
-				
-				let progress = Double(totalBytesWritten) / Double(totalSize)
-				try await self._updateUploadProgress(with: progress)
+				totalBytesWritten += UInt64(written)
+				try await self._updateUploadProgress(with: Double(totalBytesWritten) / Double(totalSize))
 			}
-			
-			print(2)
 			
 			let afc_file_close_result = afc_file_close(fileHandle)
 			guard afc_file_close_result == nil else {
@@ -140,8 +142,6 @@ public class InstallationProxy: Identifiable, ObservableObject {
 					throw IDeviceSwiftError(message: "Cannot find RSD handshake")
 				}
 				
-				print(3)
-				
 				let installation_proxy_connect_rsd_result = installation_proxy_connect_rsd(adapter, handshake, &installproxy)
 				guard installation_proxy_connect_rsd_result == nil else {
 					throw IDeviceSwiftError(installation_proxy_connect_rsd_result)
@@ -155,8 +155,6 @@ public class InstallationProxy: Identifiable, ObservableObject {
 					throw IDeviceSwiftError(installation_proxy_connect_result)
 				}
 			}
-			
-			print(4)
 			
 			let installError: UnsafeMutablePointer<IdeviceFfiError>? = remoteDir.withCString { cString in
 				let context = Unmanaged.passUnretained(self).toOpaque()

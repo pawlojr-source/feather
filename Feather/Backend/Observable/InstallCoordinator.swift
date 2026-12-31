@@ -178,11 +178,29 @@ final class InstallCoordinator: ObservableObject {
 		let center = AppActivityCenter.shared
 		center.needsYou(
 			activity.id,
-			message: .localized("Turn on your local VPN app, then tap Continue.")
+			message: .localized("Turn on your local VPN app and Quill will continue.")
 		) { [weak self] in
 			self?.retryInstall(uuid: uuid)
 		}
 		center.releaseSignTurn(activity.id)
+		
+		if let url = URL(string: "localdevvpn://enable?scheme=quill"), UIApplication.shared.canOpenURL(url) {
+			activity.secondary = (title: .localized("Turn On VPN"), action: { UIApplication.shared.open(url) })
+		}
+		
+		// picks up by itself once the VPN is on; Continue still works in the meantime
+		Task { @MainActor in
+			let giveUp = Date().addingTimeInterval(600)
+			while Date() < giveUp {
+				try? await Task.sleep(nanoseconds: 2_000_000_000)
+				guard self._isCurrent(activity), case .needsYou = activity.stage else { return }
+				guard UIApplication.shared.applicationState == .active else { continue }
+				if await Task.detached(operation: { HeartbeatManager.shared.isTunnelReachable() }).value {
+					center.resume(activity)
+					return
+				}
+			}
+		}
 	}
 	
 	/// iOS would refuse this app; let the person decide.

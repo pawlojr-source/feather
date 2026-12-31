@@ -441,6 +441,7 @@ final class AppActivityCenter: ObservableObject {
 	func resume(_ activity: AppActivity) {
 		guard case .needsYou = activity.stage, let onContinue = activity.onContinue else { return }
 		activity.onContinue = nil
+		activity.secondary = nil
 		objectWillChange.send()
 		activity.stage = .preparing
 		onContinue()

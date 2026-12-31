@@ -8,9 +8,13 @@
 import Foundation
 import IDevice
 
-struct IDeviceSwiftError: Error {
+struct IDeviceSwiftError: LocalizedError {
 	private let _message: String
 	private let _code: Int32
+	
+	var errorDescription: String? {
+		_message.isEmpty ? "Error \(_code)" : "\(_message) (\(_code))"
+	}
 	
 	init(_ error: IdeviceFfiError?) {
 		self._message = error?.message.flatMap {
