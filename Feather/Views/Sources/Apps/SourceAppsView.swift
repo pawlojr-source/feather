@@ -55,6 +55,15 @@ struct SourceAppsView: View {
 	var project: GitHubSource.Project? = nil
 	@State private var _sourceContexts: [SourceRepositoryContext]?
 	
+	private var _emptyMessage: String {
+		if project != nil {
+			return .localized("GitHub couldn't be checked for this project. Go back and pull down to try again.")
+		}
+		return object.count == 1
+			? .localized("This source couldn't be loaded. Check your internet connection, then go back and pull down to try again.")
+			: .localized("Your sources couldn't be loaded. Check your internet connection, then go back and pull down to try again.")
+	}
+	
 	// MARK: Body
 	var body: some View {
 		ZStack {
@@ -70,8 +79,8 @@ struct SourceAppsView: View {
 					onSelect: {self._selectedRoute = $0}
 				)
 				.ignoresSafeArea()
-			} else if !isLoading, project != nil {
-				Text(.localized("GitHub couldn't be checked for this project. Go back and pull down to try again."))
+			} else if !isLoading {
+				Text(verbatim: _emptyMessage)
 					.multilineTextAlignment(.center)
 					.foregroundColor(.secondary)
 					.padding(40)
@@ -109,8 +118,8 @@ struct SourceAppsView: View {
 					)
 					return
 				}
-				UIPasteboard.general.string = project?.link ?? object.map {
-					$0.sourceURL!.absoluteString
+				UIPasteboard.general.string = project?.link ?? object.compactMap {
+					$0.sourceURL?.absoluteString
 				}.joined(separator: "\n")
 				UIAlertController.showAlertWithOk(
 					title: .localized("Success"),
@@ -120,6 +129,7 @@ struct SourceAppsView: View {
 		}
 		.toolbar {
 			NBToolbarMenu(
+				.localized("Sort"),
 				systemImage: "line.3.horizontal.decrease",
 				style: .icon,
 				placement: .topBarTrailing
@@ -134,7 +144,8 @@ struct SourceAppsView: View {
 			}
 			_sortOption = SortOption(rawValue: _sortOptionRawValue) ?? .default
 		}
-		.onChange(of: viewModel.isFinished) { _ in
+		.onChange(of: viewModel.isFinished) { isFinished in
+			guard isFinished else { return }
 			_load()
 		}
 		.onChange(of: _sortOption) { newValue in

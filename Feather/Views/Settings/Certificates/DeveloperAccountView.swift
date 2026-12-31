@@ -108,7 +108,7 @@ struct DeveloperAccountView: View {
 	private var _stepsSection: some View {
 		Section {
 			Button(String.localized("Open App Store Connect"), systemImage: "safari") {
-				UIApplication.shared.open(URL(string: "https://appstoreconnect.apple.com/access/integrations/api")!)
+				UIApplication.open("https://appstoreconnect.apple.com/access/integrations/api")
 			}
 		} footer: {
 			Text(verbatim: .localized("This needs a paid Apple developer account.\n\n1. Sign in, then go to Users and Access, Integrations, App Store Connect API.\n2. Under Team Keys, add a key with Admin access.\n3. Download it. Apple only lets you do that once.\n4. Import it below and copy the two IDs from the same page."))

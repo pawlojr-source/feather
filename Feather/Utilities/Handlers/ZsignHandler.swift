@@ -43,11 +43,19 @@ final class ZsignHandler {
 	
 	func sign() async throws {
 		guard let cert = _certificate else {
-			throw SigningFileHandlerError.missingCertifcate
+			throw SigningFileHandlerError.missingCertificate
+		}
+		// the database may only be used on the main thread
+		let files = await MainActor.run {
+			(
+				provision: Storage.shared.getFile(.provision, from: cert)?.path,
+				p12: Storage.shared.getFile(.certificate, from: cert)?.path,
+				password: cert.password ?? ""
+			)
 		}
 		guard
-			let provisionPath = Storage.shared.getFile(.provision, from: cert)?.path,
-			let p12Path = Storage.shared.getFile(.certificate, from: cert)?.path
+			let provisionPath = files.provision,
+			let p12Path = files.p12
 		else {
 			throw SigningFileHandlerError.signFailed
 		}
@@ -57,31 +65,10 @@ final class ZsignHandler {
 			appPath: _appUrl.relativePath,
 			provisionPath: provisionPath,
 			p12Path: p12Path,
-			p12Password: cert.password ?? "",
+			p12Password: files.password,
 			entitlementsPath: _options.appEntitlementsFile?.path ?? "",
 			removeProvision: !_options.removeProvisioning,
 			nestedProvisions: nestedProvisions,
-			completion: { _, error in
-				self.hadError = error
-			}
-		)
-		if let error = hadError {
-			throw error
-		}
-		if !succeeded {
-			let error = SigningFileHandlerError.signFailed
-			hadError = error
-			throw error
-		}
-	}
-	
-	func adhocSign() async throws {
-		hadError = nil
-		let succeeded = Zsign.sign(
-			appPath: _appUrl.relativePath,
-			entitlementsPath: _options.appEntitlementsFile?.path ?? "",
-			adhoc: true,
-			removeProvision: !_options.removeProvisioning,
 			completion: { _, error in
 				self.hadError = error
 			}

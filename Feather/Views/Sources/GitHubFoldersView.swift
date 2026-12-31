@@ -68,6 +68,7 @@ struct GitHubFoldersView: View {
 		.searchable(text: $_searchText, placement: .platform())
 		.toolbar {
 			NBToolbarButton(
+				.localized("Add Projects"),
 				systemImage: "plus",
 				style: .icon,
 				placement: .topBarTrailing

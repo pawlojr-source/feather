@@ -50,6 +50,7 @@ struct SigningTweaksView: View {
 		}
 		.toolbar {
 			NBToolbarButton(
+				.localized("Add Tweaks"),
 				systemImage: "plus",
 				style: .icon,
 				placement: .topBarTrailing

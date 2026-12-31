@@ -5,75 +5,55 @@
 //  Created by samara on 30.04.2025.
 //
 
-import Foundation
 import AltSourceKit
+import Foundation
 import SwiftUI
-import NimbleJSON
 
 // MARK: - Class
+@MainActor
 final class SourcesViewModel: ObservableObject {
 	static let shared = SourcesViewModel()
 	
-	typealias RepositoryDataHandler = Result<ASRepository, Error>
-	
-	private let _dataService = NBFetchService()
-	
-	var isFinished = true
+	@Published private(set) var isFinished = true
 	@Published var sources: [AltSource: ASRepository] = [:]
 	
-	func fetchSources(_ sources: FetchedResults<AltSource>, refresh: Bool = false, batchSize: Int = 4) async {
-		guard isFinished else { return }
-		
-		// check if sources to be fetched are the same as before, if yes, return
-		// also skip check if refresh is true
-		if !refresh, sources.allSatisfy({ self.sources[$0] != nil }) { return }
-		
-		// isfinished is used to prevent multiple fetches at the same time
-		isFinished = false
-		defer { isFinished = true }
-		
-		await MainActor.run {
-			self.sources = [:]
+	/// Asked for while another round was going, such as when a source was just added
+	private var _next: (sources: [AltSource], refresh: Bool)?
+	
+	func fetchSources(_ sources: FetchedResults<AltSource>, refresh: Bool = false) async {
+		let wanted = Array(sources)
+		guard isFinished else {
+			_next = (wanted, refresh || _next?.refresh == true)
+			return
 		}
+		// nothing new to load
+		if !refresh, wanted.allSatisfy({ self.sources[$0] != nil }) { return }
 		
-		let sourcesArray = Array(sources)
+		isFinished = false
+		await _fetch(wanted, refresh: refresh)
+		while let next = _next {
+			_next = nil
+			await _fetch(next.sources, refresh: next.refresh)
+		}
+		isFinished = true
+	}
+	
+	private func _fetch(_ wanted: [AltSource], refresh: Bool, batchSize: Int = 4) async {
+		// what's already here stays until something newer arrives, so a refresh with no
+		// internet doesn't empty the list
+		let current = Set(wanted)
+		sources = sources.filter { current.contains($0.key) }
 		
-		for startIndex in stride(from: 0, to: sourcesArray.count, by: batchSize) {
-			let endIndex = min(startIndex + batchSize, sourcesArray.count)
-			let batch = sourcesArray[startIndex..<endIndex]
-			
-			let batchResults = await withTaskGroup(of: (AltSource, ASRepository?).self, returning: [AltSource: ASRepository].self) { group in
-				for source in batch {
-					group.addTask {
-						guard let url = source.sourceURL else {
-							return (source, nil)
-						}
-						
-						return await withCheckedContinuation { continuation in
-							self._dataService.fetch(from: url) { (result: RepositoryDataHandler) in
-								switch result {
-								case .success(let repo):
-									continuation.resume(returning: (source, repo))
-								case .failure(_):
-									continuation.resume(returning: (source, nil))
-								}
-							}
-						}
-					}
-				}
-				
-				var results = [AltSource: ASRepository]()
-				for await (source, repo) in group {
-					if let repo {
-						results[source] = repo
-					}
-				}
-				return results
-			}
-			
-			await MainActor.run {
-				for (source, repo) in batchResults {
-					self.sources[source] = repo
+		let missing = wanted
+			.filter { refresh || sources[$0] == nil }
+			.compactMap { source in source.sourceURL.map { (source: source, url: $0) } }
+		
+		for start in stride(from: 0, to: missing.count, by: batchSize) {
+			let batch = missing[start..<min(start + batchSize, missing.count)]
+			let found = await RepositoryFetcher.fetchAll(batch.map { $0.url })
+			for item in batch where !item.source.isDeleted {
+				if let repository = found[item.url] {
+					sources[item.source] = repository
 				}
 			}
 		}

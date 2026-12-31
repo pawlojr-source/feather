@@ -15,7 +15,7 @@ extension UIAlertController {
 	///   - message: Alert message
 	///   - actions: Alert actions
 	static public func showAlertWithCancel(
-		_ presenter: UIViewController = UIApplication.topViewController()!,
+		_ presenter: UIViewController? = UIApplication.topViewController(),
 		_ popoverFromView: UIView? = nil,
 		title: String?,
 		message: String?,
@@ -45,7 +45,7 @@ extension UIAlertController {
 	///   - isCancel: If true, sets action style to cancel and no handler
 	///   - action: Closure to run when OK is tapped (ignored if isCancel is true)
 	static public func showAlertWithOk(
-		_ presenter: UIViewController = UIApplication.topViewController()!,
+		_ presenter: UIViewController? = UIApplication.topViewController(),
 		_ popoverFromView: UIView? = nil,
 		title: String?,
 		message: String?,
@@ -57,7 +57,7 @@ extension UIAlertController {
 		var actions: [UIAlertAction] = []
 		
 		let alertAction = UIAlertAction(
-			title: "OK",
+			title: .localized("OK"),
 			style: isCancel ? .cancel : .default,
 			handler: { _ in
 				if !isCancel {
@@ -68,7 +68,7 @@ extension UIAlertController {
 		
 		if copyable, let message {
 			actions.append(
-				UIAlertAction(title: "Copy", style: .default) { _ in
+				UIAlertAction(title: .localized("Copy"), style: .default) { _ in
 					UIPasteboard.general.string = message
 					action?()
 				}
@@ -92,7 +92,7 @@ extension UIAlertController {
 	///   - title: Alert title
 	///   - message: Alert message
 	static public func showAlertWithRestart(
-		_ presenter: UIViewController = UIApplication.topViewController()!,
+		_ presenter: UIViewController? = UIApplication.topViewController(),
 		_ popoverFromView: UIView? = nil,
 		title: String?,
 		message: String?,
@@ -124,7 +124,7 @@ extension UIAlertController {
 	///   - message: Alert message
 	///   - actions: Alert actions
 	static public func showAlert(
-		_ presenter: UIViewController = UIApplication.topViewController()!,
+		_ presenter: UIViewController? = UIApplication.topViewController(),
 		_ popoverFromView: UIView? = nil,
 		title: String?,
 		message: String?,
@@ -137,13 +137,14 @@ extension UIAlertController {
 		if
 			style == .actionSheet,
 			let popover = alert.popoverPresentationController,
-			let view = popoverFromView
+			// iPad crashes without a place to point at
+			let view = popoverFromView ?? presenter?.view
 		{
 			popover.sourceView = view
 			popover.sourceRect = view.bounds
-			popover.permittedArrowDirections = .any
+			popover.permittedArrowDirections = popoverFromView == nil ? [] : .any
 		}
 		
-		presenter.present(alert, animated: true)
+		presenter?.present(alert, animated: true)
 	}
 }

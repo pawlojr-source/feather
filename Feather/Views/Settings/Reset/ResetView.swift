@@ -35,7 +35,7 @@ struct ResetView: View {
 		action: @escaping () -> Void
 	) {
 		let action = UIAlertAction(
-			title: .localized("Proceed"),
+			title: .localized("Reset"),
 			style: .destructive
 		) { _ in
 			WorkGuard.whenIdle {
@@ -50,7 +50,7 @@ struct ResetView: View {
 		
 		var msg = ""
 		if !message.isEmpty { msg = message + "\n" }
-		msg.append(.localized("This action cannot be undone. Would you like to proceed?"))
+		msg.append(.localized("This can't be undone. Kwill will reopen afterwards."))
 	
 		UIAlertController.showAlertWithCancel(
 			title: title,
@@ -67,7 +67,10 @@ extension ResetView {
 	private func _cache() -> some View {
 		Section {
 			Button(.localized("Reset Work Cache"), systemImage: "xmark.rectangle.portrait") {
-				Self.resetAlert(title: .localized("Reset Work Cache")) {
+				Self.resetAlert(
+					title: .localized("Reset Work Cache"),
+					message: .localized("Removes files left over from signing and installing.")
+				) {
 					Self.clearWorkCache()
 				}
 			}
@@ -128,13 +131,19 @@ extension ResetView {
 	private func _all() -> some View {
 		Section {
 			Button(.localized("Reset Settings"), systemImage: "xmark.octagon") {
-				Self.resetAlert(title: .localized("Reset Settings")) {
+				Self.resetAlert(
+					title: .localized("Reset Settings"),
+					message: .localized("Your apps, certificates and most sources stay. GitHub projects are part of your settings, so those go too.")
+				) {
 					Self.resetUserDefaults()
 				}
 			}
 			
 			Button(.localized("Reset All"), systemImage: "xmark.octagon") {
-				Self.resetAlert(title: .localized("Reset All")) {
+				Self.resetAlert(
+					title: .localized("Reset All"),
+					message: .localized("Removes your apps, sources, certificates and settings, and unlinks your developer account. Any .p12 kept for your developer account and the Fully Local certificate stay on this iPhone.")
+				) {
 					Self.resetAll()
 				}
 			}
@@ -149,10 +158,9 @@ extension ResetView {
 		let fileManager = FileManager.default
 		let tmpDirectory = fileManager.temporaryDirectory
 		
-		if let files = try? fileManager.contentsOfDirectory(atPath: tmpDirectory.path()) {
-			for file in files {
-				try? fileManager.removeItem(atPath: tmpDirectory.appendingPathComponent(file).path())
-			}
+		let files = (try? fileManager.contentsOfDirectory(at: tmpDirectory, includingPropertiesForKeys: nil)) ?? []
+		for file in files {
+			try? fileManager.removeItem(at: file)
 		}
 	}
 	
@@ -171,6 +179,7 @@ extension ResetView {
 	
 	static func resetSources() {
 		Storage.shared.clearContext(request: AltSource.fetchRequest())
+		GitHubSource.projects = []
 	}
 	
 	static func deleteSignedApps() {
@@ -185,14 +194,16 @@ extension ResetView {
 		try? FileManager.default.removeFileIfNeeded(at: FileManager.default.unsigned)
 	}
 	
-	static func resetCertificates(resetAll: Bool = false) {
+	static func resetCertificates() {
 		Storage.shared.clearContext(request: CertificatePair.fetchRequest())
 		try? FileManager.default.removeFileIfNeeded(at: FileManager.default.certificates)
 	}
 	
 	static func resetUserDefaults() {
 		SigningMemory.removeAll()
-		UserDefaults.standard.removePersistentDomain(forName: Bundle.main.bundleIdentifier!)
+		if let name = Bundle.main.bundleIdentifier {
+			UserDefaults.standard.removePersistentDomain(forName: name)
+		}
 	}
 	
 	static func resetAll() {
@@ -201,7 +212,7 @@ extension ResetView {
 		resetSources()
 		deleteSignedApps()
 		deleteImportedApps()
-		resetCertificates(resetAll: true)
+		resetCertificates()
 		MainActor.assumeIsolated {
 			DeveloperAccount.shared.unlink()
 		}

@@ -38,12 +38,16 @@ extension ServerInstaller {
 		return comps.url!
 	}
 	
+	private static let _unreserved = CharacterSet(charactersIn: "ABCDEFGHIJKLMNOPQRSTUVWXYZabcdefghijklmnopqrstuvwxyz0123456789-._~")
+	
 	var externalServerLink: String {
-		let baseUrl = "https://api.palera.in/genPlist?bundleid=\(app.identifier ?? "")&name=\(app.name ?? "")&version=\(app.version ?? "")&fetchurl=\(self.payloadEndpoint.absoluteString)"
-		let encodedBaseUrl = baseUrl.addingPercentEncoding(withAllowedCharacters: .urlQueryAllowed)!
-		let finalEncodedUrl = encodedBaseUrl.addingPercentEncoding(withAllowedCharacters: .alphanumerics)!
-		
-		return finalEncodedUrl
+		// an "&" or "#" in an app's name would otherwise cut the link short
+		func encoded(_ text: String) -> String {
+			text.addingPercentEncoding(withAllowedCharacters: Self._unreserved) ?? ""
+		}
+		let link = "https://api.palera.in/genPlist?bundleid=\(encoded(appIdentifier))&name=\(encoded(appName))&version=\(encoded(appVersion))&fetchurl=\(payloadEndpoint.absoluteString)"
+		// it's a link inside another link
+		return encoded(link)
 	}
 
 	var iTunesLink: String {
@@ -90,7 +94,7 @@ extension ServerInstaller {
 			UIColor.tintColor.setFill()
 			ctx.fill(.init(x: 0, y: 0, width: r, height: r))
 		}
-		return image.pngData()!
+		return image.pngData() ?? Data()
 	}
 
 	var html: String {
@@ -118,10 +122,10 @@ extension ServerInstaller {
 				],
 			],
 			"metadata": [
-				"bundle-identifier": app.identifier,
-				"bundle-version": app.version,
+				"bundle-identifier": appIdentifier,
+				"bundle-version": appVersion,
 				"kind": "software",
-				"title": app.name,
+				"title": appName,
 			],
 		],],
 	]}

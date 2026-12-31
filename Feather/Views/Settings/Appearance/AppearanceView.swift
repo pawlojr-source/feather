@@ -10,10 +10,9 @@ import NimbleViews
 import UIKit
 
 // MARK: - View
-// dear god help me
 struct AppearanceView: View {
 	@AppStorage("Feather.userInterfaceStyle")
-	private var _userIntefacerStyle: Int = UIUserInterfaceStyle.unspecified.rawValue
+	private var _userInterfaceStyle: Int = UIUserInterfaceStyle.unspecified.rawValue
 	
 	@AppStorage("Feather.shouldTintIcons")
 	private var _shouldTintIcons: Bool = false
@@ -50,7 +49,7 @@ struct AppearanceView: View {
 	var body: some View {
 		NBList(.localized("Appearance")) {
 			Section {
-				Picker(.localized("Appearance"), selection: $_userIntefacerStyle) {
+				Picker(.localized("Appearance"), selection: $_userInterfaceStyle) {
 					ForEach(UIUserInterfaceStyle.allCases.sorted(by: { $0.rawValue < $1.rawValue }), id: \.rawValue) { style in
 						Text(style.label).tag(style.rawValue)
 					}
@@ -108,7 +107,7 @@ struct AppearanceView: View {
 				.pickerStyle(.inline)
 			}
 		}
-		.onChange(of: _userIntefacerStyle) { value in
+		.onChange(of: _userInterfaceStyle) { value in
 			if let style = UIUserInterfaceStyle(rawValue: value) {
 				UIApplication.topViewController()?.view.window?.overrideUserInterfaceStyle = style
 			}

@@ -26,8 +26,8 @@ struct ConfigurationDictAddView: View {
 	var body: some View {
 		NBList(.localized("New")) {
 			Section {
-				TextField(.localized("Value"), text: $_newKey)
-				TextField(.localized("Replacement"), text: $_newValue)
+				TextField(.localized("Find"), text: $_newKey)
+				TextField(.localized("Replace With"), text: $_newValue)
 			}
 			.autocapitalization(.none)
 		}

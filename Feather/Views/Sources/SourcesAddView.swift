@@ -8,17 +8,11 @@
 import SwiftUI
 import NimbleViews
 import AltSourceKit
-import NimbleJSON
-import OSLog
-import UIKit.UIImpactFeedbackGenerator
 
 // MARK: - View
 struct SourcesAddView: View {
-	typealias RepositoryDataHandler = Result<ASRepository, Error>
 	@Environment(\.dismiss) var dismiss
 
-	private let _dataService = NBFetchService()
-	
 	@State private var _filteredRecommendedSourcesData: [(url: URL, data: ASRepository)] = []
 	private func _refreshFilteredRecommendedSourcesData() {
 		let filtered = recommendedSourcesData
@@ -36,7 +30,6 @@ struct SourcesAddView: View {
 	
 	@State var recommendedSourcesData: [(url: URL, data: ASRepository)] = []
 	let recommendedSources: [URL] = [
-		"https://raw.githubusercontent.com/claration/Feather/refs/heads/main/app-repo.json",
 		"https://raw.githubusercontent.com/Aidoku/Aidoku/altstore/apps.json",
 		"https://github.com/chachillie/Flycast-iOS/raw/main/flycast-ios.json",
 		"https://xitrix.github.io/iTorrent/AltStore.json",
@@ -50,7 +43,7 @@ struct SourcesAddView: View {
 		"https://stikdebug.xyz/index.json",
 		"https://apps.manicemu.site/altstore",
 		"https://alt.crystall1ne.dev"
-	].map { URL(string: $0)! }
+	].compactMap { URL(string: $0) }
 	
 	@State private var _isImporting = false
 	@State private var _sourceURL = ""
@@ -66,18 +59,16 @@ struct SourcesAddView: View {
 						.textInputAutocapitalization(.never)
 				} footer: {
 					Text(verbatim: .localized("Paste an AltStore source or a link to a GitHub project that offers an .ipa. Or type a developer's GitHub name to pick from their projects."))
-					Text(verbatim: "[\(String.localized("Learn more about how to setup a repository..."))](https://faq.altstore.io/developers/make-a-source)")
+					Text(LocalizedStringKey("[\(String.localized("Learn how to make your own source"))](https://faq.altstore.io/developers/make-a-source)"))
 				}
 				
 				Section {
-					Button(.localized("Import"), systemImage: "square.and.arrow.down") {
-						_isImporting = true
-						_fetchImportedRepositories(UIPasteboard.general.string) {
-							dismiss()
-						}
+					Button(.localized("Import from Clipboard"), systemImage: "square.and.arrow.down") {
+						_importFromClipboard()
 					}
+					.disabled(_isImporting)
 					
-					Button(.localized("Export"), systemImage: "doc.on.doc") {
+					Button(.localized("Copy All Sources"), systemImage: "doc.on.doc") {
 						let sources = Storage.shared.getSources()
 						guard !sources.isEmpty else {
 							UIAlertController.showAlertWithOk(
@@ -86,10 +77,10 @@ struct SourcesAddView: View {
 							)
 							return
 						}
-						UIPasteboard.general.string = sources.flatMap { source in
+						UIPasteboard.general.string = sources.flatMap { source -> [String] in
 							source.identifier == GitHubSource.identifier
 								? GitHubSource.projects.map(\.link)
-								: [source.sourceURL!.absoluteString]
+								: source.sourceURL.map { [$0.absoluteString] } ?? []
 						}.joined(separator: "\n")
 						UIAlertController.showAlertWithOk(
 							title: .localized("Success"),
@@ -160,66 +151,57 @@ struct SourcesAddView: View {
 		}
 	}
 	
+	@MainActor
 	private func _fetchRecommendedRepositories() async {
-		let fetched = await _concurrentFetchRepositories(from: recommendedSources)
-		await MainActor.run {
-			recommendedSourcesData = fetched
-			_refreshFilteredRecommendedSourcesData()
-		}
+		recommendedSourcesData = await RepositoryFetcher.fetchAll(recommendedSources).map { (url: $0.key, data: $0.value) }
+		_refreshFilteredRecommendedSourcesData()
 	}
 	
-	private func _fetchImportedRepositories(
-		_ code: String?,
-		competion: @escaping () -> Void
-	) {
-		guard let code else { return }
+	private func _importFromClipboard() {
+		let urls = UIPasteboard.general.string
+			.map { ASDeobfuscator(with: $0).decode().compactMap { URL(string: $0) } } ?? []
+		guard !urls.isEmpty else {
+			UIAlertController.showAlertWithOk(
+				title: .localized("Nothing to Import"),
+				message: .localized("Copy a list of sources first, then come back and tap Import.")
+			)
+			return
+		}
 		
-		let handler = ASDeobfuscator(with: code)
-		let repoUrls = handler.decode().compactMap { URL(string: $0) }
-		guard !repoUrls.isEmpty else { return }
-		
-		Task {
-			let fetched = await _concurrentFetchRepositories(from: repoUrls)
+		_isImporting = true
+		Task { @MainActor in
+			// github.com/someone/something is a project, anything longer leads to a file
+			let project: (URL) -> GitHubSource.Project? = { url in
+				url.pathComponents.count == 3 ? GitHubSource.project(from: url.absoluteString) : nil
+			}
+			let projects = Array(Set(urls.compactMap(project)))
+			if !projects.isEmpty {
+				_ = try? await SourceLink.add(projects, onCheck: { _ in })
+			}
+			let added = projects.filter { project in GitHubSource.projects.contains { $0.id == project.id } }.count
 			
-			let dict = Dictionary(fetched, uniquingKeysWith: { first, _ in first })
-
-			await MainActor.run {
-				Storage.shared.addSources(repos: dict) { _ in
-					competion()
-				}
+			let links = Set(urls.filter { project($0) == nil })
+			let found = await RepositoryFetcher.fetchAll(Array(links))
+			_isImporting = false
+			guard !found.isEmpty || added > 0 else {
+				UIAlertController.showAlertWithOk(
+					title: .localized("Couldn't Import"),
+					message: .localized("None of those sources could be loaded. Check the links and your internet connection.")
+				)
+				return
+			}
+			Storage.shared.addSources(repos: found) { _ in }
+			let missing = links.count - found.count + projects.count - added
+			guard missing > 0 else {
+				dismiss()
+				return
+			}
+			UIAlertController.showAlertWithOk(
+				title: .localized("Some Sources Were Left Out"),
+				message: .localized("%@ of them couldn't be loaded. The rest were added.", arguments: "\(missing)")
+			) {
+				dismiss()
 			}
 		}
 	}
-	
-	private func _concurrentFetchRepositories(
-		from urls: [URL]
-	) async -> [(url: URL, data: ASRepository)] {
-		var results: [(url: URL, data: ASRepository)] = []
-		
-		let dataService = _dataService
-		
-		await withTaskGroup(of: Void.self) { group in
-			for url in urls {
-				group.addTask {
-					await withCheckedContinuation { continuation in
-						dataService.fetch<ASRepository>(from: url) { (result: RepositoryDataHandler) in
-							switch result {
-							case .success(let repo):
-								Task { @MainActor in
-									results.append((url: url, data: repo))
-								}
-							case .failure(let error):
-								Logger.misc.error("Failed to fetch \(url): \(error.localizedDescription)")
-							}
-							continuation.resume()
-						}
-					}
-				}
-			}
-			await group.waitForAll()
-		}
-		
-		return results
-	}
-
 }

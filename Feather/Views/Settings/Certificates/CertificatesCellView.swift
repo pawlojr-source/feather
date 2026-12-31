@@ -68,7 +68,7 @@ extension CertificatesCellView {
 		var pills: [NBPillItem] = []
 		
 		if cert.ppQCheck == true {
-			pills.append(NBPillItem(title: .localized("PPQCheck"), icon: "checkmark.shield", color: .red))
+			pills.append(NBPillItem(title: .localized("Online Check"), icon: "network", color: .secondary))
 		}
 		
 		if cert.revoked == true {

@@ -90,6 +90,8 @@ struct AppearanceTintColorView: View {
 				.strokeBorder(isSelected ? color : .clear, lineWidth: 2)
 		)
 		.onTapGesture(perform: action)
+		.accessibilityElement(children: .ignore)
 		.accessibilityLabel(Text(name))
+		.accessibilityAddTraits(isSelected ? [.isButton, .isSelected] : .isButton)
 	}
 }

@@ -5,6 +5,8 @@
 //  Created by samara on 14.04.2025.
 //
 
+import CoreData
+import NimbleExtensions
 import SwiftUI
 import PhotosUI
 import NimbleViews
@@ -88,7 +90,7 @@ struct SigningView: View {
 				_checkSection()
 				_customizationProperties(for: app)
 				
-				// horrible
+				// room for the button
 				Rectangle()
 					.foregroundStyle(.clear)
 					.frame(height: 30)
@@ -662,7 +664,7 @@ extension SigningView {
 		else {
 			UIAlertController.showAlertWithOk(
 				title: .localized("No Certificate"),
-				message: .localized("Please go to settings and import a valid certificate"),
+				message: .localized("Add a certificate in Settings, Certificates, then try again."),
 				isCancel: true
 			)
 			return
@@ -723,7 +725,7 @@ extension SigningView {
 				}
 				
 				UIAlertController.showAlert(
-					title: "Error",
+					title: .localized("Couldn't Sign"),
 					message: error.localizedDescription,
 					actions: [ok]
 				)

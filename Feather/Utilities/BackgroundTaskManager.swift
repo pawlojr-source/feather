@@ -10,9 +10,11 @@
 import Foundation
 import BackgroundTasks
 import CryptoKit
+import OSLog
 
+/// Keeps downloads going after leaving Kwill. Only used on the main thread.
 @available(iOS 26.0, *)
-class BackgroundTaskManager: ObservableObject {
+final class BackgroundTaskManager: ObservableObject {
 	static let shared = BackgroundTaskManager()
 	
 	private let baseId = "\(Bundle.main.bundleIdentifier!).userTask"
@@ -24,15 +26,19 @@ class BackgroundTaskManager: ObservableObject {
 		let taskIdentifier = "\(baseId).\(downloadId.md5)"
 		
 		if !registeredTasks.contains(taskIdentifier) {
-			BGTaskScheduler.shared.register(forTaskWithIdentifier: taskIdentifier, using: nil) { task in
+			BGTaskScheduler.shared.register(forTaskWithIdentifier: taskIdentifier, using: .main) { task in
 				guard let task = task as? BGContinuedProcessingTask else { return }
 				self.activeTasks[task.identifier] = task
 				
+				// iOS calls this from a thread of its own
 				task.expirationHandler = {
-					if let download = DownloadManager.shared.getDownload(by: downloadId) {
-						DownloadManager.shared.cancelDownload(download)
+					DispatchQueue.main.async {
+						if let download = DownloadManager.shared.getDownload(by: downloadId) {
+							DownloadManager.shared.cancelDownload(download)
+						}
+						// already done if the download was still going
+						self.stopTask(for: downloadId, success: false)
 					}
-					self.activeTasks.removeValue(forKey: task.identifier)
 				}
 			}
 			self.registeredTasks.insert(taskIdentifier)
@@ -43,7 +49,7 @@ class BackgroundTaskManager: ObservableObject {
 		do {
 			try BGTaskScheduler.shared.submit(request)
 		} catch {
-			print(error)
+			Logger.misc.error("Couldn't keep a download going in the background: \(error.localizedDescription)")
 		}
 	}
 	

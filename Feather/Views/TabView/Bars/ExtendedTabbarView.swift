@@ -6,6 +6,8 @@
 //  Copyright (c) 2024 Samara M (khcrysalis)
 //
 
+import CoreData
+import NimbleExtensions
 import SwiftUI
 import NukeUI
 

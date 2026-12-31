@@ -5,6 +5,8 @@
 //  Created by samara on 15.04.2025.
 //
 
+import CoreData
+import NimbleExtensions
 import SwiftUI
 import NimbleViews
 
@@ -69,6 +71,7 @@ struct CertificatesView: View {
 		.toolbar {
 			if _bindingSelectedCert == nil {
 				NBToolbarButton(
+					.localized("Add Certificate"),
 					systemImage: "plus",
 					style: .icon,
 					placement: .topBarTrailing
@@ -208,6 +211,18 @@ extension CertificatesView {
 		.buttonStyle(.plain)
 	}
 	
+	private func _showRevocation(_ result: Storage.Revocation) {
+		let answer: (title: String, message: String) = switch result {
+		case .valid:
+			(.localized("Not Revoked"), .localized("Apple says this certificate is still good."))
+		case .revoked:
+			(.localized("Revoked"), .localized("Apple revoked this certificate. Apps signed with it won't open, so you'll need a new one."))
+		case .unknown:
+			(.localized("Couldn't Check"), .localized("Apple didn't give an answer. Check your internet connection and try again."))
+		}
+		UIAlertController.showAlertWithOk(title: answer.title, message: answer.message)
+	}
+	
 	private func _confirmRenewal(of cert: CertificatePair) {
 		UIAlertController.showAlertWithCancel(
 			title: String.localized("Renew Profile?"),
@@ -271,8 +286,8 @@ extension CertificatesView {
 			}
 		}
 		Divider()
-		Button(.localized("Check Revokage"), systemImage: "person.text.rectangle") {
-			Storage.shared.revokagedCertificate(for: cert)
+		Button(.localized("Check If Revoked"), systemImage: "person.text.rectangle") {
+			Storage.shared.checkRevocation(of: cert, completion: { _showRevocation($0) })
 		}
 	}
 }

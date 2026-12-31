@@ -17,7 +17,7 @@ struct InstallationView: View {
 
 	private let _installationMethods: [String] = [
 		.localized("Server"),
-		.localized("idevice")
+		.localized("iDevice")
 	]
 	
 	/// Changing it halfway would confuse an install that's already going
@@ -101,15 +101,13 @@ struct InstallationView: View {
 			_showMethodChangedAlert = true
 		}
 		.alert(.localized("Advanced Installation Method"), isPresented: $_showMethodChangedAlert) {
-			Button(.localized("Switch Back"), role: .destructive) {
+			Button(.localized("Use Server Instead")) {
 				_installationMethod = 0
 			}
-			Button(.localized("OK"), role: .cancel) {}
+			Button(.localized("Keep iDevice"), role: .cancel) {}
 		} message: {
-			Text(.localized("idevice warning"))
+			Text(.localized("iDevice needs a pairing file made on a computer. Server and On-Device don't, so they're easier for most people."))
 		}
-
-
 		.animation(.default, value: _installationMethod)
 	}
 }

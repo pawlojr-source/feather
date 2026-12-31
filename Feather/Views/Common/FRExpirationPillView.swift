@@ -5,6 +5,8 @@
 //  Created by samara on 7.05.2025.
 //
 
+import CoreData
+import NimbleExtensions
 import SwiftUI
 
 // MARK: - View

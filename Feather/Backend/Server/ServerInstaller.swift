@@ -26,12 +26,18 @@ class ServerInstaller: Identifiable, ObservableObject {
 	private var _lastActivity = Date()
 	
 	var packageUrl: URL?
-	var app: AppInfoPresentable
+	// kept as text, because the server answers on threads of its own and the database
+	// may only be used on the main one
+	let appName: String
+	let appIdentifier: String
+	let appVersion: String
 	@ObservedObject var viewModel: InstallerStatusViewModel
 	private var _server: Application?
 
 	init(app: AppInfoPresentable, viewModel: InstallerStatusViewModel) throws {
-		self.app = app
+		self.appName = app.name ?? .localized("Unknown")
+		self.appIdentifier = app.identifier ?? ""
+		self.appVersion = app.version ?? "1.0"
 		self.viewModel = viewModel
 		try _setup()
 		try _configureRoutes()
@@ -72,7 +78,7 @@ class ServerInstaller: Identifiable, ObservableObject {
 	func beginLog() {
 		let isSecure = getServerMethod() != 1
 		var details = [
-			"App: \(app.name ?? "?") \(app.version ?? "?") (\(app.identifier ?? "?"))",
+			"App: \(appName) \(appVersion) (\(appIdentifier))",
 			"Server type: \(isSecure ? "Fully Local" : "Semi Local")",
 			"App description: \(isSecure ? plistEndpoint.absoluteString : "api.palera.in")",
 			"App download: \(payloadEndpoint.absoluteString)"

@@ -72,12 +72,27 @@ public struct NBToolbarButton: ToolbarContent {
 				}
 			} label: {
 				if _style == .icon {
-					Image(systemName: _icon)
+					NBToolbarIcon(title: _title, systemImage: _icon)
 				} else {
 					Label(_title, systemImage: _icon).labelStyle(.titleOnly)
 				}
 			}
 			.disabled(_isDisabled)
+		}
+	}
+}
+
+// MARK: - Icon
+/// An icon that VoiceOver can say the meaning of
+struct NBToolbarIcon: View {
+	let title: String
+	let systemImage: String
+	
+	var body: some View {
+		if title.isEmpty {
+			Image(systemName: systemImage)
+		} else {
+			Image(systemName: systemImage).accessibilityLabel(Text(verbatim: title))
 		}
 	}
 }

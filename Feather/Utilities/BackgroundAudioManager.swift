@@ -8,6 +8,7 @@
 #if !targetEnvironment(macCatalyst)
 
 import AVFoundation
+import OSLog
 
 class BackgroundAudioManager {
 	static let shared = BackgroundAudioManager()
@@ -46,7 +47,7 @@ class BackgroundAudioManager {
 			_engine.connect(silence, to: _engine.mainMixerNode, format: nil)
 			try _engine.start()
 		} catch {
-			print("failed to start engine:", error)
+			Logger.misc.error("Couldn't stay awake in the background: \(error.localizedDescription)")
 		}
 	}
 	

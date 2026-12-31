@@ -35,8 +35,8 @@ struct FeatherApp: App {
 			.onReceive(NotificationCenter.default.publisher(for: .heartbeatInvalidHost)) { _ in
 				DispatchQueue.main.async {
 					UIAlertController.showAlertWithOk(
-						title: "InvalidHostID",
-						message: .localized("Your pairing file is invalid and is incompatible with your device, please import a valid pairing file.")
+						title: .localized("Pairing File Doesn't Match"),
+						message: .localized("Your pairing file was made for a different device or has stopped working. Make a new one and import it in Settings, Installation.")
 					)
 				}
 			}
@@ -53,7 +53,6 @@ struct FeatherApp: App {
 					)
 				}
 			}
-			// dear god help me
 			.onAppear {
 				KeyboardDismissal.install()
 				KwillTheme.applyAppearance()
@@ -212,19 +211,22 @@ struct FeatherApp: App {
 				)
 			}
 		} else {
-			if url.pathExtension == "ipa" || url.pathExtension == "tipa" {
+			if ["ipa", "tipa"].contains(url.pathExtension.lowercased()) {
 				guard KwillReadiness.snapshotReady else {
 					KwillReadiness.shared.presentBlocked()
 					return
 				}
-				if FileManager.default.isFileFromFileProvider(at: url) {
-					guard url.startAccessingSecurityScopedResource() else { return }
-				}
+				// files that aren't Kwill's own need this, and it's harmless for the others
+				let isBorrowed = url.startAccessingSecurityScopedResource()
 				guard let download = DownloadManager.shared.startArchive(
 					from: url,
 					id: "FeatherManualDownload_\(UUID().uuidString)"
-				) else { return }
-				try? DownloadManager.shared.handlePachageFile(url: url, dl: download)
+				) else {
+					if isBorrowed { url.stopAccessingSecurityScopedResource() }
+					return
+				}
+				if isBorrowed { download.borrowedFile = url }
+				try? DownloadManager.shared.importPackage(url: url, dl: download)
 				
 				return
 			}
@@ -243,7 +245,6 @@ class AppDelegate: NSObject, UIApplicationDelegate {
 		LocalCertificate.syncBackup()
 		BackupStaging.cleanupInterrupted()
 		ResetView.clearWorkCache()
-		_addDefaultCertificates()
 		return true
 	}
 	
@@ -256,9 +257,9 @@ class AppDelegate: NSObject, UIApplicationDelegate {
 				config.urlCache = nil
 				return DataLoader(configuration: config)
 			}()
-			let dataCache = try? DataCache(name: "thewonderofyou.Feather.datacache") // disk cache
+			let dataCache = try? DataCache(name: "com.kewp.kwill.images") // disk cache
 			let imageCache = Nuke.ImageCache() // memory cache
-			dataCache?.sizeLimit = 500 * 1024 * 1024
+			dataCache?.sizeLimit = 150 * 1024 * 1024
 			imageCache.costLimit = 100 * 1024 * 1024
 			$0.dataCache = dataCache
 			$0.imageCache = imageCache
@@ -284,56 +285,4 @@ class AppDelegate: NSObject, UIApplicationDelegate {
 			try? fileManager.createDirectoryIfNeeded(at: url)
 		}
 	}
-	
-	private func _addDefaultCertificates() {
-		guard
-			UserDefaults.standard.bool(forKey: "feather.didImportDefaultCertificates") == false,
-			let signingAssetsURL = Bundle.main.url(forResource: "signing-assets", withExtension: nil)
-		else {
-			return
-		}
-		
-		do {
-			let folderContents = try FileManager.default.contentsOfDirectory(
-				at: signingAssetsURL,
-				includingPropertiesForKeys: nil,
-				options: .skipsHiddenFiles
-			)
-			
-			for folderURL in folderContents {
-				guard folderURL.hasDirectoryPath else { continue }
-				
-				let certName = folderURL.lastPathComponent
-				
-				let p12Url = folderURL.appendingPathComponent("cert.p12")
-				let provisionUrl = folderURL.appendingPathComponent("cert.mobileprovision")
-				let passwordUrl = folderURL.appendingPathComponent("cert.txt")
-				
-				guard
-					FileManager.default.fileExists(atPath: p12Url.path),
-					FileManager.default.fileExists(atPath: provisionUrl.path),
-					FileManager.default.fileExists(atPath: passwordUrl.path)
-				else {
-					Logger.misc.warning("Skipping \(certName): missing required files")
-					continue
-				}
-				
-				let password = try String(contentsOf: passwordUrl, encoding: .utf8)
-				
-				FR.handleCertificateFiles(
-					p12URL: p12Url,
-					provisionURL: provisionUrl,
-					p12Password: password,
-					certificateName: certName,
-					isDefault: true
-				) { _ in
-					
-				}
-			}
-			UserDefaults.standard.set(true, forKey: "feather.didImportDefaultCertificates")
-		} catch {
-			Logger.misc.error("Failed to list signing-assets: \(error)")
-		}
-	}
-
 }

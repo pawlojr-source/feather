@@ -7,8 +7,8 @@
 //
 
 import Foundation
-import ZsignSwift
 import OSLog
+import ZsignSwift
 
 class TweakHandler {
 	private let _fileManager = FileManager.default
@@ -73,6 +73,7 @@ class TweakHandler {
 
 		let baseTmpDir = _fileManager.temporaryDirectory.appendingPathComponent("FeatherTweak_\(UUID().uuidString)")
 		try _fileManager.createDirectoryIfNeeded(at: baseTmpDir)
+		defer { try? _fileManager.removeItem(at: baseTmpDir) }
 		
 		// check for appropriate files, if theres debs
 		// it will extract then add a url, if theres no url, i.e.
@@ -142,8 +143,10 @@ class TweakHandler {
 		
 		destinationURL = destinationURL.appendingPathComponent(url.lastPathComponent)
 		
-		
-		try _fileManager.moveFileIfNeeded(from: url, to: destinationURL)
+		// copied, because the tweak is needed again if this has to be retried
+		if !_fileManager.fileExists(atPath: destinationURL.path) {
+			try _fileManager.copyItem(at: url, to: destinationURL)
+		}
 		
 		guard let appexe = Bundle(url: _app)?.executableURL else {
 			return
@@ -192,29 +195,30 @@ class TweakHandler {
 		)
 	}
 	
-	// Extracy imported deb file
+	// Extract imported deb file
 	private func _handleDeb(at url: URL, baseTmpDir: URL) async throws {
 		let uniqueSubDir = baseTmpDir.appendingPathComponent(UUID().uuidString)
 		try _fileManager.createDirectoryIfNeeded(at: uniqueSubDir)
 		
-		// I don't particularly like this code
-		// but it somehow works well enough,
-		// do note large lzma's are slow as hell
-		
 		let handler = try AR(with: url)
 		let arFiles = try await handler.extract()
+		var foundContents = false
 		
 		for arFile in arFiles {
 			let outputPath = uniqueSubDir.appendingPathComponent(arFile.name)
 			try arFile.content.write(to: outputPath)
 			
-			if ["data.tar.lzma", "data.tar.gz", "data.tar.xz", "data.tar.bz2"].contains(arFile.name) {
-				var fileToProcess = outputPath
+			// the tweak itself; the rest is only about the package
+			guard arFile.name.hasPrefix("data.tar") else { continue }
+			var fileToProcess = outputPath
+			if outputPath.pathExtension != "tar" {
 				try extractFile(at: &fileToProcess)
-				try extractFile(at: &fileToProcess)
-				_directoriesToCheck.append(fileToProcess)
 			}
+			try extractFile(at: &fileToProcess)
+			_directoriesToCheck.append(fileToProcess)
+			foundContents = true
 		}
+		guard foundContents else { throw TweakHandlerError.emptyPackage(url.lastPathComponent) }
 	}
 	
 	// Read extracted deb file, locate all neccessary contents to copy over to the .app
@@ -399,9 +403,16 @@ extension TweakHandler {
 	}
 }
 
-enum TweakHandlerError: Error {
+enum TweakHandlerError: LocalizedError {
 	case unsupportedFileExtension(String)
-	case decompressionFailed(String)
-	case missingFile(String)
-	case noAccess
+	case emptyPackage(String)
+	
+	var errorDescription: String? {
+		switch self {
+		case .unsupportedFileExtension(let type):
+			.localized("A tweak is packed in a way Kwill can't open (%@). Look for another version of it, or a .dylib.", arguments: type)
+		case .emptyPackage(let name):
+			.localized("%@ doesn't have a tweak inside.", arguments: name)
+		}
+	}
 }

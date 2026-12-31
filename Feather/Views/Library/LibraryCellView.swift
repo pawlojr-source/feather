@@ -36,7 +36,7 @@ struct LibraryCellView: View {
 	var app: AppInfoPresentable
 	@Binding var selectedInfoAppPresenting: AnyApp?
 	@Binding var selectedSigningAppPresenting: AnyApp?
-	@Binding var selectedInstallAppPresenting: AnyApp?
+	@Binding var exportingApp: AnyApp?
 	@Binding var selectedAppUUIDs: Set<String>
 	var isGrid = false
 	
@@ -107,6 +107,8 @@ struct LibraryCellView: View {
 		.onTapGesture {
 			isEditing ? _toggleSelection() : _primaryAction()
 		}
+		.accessibilityElement(children: .combine)
+		.accessibilityAddTraits(isEditing && _isSelected ? [.isButton, .isSelected] : .isButton)
 		.contextMenu {
 			if !isEditing {
 				_contextActions(for: app)
@@ -210,6 +212,8 @@ struct LibraryCellView: View {
 						.font(.title2)
 				}
 				.buttonStyle(.borderless)
+				.accessibilityLabel(Text(verbatim: app.name ?? .localized("Unknown")))
+				.accessibilityAddTraits(_isSelected ? .isSelected : [])
 			}
 			
 			_appIcon(for: app)
@@ -350,7 +354,7 @@ extension LibraryCellView {
 				selectedSigningAppPresenting = AnyApp(base: app)
 			}
 			Button(.localized("Export"), systemImage: "square.and.arrow.up") {
-				selectedInstallAppPresenting = AnyApp(base: app, archive: true)
+				exportingApp = AnyApp(base: app)
 			}
 		} else {
 			let relation = installTracker.relation(bundleID: app.identifier, version: app.version)

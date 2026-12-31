@@ -8,7 +8,6 @@
 import AltSourceKit
 import CoreData
 import Foundation
-import NimbleJSON
 
 struct AppUpdate: Identifiable, Equatable {
 	let id: String
@@ -26,13 +25,9 @@ struct AppUpdate: Identifiable, Equatable {
 final class UpdateManager: ObservableObject {
 	static let shared = UpdateManager()
 	
-	typealias RepositoryDataHandler = Result<ASRepository, Error>
-	
 	@Published private(set) var updates: [String: AppUpdate] = [:]
 	@Published private(set) var isChecking = false
 	@Published private(set) var lastCheckedDate: Date?
-	
-	private let _dataService = NBFetchService()
 	
 	private init() {}
 	
@@ -107,7 +102,7 @@ final class UpdateManager: ObservableObject {
 		}
 		let currentVersion = metadata.sourceAppVersion
 		guard
-			let repository = await _fetchRepository(from: sourceURL),
+			let repository = await RepositoryFetcher.fetch(sourceURL),
 			let remote = repository.apps.first(where: { $0.id == identifier })
 		else {
 			return nil
@@ -116,33 +111,9 @@ final class UpdateManager: ObservableObject {
 	}
 	
 	private func _fetchRepositories(from sources: [AltSource]) async -> [(AltSource, ASRepository)] {
-		var repositories: [(AltSource, ASRepository)] = []
-		
-		for source in sources {
-			guard let url = source.sourceURL else {
-				continue
-			}
-			
-			guard let repository = await _fetchRepository(from: url) else {
-				continue
-			}
-			
-			repositories.append((source, repository))
-		}
-		
-		return repositories
-	}
-	
-	private func _fetchRepository(from url: URL) async -> ASRepository? {
-		await withCheckedContinuation { continuation in
-			_dataService.fetch(from: url) { (result: RepositoryDataHandler) in
-				switch result {
-				case .success(let repository):
-					continuation.resume(returning: repository)
-				case .failure:
-					continuation.resume(returning: nil)
-				}
-			}
+		let found = await RepositoryFetcher.fetchAll(sources.compactMap { $0.sourceURL })
+		return sources.compactMap { source in
+			source.sourceURL.flatMap { found[$0] }.map { (source, $0) }
 		}
 	}
 	

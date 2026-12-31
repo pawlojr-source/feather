@@ -30,7 +30,7 @@ extension Storage {
 		new.expiration = expiration
 		new.nickname = nickname
 		new.isDefault = isDefault
-		Storage.shared.revokagedCertificate(for: new)
+		checkRevocation(of: new)
 		saveContext()
 		generator.impactOccurred()
 		Task { @MainActor in ExpiryReminders.refresh() }
@@ -60,18 +60,38 @@ extension Storage {
 		return results[index]
 	}
 	
-	func revokagedCertificate(for cert: CertificatePair) {
-		guard !cert.revoked else { return }
+	enum Revocation {
+		case valid
+		case revoked
+		/// Apple couldn't be asked, or didn't give a clear answer
+		case unknown
+	}
+	
+	/// Asks Apple whether a certificate was revoked, and remembers it if so.
+	func checkRevocation(of cert: CertificatePair, completion: ((Revocation) -> Void)? = nil) {
+		guard !cert.revoked else {
+			completion?(.revoked)
+			return
+		}
 		
 		Zsign.checkRevokage(
-			provisionPath: Storage.shared.getFile(.provision, from: cert)?.path ?? "",
-			p12Path: Storage.shared.getFile(.certificate, from: cert)?.path ?? "",
+			provisionPath: getFile(.provision, from: cert)?.path ?? "",
+			p12Path: getFile(.certificate, from: cert)?.path ?? "",
 			p12Password: cert.password ?? ""
 		) { (status, _, _) in
-			if status == 1 {
-				DispatchQueue.main.async {
-					cert.revoked = true
-					self.saveContext()
+			DispatchQueue.main.async {
+				switch status {
+				case 0:
+					completion?(.valid)
+				case 1:
+					// it may have been deleted while Apple was answering
+					if cert.managedObjectContext != nil, !cert.isDeleted {
+						cert.revoked = true
+						self.saveContext()
+					}
+					completion?(.revoked)
+				default:
+					completion?(.unknown)
 				}
 			}
 		}

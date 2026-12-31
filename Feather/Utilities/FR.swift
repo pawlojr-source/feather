@@ -68,7 +68,7 @@ enum FR {
 			return
 		}
 		Task.detached {
-			let handler = SigningHandler(app: app, options: options)
+			let handler = await SigningHandler(app: app, options: options)
 			handler.appCertificate = certificate
 			handler.appIcon = icon
 			
@@ -153,7 +153,7 @@ enum FR {
 	static func handleSource(
 		_ urlString: String,
 		failure: (() -> Void)? = nil,
-		competion: @escaping () -> Void
+		completion: @escaping () -> Void
 	) {
 		Task { @MainActor in
 			do {
@@ -167,7 +167,7 @@ enum FR {
 				failure?()
 				return
 			}
-			competion()
+			completion()
 		}
 	}
 	
@@ -204,7 +204,10 @@ enum FR {
 			
 			let urlStr = template
 				.replacingOccurrences(of: "$(BASE64_CERT)", with: encodedCert)
-				.replacingOccurrences(of: "$(PASSWORD)", with: certificate.password ?? "")
+				.replacingOccurrences(
+					of: "$(PASSWORD)",
+					with: (certificate.password ?? "").addingPercentEncoding(withAllowedCharacters: allowedQueryParamAndKey) ?? ""
+				)
 			
 			guard let callbackUrl = URL(string: urlStr), callbackUrl.scheme?.lowercased() == scheme else {
 				return
@@ -226,7 +229,7 @@ enum FR {
 				title = cert.nickname ?? decoded?.Name ?? .localized("Unknown")
 				
 				if let getTaskAllow = decoded?.Entitlements?["get-task-allow"]?.value as? Bool, getTaskAllow == true {
-					title = "🐞 \(title)"
+					title = .localized("%@ (Development)", arguments: title)
 				}
 				
 				let selectAction = UIAlertAction(title: title, style: .default) { _ in

@@ -150,7 +150,7 @@ final class AppUpdater: ObservableObject {
 			isNew: true,
 			isKwill: true
 		)
-		try? manager.handlePachageFile(url: url, dl: download)
+		try? manager.importPackage(url: url, dl: download)
 	}
 	
 	private func _confirmKwill(_ imported: Imported, uuid: String, for job: Job, activity: AppActivity) {

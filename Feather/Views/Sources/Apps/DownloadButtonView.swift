@@ -39,6 +39,10 @@ struct DownloadButtonView: View {
 						downloadManager.cancelDownload(currentDownload)
 					}
 				}
+				.accessibilityElement(children: .ignore)
+				.accessibilityLabel(Text(.localized("Cancel Download")))
+				.accessibilityValue(Text(verbatim: "\(Int(downloadProgress * 100))%"))
+				.accessibilityAddTraits(.isButton)
 				.compatTransition()
 			} else {
 				Button {

@@ -100,6 +100,7 @@ struct SourcesView: View {
 			}
 			.toolbar {
 				NBToolbarButton(
+					.localized("Add Source"),
 					systemImage: "plus",
 					style: .icon,
 					placement: .topBarTrailing,

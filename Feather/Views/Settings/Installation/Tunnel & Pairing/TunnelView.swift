@@ -27,9 +27,9 @@ struct TunnelView: View {
 				}
 			} footer: {
 				if doesHavePairingFile {
-					Text(.localized("Seems like you've gotten your hands on your pairing file!"))
+					Text(.localized("Your pairing file is in place."))
 				} else {
-					Text(.localized("No pairing file found, please import it."))
+					Text(.localized("Import a pairing file to use this method."))
 				}
 			}
 			
@@ -46,8 +46,8 @@ struct TunnelView: View {
 							if !HeartbeatManager.shared.checkSocketConnection().isConnected {
 								DispatchQueue.main.async {
 									UIAlertController.showAlertWithOk(
-										title: "Socket",
-										message: "Unable to connect to TCP. Make sure you have loopback VPN enabled and you are on WiFi or Airplane mode."
+										title: .localized("Couldn't Connect"),
+										message: .localized("Turn on your local VPN and connect to Wi-Fi, then try again.")
 									)
 								}
 							}
@@ -88,8 +88,6 @@ struct TunnelView: View {
 		}
 		.onAppear {
 			doesHavePairingFile = FileManager.default.fileExists(atPath: HeartbeatManager.importedPairingFile())
-				? true
-				: false
 			if let url = URL(string: "localdevvpn://") {
 				isLocalDevVpnAvailable = UIApplication.shared.canOpenURL(url)
 			} else {

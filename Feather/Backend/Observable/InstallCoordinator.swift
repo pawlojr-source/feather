@@ -49,11 +49,18 @@ final class InstallCoordinator: ObservableObject {
 		var isWaitingForReturn = false
 		/// iOS reported some progress of its own
 		var hasStartedInstalling = false
+		/// The packed copy, which is no use to anyone once this is over
+		var package: URL?
 		
 		init(activity: AppActivity, viewModel: InstallerStatusViewModel, installer: ServerInstaller?) {
 			self.activity = activity
 			self.viewModel = viewModel
 			self.installer = installer
+		}
+		
+		deinit {
+			guard let package else { return }
+			try? FileManager.default.removeItem(at: package.deletingLastPathComponent())
 		}
 	}
 	
@@ -417,7 +424,7 @@ final class InstallCoordinator: ObservableObject {
 					activity,
 					attempt: nil,
 					appUUID: appUUID,
-					message: .localized("Kwill couldn't start the server it needs to install. %@", arguments: String(describing: error))
+					message: .localized("Kwill couldn't start the server it needs to install. %@", arguments: Self._describe(error))
 				)
 				return
 			}
@@ -458,8 +465,8 @@ final class InstallCoordinator: ObservableObject {
 		Task { @MainActor in
 			do {
 				let handler = ArchiveHandler(app: app, viewModel: viewModel)
-				try await handler.move()
 				let packageUrl = try await handler.archive(compressed: false)
+				attempt.package = packageUrl
 				attempt.isPackaged = true
 				attempt.lastMovement = Date()
 				if attempt.isCancelled {
@@ -468,7 +475,7 @@ final class InstallCoordinator: ObservableObject {
 				}
 				
 				if isIdevice {
-					let proxy = await InstallationProxy(viewModel: viewModel)
+					let proxy = InstallationProxy(viewModel: viewModel)
 					try await proxy.install(at: packageUrl)
 					return
 				}
@@ -489,14 +496,16 @@ final class InstallCoordinator: ObservableObject {
 					appUUID: appUUID,
 					message: attempt.isPackaged
 						? .localized("Kwill couldn't install the app. %@", arguments: Self._describe(error))
-						: .localized("Kwill couldn't package the app for installing. %@", arguments: String(describing: error))
+						: .localized("Kwill couldn't package the app for installing. %@", arguments: Self._describe(error))
 				)
 			}
 		}
 	}
 	
 	private static func _describe(_ error: Error) -> String {
-		(error as? LocalizedError)?.errorDescription ?? String(describing: error)
+		if let description = (error as? LocalizedError)?.errorDescription { return description }
+		// iOS explains its own errors in words; the others only have a name
+		return type(of: error) is NSError.Type ? error.localizedDescription : String(describing: error)
 	}
 	
 	// MARK: What the steps are called
@@ -648,7 +657,7 @@ final class InstallCoordinator: ObservableObject {
 		}
 		
 		if _serverMethod == 0 {
-			UIApplication.shared.open(URL(string: installer.iTunesLink)!)
+			UIApplication.open(installer.iTunesLink)
 		} else {
 			webviewURL = installer.pageEndpoint
 		}
@@ -821,7 +830,7 @@ final class InstallCoordinator: ObservableObject {
 					await onMovement()
 				}
 				
-				let progress = await hasStarted
+				let progress = hasStarted
 					? min(1.0, max(0.0, (rawProgress - 0.6) / 0.3))
 					: 0.0
 				

@@ -20,6 +20,8 @@ final class SigningHandler: NSObject {
 	// app we want to sign, it does not matter what
 	// type of app it is
 	private var _app: AppInfoPresentable
+	// read up front, because the database may only be used on the main thread
+	private let _appURL: URL?
 	private var _options: Options
 	private let _uniqueWorkDir: URL
 	// the options struct is not gonna decode these so
@@ -31,8 +33,10 @@ final class SigningHandler: NSObject {
 	var appIcon: UIImage?
 	var appCertificate: CertificatePair?
 	
+	@MainActor
 	init(app: AppInfoPresentable, options: Options = OptionsManager.shared.options) {
 		self._app = app
+		self._appURL = Storage.shared.getAppDirectory(for: app)
 		self._options = options
 		self._uniqueWorkDir = _fileManager.temporaryDirectory
 			.appendingPathComponent("FeatherSigning_\(_uuid)", isDirectory: true)
@@ -40,7 +44,7 @@ final class SigningHandler: NSObject {
 	}
 	
 	func copy() async throws {
-		guard let appUrl = Storage.shared.getAppDirectory(for: _app) else {
+		guard let appUrl = _appURL else {
 			throw SigningFileHandlerError.appNotFound
 		}
 
@@ -126,12 +130,10 @@ final class SigningHandler: NSObject {
 				ExtensionSigning.match(parts, signedWith: certificate).profiles.mapValues(\.path)
 			}
 			try await handler.sign()
-//		} else if _options.signingOption == .adhoc {
-//			try await handler.adhocSign()
 		} else if _options.signingOption == .onlyModify {
 			//
 		} else {
-			throw SigningFileHandlerError.missingCertifcate
+			throw SigningFileHandlerError.missingCertificate
 		}
 		
 		if let error = handler.hadError {
@@ -225,7 +227,7 @@ extension SigningHandler {
 			infoDictionary.setObject(options.minimumAppRequirement.rawValue, forKey: "MinimumOSVersion" as NSCopying)
 		}
 		
-		// useless crap
+		// a list of older devices would keep it off newer ones
 		if infoDictionary["UISupportedDevices"] != nil {
 			infoDictionary.removeObject(forKey: "UISupportedDevices")
 		}
@@ -373,10 +375,10 @@ extension SigningHandler {
 	
 	private func _removePresetFiles(for app: URL) async throws {
 		var files = [
-			"_CodeSignature", // Fallbaccck for some reason the locate doesnt work
-			"embedded.mobileprovision", // Remove this because zsign doesn't replace it
-			"com.apple.WatchPlaceholder", // Useless
-			"SignedByEsign" // Useless
+			"_CodeSignature", // the search below can miss the main one
+			"embedded.mobileprovision", // zsign doesn't replace it
+			"com.apple.WatchPlaceholder",
+			"SignedByEsign"
 		].map {
 			app.appendingPathComponent($0)
 		}
@@ -388,7 +390,7 @@ extension SigningHandler {
 		}
 	}
 	
-	// horrible edge-case
+	/// Leftover watch apps without their details stop the whole app from installing.
 	private func _removeWatchIfNeeded(for app: URL) async throws {
 		let watchDir = app.appendingPathComponent("Watch")
 		guard _fileManager.fileExists(atPath: watchDir.path) else { return }
@@ -470,18 +472,18 @@ extension SigningHandler {
 enum SigningFileHandlerError: Error, LocalizedError {
 	case appNotFound
 	case infoPlistNotFound
-	case missingCertifcate
+	case missingCertificate
 	case disinjectFailed
 	case signFailed
 	case appLocked
 	
 	var errorDescription: String? {
 		switch self {
-		case .appNotFound: "Unable to locate bundle path."
-		case .infoPlistNotFound: "Unable to locate info.plist path."
-		case .missingCertifcate: "No certificate was specified."
-		case .disinjectFailed: "Removing mach-O load paths failed."
-		case .signFailed: "Signing failed."
+		case .appNotFound: .localized("The app's files are missing. Remove it from the Library and import it again.")
+		case .infoPlistNotFound: .localized("This app is missing its details (Info.plist), so it can't be signed. Try downloading it again.")
+		case .missingCertificate: .localized("There's no certificate to sign with. Add one in Settings, Certificates.")
+		case .disinjectFailed: .localized("Kwill couldn't take out the parts you removed. Try signing without removing them.")
+		case .signFailed: .localized("Kwill couldn't sign this app. Check that your certificate hasn't expired, then try again.")
 		case .appLocked: .localized("This copy is still locked by the App Store, so it can't be signed.")
 		}
 	}

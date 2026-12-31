@@ -103,7 +103,7 @@ extension AboutView {
 		}
 		
 		let chooseAction: UIAlertAction = .init(title: .localized("Other"), style: .default) { _ in
-			UIApplication.open(URL(string: "\(_githubUrl)/issues/new/choose")!)
+			UIApplication.open("\(_githubUrl)/issues/new/choose")
 		}
 		
 		UIAlertController.showAlertWithCancel(
@@ -126,7 +126,7 @@ extension AboutView {
 			let pairingPath = HeartbeatManager.pairingFile()
 			let pairingExists = FileManager.default.fileExists(atPath: pairingPath)
 			let pairingStatus = pairingExists ? "`Present`" : "`Not Present`"
-			configurationSection += "- Install method: `\(UserDefaults.standard.integer(forKey: "Feather.installationMethod") == 2 ? "On-Device" : "idevice")`\n"
+			configurationSection += "- Install method: `\(UserDefaults.standard.integer(forKey: "Feather.installationMethod") == 2 ? "On-Device" : "iDevice")`\n"
 			configurationSection += "  - Pairing file: \(pairingStatus)\n"
 		default:
 			configurationSection += "- Install method: `Unknown`\n"
@@ -169,7 +169,7 @@ extension AboutView {
 				FRIconCellView(
 					title: credit.name,
 					subtitle: credit.desc,
-					iconUrl: URL(string: "https://github.com/\(owner).png")!,
+					iconUrl: URL(string: "https://github.com/\(owner).png"),
 					size: 45,
 					isCircle: true
 				)

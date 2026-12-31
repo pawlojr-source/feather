@@ -19,7 +19,8 @@ struct LibraryView: View {
 	
 	@State private var _selectedInfoAppPresenting: AnyApp?
 	@State private var _selectedSigningAppPresenting: AnyApp?
-	@State private var _selectedInstallAppPresenting: AnyApp?
+	@State private var _exportingApp: AnyApp?
+	@State private var _exportedFile: URL?
 	@State private var _isImportingPresenting = false
 	@State private var _isRestoringBackup = false
 	@State private var _fixIssue: KwillReadinessIssue?
@@ -42,7 +43,6 @@ struct LibraryView: View {
 	
 	@Namespace private var _namespace
 	
-	// horror
 	private func filteredAndSortedApps<T>(from apps: FetchedResults<T>) -> [T] where T: NSManagedObject {
 		apps.filter {
 			_searchText.isEmpty ||
@@ -160,6 +160,7 @@ struct LibraryView: View {
 					}
 					
 					NBToolbarMenu(
+						.localized("Sort and Filter"),
 						systemImage: "line.3.horizontal.decrease",
 						style: .icon,
 						placement: .topBarTrailing
@@ -168,6 +169,7 @@ struct LibraryView: View {
 					}
 					
 					NBToolbarMenu(
+						.localized("Import"),
 						systemImage: "plus",
 						style: .icon,
 						placement: .topBarTrailing
@@ -216,8 +218,8 @@ struct LibraryView: View {
 			.sheet(item: $_selectedInfoAppPresenting) { app in
 				LibraryInfoView(app: app.base)
 			}
-			.sheet(item: $_selectedInstallAppPresenting) { app in
-				InstallPreviewView(app: app.base, isSharing: app.archive)
+			.sheet(item: $_exportingApp, onDismiss: { _shareExportedFile() }) { app in
+				ExportView(app: app.base) { _exportedFile = $0 }
 					.presentationDetents([.height(200)])
 					.presentationDragIndicator(.visible)
 			}
@@ -243,7 +245,7 @@ struct LibraryView: View {
 						for url in urls {
 							let id = "FeatherManualDownload_\(UUID().uuidString)"
 							guard let dl = downloadManager.startArchive(from: url, id: id) else { continue }
-							try? downloadManager.handlePachageFile(url: url, dl: dl)
+							try? downloadManager.importPackage(url: url, dl: dl)
 						}
 					}
 				)
@@ -348,7 +350,7 @@ extension LibraryView {
 				app: app,
 				selectedInfoAppPresenting: $_selectedInfoAppPresenting,
 				selectedSigningAppPresenting: $_selectedSigningAppPresenting,
-				selectedInstallAppPresenting: $_selectedInstallAppPresenting,
+				exportingApp: $_exportingApp,
 				selectedAppUUIDs: $_selectedAppUUIDs,
 				isGrid: _isGrid
 			)
@@ -454,7 +456,7 @@ extension LibraryView {
 					Button(url.deletingPathExtension().lastPathComponent) {
 						guard let download = downloadManager.startArchive(from: url, id: "FeatherManualDownload_\(UUID().uuidString)") else { return }
 						_isAwaitingImport = true
-						try? downloadManager.handlePachageFile(url: url, dl: download)
+						try? downloadManager.importPackage(url: url, dl: download)
 					}
 				}
 			}
@@ -464,6 +466,12 @@ extension LibraryView {
 
 // MARK: - Extension: Bulk Delete
 extension LibraryView {
+	private func _shareExportedFile() {
+		guard let file = _exportedFile else { return }
+		_exportedFile = nil
+		UIActivityViewController.show(activityItems: [file])
+	}
+	
 	private func _bulkDeleteSelectedApps() {
 		let selectedApps = _getAllApps().filter { app in
 			guard let uuid = app.uuid else { return false }

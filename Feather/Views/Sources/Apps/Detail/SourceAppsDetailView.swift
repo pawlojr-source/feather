@@ -195,6 +195,7 @@ struct SourceAppsDetailView: View {
 		.shouldSetInset()
 		.toolbar {
 			NBToolbarButton(
+				.localized("Share"),
 				systemImage: "square.and.arrow.up",
 				placement: .topBarTrailing
 			) {

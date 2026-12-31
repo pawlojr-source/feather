@@ -34,7 +34,7 @@ public struct NBToolbarMenu<Content>: ToolbarContent where Content: View {
 				_content
 			} label: {
 				if _style == .icon {
-					Image(systemName: _icon)
+					NBToolbarIcon(title: _title, systemImage: _icon)
 				} else {
 					Label(_title, systemImage: _icon).labelStyle(.titleOnly)
 				}

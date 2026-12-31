@@ -75,6 +75,10 @@ final class CertificateFileHandler: NSObject {
 	}
 }
 
-private enum CertificateFileHandlerError: Error {
+private enum CertificateFileHandlerError: LocalizedError {
 	case certNotValid
+	
+	var errorDescription: String? {
+		.localized("That provisioning profile can't be read. Download it again from Apple, then try once more.")
+	}
 }

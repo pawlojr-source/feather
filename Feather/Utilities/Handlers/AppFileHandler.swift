@@ -16,18 +16,15 @@ final class AppFileHandler: NSObject, @unchecked Sendable {
 	var uniqueWorkDirPayload: URL?
 
 	private var _ipa: URL
-	private let _install: Bool
 	private let _download: Download?
 	private let _sourceProvenance: SourceAppProvenance?
 	
 	init(
 		file ipa: URL,
-		install: Bool = false,
 		download: Download? = nil,
 		sourceProvenance: SourceAppProvenance? = nil
 	) {
 		self._ipa = ipa
-		self._install = install
 		self._download = download
 		self._sourceProvenance = sourceProvenance ?? download?.sourceProvenance
 		self._uniqueWorkDir = _fileManager.temporaryDirectory
@@ -39,7 +36,8 @@ final class AppFileHandler: NSObject, @unchecked Sendable {
 	func copy() async throws {
 		try _fileManager.createDirectoryIfNeeded(at: _uniqueWorkDir)
 		
-		let destinationURL = _uniqueWorkDir.appendingPathComponent(_ipa.lastPathComponent)
+		// whatever it was called, because only names ending in .ipa can be unpacked
+		let destinationURL = _uniqueWorkDir.appendingPathComponent("App.ipa")
 
 		try _fileManager.removeFileIfNeeded(at: destinationURL)
 		
@@ -48,12 +46,7 @@ final class AppFileHandler: NSObject, @unchecked Sendable {
 	}
 	
 	func extract() async throws {
-		if _ipa.pathExtension == "ipa" {
-			Zip.addCustomFileExtension("ipa")
-		}
-		if _ipa.pathExtension == "tipa" {
-			Zip.addCustomFileExtension("tipa")
-		}
+		Zip.addCustomFileExtension("ipa")
 		
 		let download = self._download
 		
@@ -151,6 +144,10 @@ final class AppFileHandler: NSObject, @unchecked Sendable {
 	}
 }
 
-private enum ImportedFileHandlerError: Error {
+private enum ImportedFileHandlerError: LocalizedError {
 	case payloadNotFound
+	
+	var errorDescription: String? {
+		.localized("That file isn't an app Kwill can read.")
+	}
 }

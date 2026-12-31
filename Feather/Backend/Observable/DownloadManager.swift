@@ -9,6 +9,7 @@ import Foundation
 import Combine
 import UIKit.UIImpactFeedbackGenerator
 import BackgroundTasks
+import OSLog
 
 class Download: Identifiable, @unchecked Sendable {
 	@Published var progress: Double = 0.0
@@ -32,6 +33,8 @@ class Download: Identifiable, @unchecked Sendable {
 	var sourceProvenance: SourceAppProvenance?
 	/// The app this became in the Library
 	var importedUUID: String?
+	/// A file outside Kwill that iOS lets it read until this is over
+	var borrowedFile: URL?
 	
 	init(
 		id: String,
@@ -44,6 +47,10 @@ class Download: Identifiable, @unchecked Sendable {
 		self.onlyArchiving = onlyArchiving
 		self.sourceProvenance = sourceProvenance
 		self.fileName = url.lastPathComponent
+	}
+	
+	deinit {
+		borrowedFile?.stopAccessingSecurityScopedResource()
 	}
 }
 
@@ -86,7 +93,12 @@ class DownloadManager: NSObject, ObservableObject {
 		_pendingFolder.appendingPathComponent("pending.json")
 	}
 	
+	/// Answers on the main thread, which is the only one that touches `downloads`
 	private var _session: URLSession!
+	
+	private static var _downloadsFolder: URL {
+		FileManager.default.temporaryDirectory.appendingPathComponent("FeatherDownloads", isDirectory: true)
+	}
 	
 	#if !targetEnvironment(macCatalyst)
 	private func _updateBackgroundAudioState() {
@@ -107,7 +119,7 @@ class DownloadManager: NSObject, ObservableObject {
 	override init() {
 		super.init()
 		let configuration = URLSessionConfiguration.default
-		_session = URLSession(configuration: configuration, delegate: self, delegateQueue: nil)
+		_session = URLSession(configuration: configuration, delegate: self, delegateQueue: .main)
 		_loadPendingImports()
 	}
 	
@@ -272,7 +284,7 @@ class DownloadManager: NSObject, ObservableObject {
 			guard !_resumingImportIDs.contains(id) else { continue }
 			_resumingImportIDs.insert(id)
 			AppActivityCenter.shared.registerDownload(item.download)
-			try? handlePachageFile(url: item.url, dl: item.download)
+			try? importPackage(url: item.url, dl: item.download)
 		}
 	}
 	
@@ -291,8 +303,8 @@ class DownloadManager: NSObject, ObservableObject {
 	private func _failDownload(_ download: Download, message: String) {
 		Task { @MainActor in
 			let center = AppActivityCenter.shared
-			let startOver: () -> Void = { [weak self] in
-				_ = self?.startDownload(
+			let startOver: () -> Void = {
+				_ = DownloadManager.shared.startDownload(
 					from: download.url,
 					id: download.id,
 					sourceProvenance: download.sourceProvenance
@@ -356,8 +368,14 @@ class DownloadManager: NSObject, ObservableObject {
 }
 
 extension DownloadManager: URLSessionDownloadDelegate {
+	/// Its contents are in the Library now, so keeping it would only use up storage.
+	private static func _removeDownloadedFile(_ url: URL) {
+		let folder = url.deletingLastPathComponent()
+		guard folder.deletingLastPathComponent().lastPathComponent == _downloadsFolder.lastPathComponent else { return }
+		try? FileManager.default.removeItem(at: folder)
+	}
 	
-	func handlePachageFile(url: URL, dl: Download) throws {
+	func importPackage(url: URL, dl: Download) throws {
 		guard KwillReadiness.snapshotReady else {
 			let keptURL = _keepPendingFile(url: url, id: dl.id) ?? url
 			DispatchQueue.main.async {
@@ -399,21 +417,20 @@ extension DownloadManager: URLSessionDownloadDelegate {
 					let message = err.localizedDescription
 					Task { @MainActor in
 						let center = AppActivityCenter.shared
-						let importAgain: () -> Void = { [weak self] in
-							guard let self else { return }
+						let importAgain: () -> Void = {
 							if isKept {
 								self._retryKeptImports()
 								return
 							}
 							guard let fresh = self.startArchive(from: url, id: "FeatherManualDownload_\(UUID().uuidString)") else { return }
 							fresh.sourceProvenance = dl.sourceProvenance
-							try? self.handlePachageFile(url: url, dl: fresh)
+							try? self.importPackage(url: url, dl: fresh)
 						}
 						let activity = center.activity(for: dl.id)
 						center.failed(dl.id, message: message, retry: activity?.retry ?? importAgain)
 						if isKept {
-							activity?.onClear = { [weak self] in
-								self?._removePending(id: dl.id)
+							activity?.onClear = {
+								self._removePending(id: dl.id)
 							}
 						}
 					}
@@ -431,6 +448,7 @@ extension DownloadManager: URLSessionDownloadDelegate {
 				}
 			} else {
 				self._removePending(id: dl.id)
+				Self._removeDownloadedFile(url)
 				NotificationCenter.default.post(name: Notification.Name("Kwill.didImportApp"), object: dl.importedUUID)
 				let importedUUID = dl.importedUUID
 				Task { @MainActor in
@@ -461,10 +479,8 @@ extension DownloadManager: URLSessionDownloadDelegate {
 	func urlSession(_ session: URLSession, downloadTask: URLSessionDownloadTask, didFinishDownloadingTo location: URL) {
 		guard let download = getDownloadTask(by: downloadTask) else { return }
 		
-		let tempDirectory = FileManager.default.temporaryDirectory
-		let customTempDir = tempDirectory.appendingPathComponent("FeatherDownloads", isDirectory: true)
-			// a folder each, because two apps can come with the same file name
-			.appendingPathComponent(UUID().uuidString, isDirectory: true)
+		// a folder each, because two apps can come with the same file name
+		let folder = Self._downloadsFolder.appendingPathComponent(UUID().uuidString, isDirectory: true)
 		
 		do {
 			// an error page isn't an app
@@ -477,18 +493,18 @@ extension DownloadManager: URLSessionDownloadDelegate {
 			
 			// Use the server-suggested filename if available, otherwise fallback
 			let suggestedFileName = downloadTask.response?.suggestedFilename ?? download.fileName
-			let destinationURL = customTempDir.appendingPathComponent(suggestedFileName)
+			let destinationURL = folder.appendingPathComponent((suggestedFileName as NSString).lastPathComponent)
 			
-			try FileManager.default.createDirectory(at: customTempDir, withIntermediateDirectories: true)
+			try FileManager.default.createDirectory(at: folder, withIntermediateDirectories: true)
 			try FileManager.default.moveItem(at: location, to: destinationURL)
 			
 			Task { @MainActor in
 				AppActivityCenter.shared.preparing(id: download.id)
 			}
 			
-			try handlePachageFile(url: destinationURL, dl: download)
+			try importPackage(url: destinationURL, dl: download)
 		} catch {
-			print("Error handling downloaded file: \(error.localizedDescription)")
+			Logger.misc.error("Couldn't use a downloaded file: \(error.localizedDescription)")
 			_tellUpdater(download, message: error.localizedDescription)
 			_failDownload(download, message: error.localizedDescription)
 			DispatchQueue.main.async {

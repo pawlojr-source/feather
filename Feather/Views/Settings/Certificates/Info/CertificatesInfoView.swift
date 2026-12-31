@@ -36,7 +36,9 @@ struct CertificatesInfoView: View {
 				
 				Section {
 					Button(.localized("Open in Files"), systemImage: "folder") {
-						UIApplication.open(Storage.shared.getUuidDirectory(for: cert)!.toSharedDocumentsURL()!)
+						if let folder = Storage.shared.getUuidDirectory(for: cert)?.toSharedDocumentsURL() {
+							UIApplication.open(folder)
+						}
 					}
 				}
 			}
@@ -64,10 +66,10 @@ extension CertificatesInfoView {
 			_info(.localized("Expires"), description: data.ExpirationDate.expirationInfo().formatted)
 				.foregroundStyle(data.ExpirationDate.expirationInfo().color)
 			
-			_info(.localized("Revoked"), description: cert.revoked ? "✓" : "✗")
+			_info(.localized("Revoked"), description: cert.revoked ? .localized("Yes") : .localized("No"))
 			
 			if let ppq = data.PPQCheck {
-				_info(.localized("PPQCheck"), description: ppq ? "✓" : "✗")
+				_info(.localized("Online Check"), description: ppq ? .localized("Yes") : .localized("No"))
 			}
 		}
 	}
@@ -89,7 +91,7 @@ extension CertificatesInfoView {
 			_disclosure(.localized("Platform"), keys: data.Platform)
 			
 			if let all = data.ProvisionsAllDevices {
-				_info(.localized("Provision All Devices"), description: all.description)
+				_info(.localized("Provision All Devices"), description: all ? .localized("Yes") : .localized("No"))
 			}
 			
 			if let devices = data.ProvisionedDevices {
