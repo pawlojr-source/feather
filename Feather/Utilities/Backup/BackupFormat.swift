@@ -9,6 +9,21 @@ extension Notification.Name {
 	static let kwillDidRestoreBackup = Notification.Name("Kwill.didRestoreBackup")
 }
 
+/// When a backup was last saved somewhere, to show how old it is
+enum BackupHistory {
+	private static let _key = "Kwill.lastBackup"
+	
+	static var last: Date? { UserDefaults.standard.object(forKey: _key) as? Date }
+	
+	static var lastText: String {
+		last?.formatted(date: .abbreviated, time: .shortened) ?? .localized("Never")
+	}
+	
+	static func saved() {
+		UserDefaults.standard.set(Date(), forKey: _key)
+	}
+}
+
 enum BackupError: LocalizedError {
 	case notABackup
 	case unsupportedVersion(Int)
@@ -189,6 +204,23 @@ struct BackupEntry: Codable, Hashable {
 	var permissions: UInt16?
 }
 
+/// What the person wants out of a backup
+struct BackupRestoreChoices {
+	/// The apps to leave out, by their UUID in the backup
+	var skippedApps: Set<String> = []
+	var includesOriginals = true
+	/// Whether a restored app takes the place of other copies in the Library
+	var replacesApps = false
+	
+	func skips(_ entry: BackupEntry) -> Bool {
+		switch entry.kind {
+		case .signedApp, .unsignedApp: return entry.ownerUUID.map { skippedApps.contains($0) } ?? false
+		case .archive: return !includesOriginals
+		default: return false
+		}
+	}
+}
+
 struct BackupRestoreResult {
 	var certificates: Int
 	var sources: Int
@@ -202,4 +234,5 @@ struct BackupRestoreResult {
 	var developerAccountKey: Bool
 	var existingDeveloperAccountKey: Bool
 	var appsNeedingSign: Int
+	var replacedApps: Int
 }

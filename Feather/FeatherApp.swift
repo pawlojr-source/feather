@@ -58,6 +58,7 @@ struct FeatherApp: App {
 				KwillReadiness.shared.refresh()
 				InstalledAppTracker.shared.backfillFromLibrary()
 				AppUpdater.shared.removeOldKwillCopies()
+				KwillUpdate.reportResult()
 				Task { await KwillVPN.shared.turnOffLeftover() }
 				Task { await SecretHealth.shared.check() }
 			}

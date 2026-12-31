@@ -520,6 +520,7 @@ final class InstallCoordinator: ObservableObject {
 		case .installing:
 			center.installDetail(activity.id, note: .localized("iOS is installing"))
 			if snapshot.identifier == Bundle.main.bundleIdentifier {
+				KwillUpdate.willInstall(uuid: snapshot.uuid)
 				_closeForUpdate(activity: activity, attempt: attempt)
 			}
 			// the direct methods hear from iOS themselves
@@ -575,8 +576,13 @@ final class InstallCoordinator: ObservableObject {
 			// long enough for the request to reach iOS; any sooner could cut it off
 			try? await Task.sleep(nanoseconds: 5_000_000_000)
 			// it failed or was cancelled in the meantime
-			guard let self, let attempt, self._attempt === attempt, !attempt.isCancelled else { return }
-			guard case .installing = attempt.viewModel.status else { return }
+			guard
+				let self, let attempt, self._attempt === attempt, !attempt.isCancelled,
+				case .installing = attempt.viewModel.status
+			else {
+				KwillUpdate.didNotInstall()
+				return
+			}
 			
 			Storage.shared.saveContext()
 			// iOS has the whole app by now and finishes without the connection. Letting go

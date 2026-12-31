@@ -98,7 +98,12 @@ struct SettingsView: View {
 						Label {
 							Text(verbatim: .localized("About %@", arguments: Bundle.main.name))
 						} icon: {
-							FRAppIconView(size: 23)
+							// tinted like the symbols around it
+							Image("Glyph")
+								.resizable()
+								.scaledToFit()
+								.frame(width: 23, height: 23)
+								.foregroundColor(.accentColor)
 						}
 					}
 					NavigationLink(destination: KwillUpdateView()) {

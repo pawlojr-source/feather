@@ -10,6 +10,9 @@ import UIKit
 import NimbleViews
 
 struct BackupCreateView: View {
+	/// For a backup that's a step in something else, which goes on once it's saved
+	var onSaved: (() -> Void)? = nil
+	
 	@State private var _includeApps = false
 	@State private var _includeDeveloperAccountKey = false
 	@State private var _isWorking = false
@@ -162,6 +165,11 @@ struct BackupCreateView: View {
 			DispatchQueue.main.async {
 				if completed {
 					_discardCreatedBackup()
+					BackupHistory.saved()
+					if let onSaved {
+						onSaved()
+						return
+					}
 					let alert = UIAlertController(
 						title: String.localized("Backup Saved"),
 						message: String.localized("The encrypted backup was saved or shared."),
@@ -188,5 +196,26 @@ struct BackupCreateView: View {
 			}
 		}
 		presenter.present(controller, animated: true)
+	}
+}
+
+/// Backing up on the way to something else.
+struct BackupStepView: View {
+	/// Whether a backup was saved
+	let onEnd: (Bool) -> Void
+	
+	var body: some View {
+		NBNavigationView(.localized("Back Up"), displayMode: .inline) {
+			BackupCreateView { onEnd(true) }
+				.toolbar {
+					NBToolbarButton(
+						.localized("Cancel"),
+						style: .text,
+						placement: .cancellationAction
+					) {
+						onEnd(false)
+					}
+				}
+		}
 	}
 }

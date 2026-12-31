@@ -21,6 +21,8 @@ struct BackupRestorePreviewView: View {
 	@State private var _didRestore = false
 	@State private var _showPasswordPrompt = false
 	@State private var _didAskPassword = false
+	@State private var _choices = BackupRestoreChoices()
+	@State private var _library = BackupLibrarySnapshot()
 	
 	var body: some View {
 		Form {
@@ -77,18 +79,15 @@ struct BackupRestorePreviewView: View {
 	private func _preview(_ manifest: BackupManifest) -> some View {
 		BackupPageSection(
 			title: .localized("Contents"),
-			footer: .localized("Settings are also restored. Existing apps, sources, certificates and signing choices stay.")
+			footer: .localized("Settings are also restored. Sources, certificates and signing choices you already have stay.")
 		) {
 			BackupInfoRow(
 				title: .localized("Date"),
 				value: manifest.createdAt.formatted(date: .abbreviated, time: .shortened)
 			)
-			LabeledContent(.localized("Apps")) {
-				if manifest.includesApps {
-					Text(verbatim: "\(manifest.apps.count) · \(ByteCountFormatter.string(fromByteCount: Int64(clamping: manifest.appsSize), countStyle: .file))")
-				} else {
-					Text(.localized("Not Included"))
-				}
+			_appsRow(manifest)
+			if manifest.entries.contains(where: { $0.kind == .archive }) {
+				Toggle(.localized("Original App Files"), isOn: $_choices.includesOriginals)
 			}
 			BackupInfoRow(title: .localized("Sources"), value: "\(manifest.sourceSummaryCount)")
 			BackupInfoRow(title: .localized("Certificates"), value: "\(manifest.certificates.count)")
@@ -96,6 +95,21 @@ struct BackupRestorePreviewView: View {
 				title: .localized("Developer Account"),
 				value: manifest.includesDeveloperAccountKey ? .localized("Included") : .localized("Not Included")
 			)
+		}
+		
+		if _library.conflicts(in: manifest, choices: _choices) > 0 {
+			BackupPageSection(
+				title: .localized("Apps You Already Have"),
+				footer: _choices.replacesApps
+					? .localized("Copies of these apps in your Library are deleted once the ones from the backup are in place.")
+					: .localized("Your Library keeps its copies and gets the ones from the backup too.")
+			) {
+				Picker(.localized("When an App Is Already Here"), selection: $_choices.replacesApps) {
+					Text(.localized("Keep Both")).tag(false)
+					Text(.localized("Replace")).tag(true)
+				}
+				.pickerStyle(.segmented)
+			}
 		}
 		
 		BackupPageSection(title: "") {
@@ -108,9 +122,32 @@ struct BackupRestorePreviewView: View {
 		}
 	}
 	
+	@ViewBuilder
+	private func _appsRow(_ manifest: BackupManifest) -> some View {
+		let new = manifest.apps.filter { !_library.uuids.contains($0.uuid) }
+		let picked = new.filter { !_choices.skippedApps.contains($0.uuid) }
+		if manifest.apps.isEmpty {
+			LabeledContent(.localized("Apps")) {
+				Text(manifest.includesApps ? .localized("None") : .localized("Not Included"))
+			}
+		} else {
+			NavigationLink {
+				BackupAppPickerView(apps: manifest.apps, library: _library, skipped: $_choices.skippedApps)
+			} label: {
+				LabeledContent(.localized("Apps")) {
+					Text(verbatim: new.isEmpty
+						? .localized("Already in Library")
+						: .localized("%@ of %@", arguments: "\(picked.count)", "\(new.count)"))
+				}
+			}
+		}
+	}
+	
 	private func _checkPassword(_ password: String) async -> String? {
 		do {
-			_manifest = try await BackupService.inspect(url: url, password: password)
+			let manifest = try await BackupService.inspect(url: url, password: password)
+			_library = .current()
+			_manifest = manifest
 			return nil
 		} catch let error as BackupError {
 			if case .wrongPasswordOrDamaged = error {
@@ -124,11 +161,12 @@ struct BackupRestorePreviewView: View {
 	
 	private func _restore() {
 		let password = _password
+		let choices = _choices
 		_isWorking = true
 		_progress = 0
 		Task { @MainActor in
 			do {
-				let result = try await BackupService.restore(url: url, password: password) { value in
+				let result = try await BackupService.restore(url: url, password: password, choices: choices) { value in
 					Task { @MainActor in
 						_progress = value
 					}
@@ -165,6 +203,9 @@ struct BackupRestorePreviewView: View {
 		var message = String.localized("Restored %@.", arguments: restored.joined(separator: ", "))
 		if !existing.isEmpty {
 			message += " " + String.localized("Already in Kwill: %@.", arguments: existing.joined(separator: ", "))
+		}
+		if result.replacedApps > 0 {
+			message += " " + String.localized("Replaced %@.", arguments: count(result.replacedApps, "copy", "copies"))
 		}
 		if result.appsNeedingSign > 0 {
 			message += " " + String.localized("Apps that need to be signed again before installation: %@.", arguments: "\(result.appsNeedingSign)")
