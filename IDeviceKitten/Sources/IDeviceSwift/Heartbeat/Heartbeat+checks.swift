@@ -88,6 +88,13 @@ extension HeartbeatManager {
 		checkSocketConnection(port: isRsd ? port_rsd : port).isConnected
 	}
 	
+	/// Why the VPN doesn't lead back to this iPhone, for the log. Nil when it does.
+	/// Takes as long as `isTunnelReachable()`.
+	public func tunnelProblem() -> String? {
+		let result = checkSocketConnection(port: isRsd ? port_rsd : port)
+		return result.isConnected ? nil : (result.error ?? "No reason given")
+	}
+	
 	/// Retrieves and reads pairing file (if any)
 	/// - Returns: Pointer to pairing file
 	func getPairing() -> IdevicePairingFile? {

@@ -195,11 +195,19 @@ final class InstallCoordinator: ObservableObject {
 			return (false, error.localizedDescription)
 		}
 		// the route can take a moment after the VPN says it's connected
-		for _ in 0..<3 {
-			if await isReachable() { return (true, nil) }
+		let giveUp = Date().addingTimeInterval(8)
+		var reason: String?
+		repeat {
+			reason = await Task.detached { HeartbeatManager.shared.tunnelProblem() }.value
+			if reason == nil { return (true, nil) }
 			try? await Task.sleep(nanoseconds: 500_000_000)
-		}
-		return (false, .localized("Kwill's VPN is on, but this iPhone didn't answer. Check that Wi-Fi is on."))
+		} while Date() < giveUp && !Task.isCancelled
+		
+		let isOnWiFi = ServerInstaller.isOnWiFi
+		activity.log.note("The VPN connected, but nothing answered (\(reason ?? "?")). Wi-Fi: \(isOnWiFi ? "on" : "off")")
+		return (false, isOnWiFi
+			? .localized("Kwill's VPN is on, but this iPhone didn't answer. Turn Wi-Fi off and on, then tap Continue.")
+			: .localized("You're not on Wi-Fi, and iOS usually needs it for this kind of install. Connect to Wi-Fi, then tap Continue."))
 	}
 	
 	/// Better to ask before packaging than to fail after it.
@@ -216,7 +224,8 @@ final class InstallCoordinator: ObservableObject {
 		}
 		center.releaseSignTurn(activity.id)
 		
-		if let url = URL(string: "localdevvpn://enable?scheme=kwill"), UIApplication.shared.canOpenURL(url) {
+		// another VPN app is only the answer when Kwill has none of its own
+		if !KwillVPN.isAvailable, let url = URL(string: "localdevvpn://enable?scheme=kwill"), UIApplication.shared.canOpenURL(url) {
 			activity.secondary = (title: .localized("Turn On VPN"), action: { UIApplication.shared.open(url) })
 		}
 		

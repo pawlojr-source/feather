@@ -104,6 +104,11 @@ extension ServerInstaller {
 		_localAddresses().last { $0.interface == "en0" || $0.interface == "pdp_ip0" }?.address
 	}
 	
+	/// Whether Wi-Fi is connected, even if it isn't what the internet goes through
+	static var isOnWiFi: Bool {
+		_localAddresses().contains { $0.interface == "en0" }
+	}
+	
 	static func isThisDevice(_ address: String) -> Bool {
 		address.hasPrefix("127.") || _localAddresses().contains { $0.address == address }
 	}
