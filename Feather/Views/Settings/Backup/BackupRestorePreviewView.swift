@@ -153,13 +153,13 @@ struct BackupRestorePreviewView: View {
 		if result.sources > 0 { restored.append(count(result.sources, "source", "sources")) }
 		if result.certificates > 0 { restored.append(count(result.certificates, "certificate", "certificates")) }
 		if result.developerAccountKey { restored.append(.localized("Developer Account key")) }
-		if result.signingMemories > 0 { restored.append(count(result.signingMemories, "signing choice", "signing choices")) }
 		if result.settingsChanged { restored.append(.localized("settings")) }
 		if result.existingApps > 0 { existing.append(count(result.existingApps, "app", "apps")) }
 		if result.existingSources > 0 { existing.append(count(result.existingSources, "source", "sources")) }
 		if result.existingCertificates > 0 { existing.append(count(result.existingCertificates, "certificate", "certificates")) }
 		if result.existingDeveloperAccountKey { existing.append(.localized("Developer Account key")) }
 		if restored.isEmpty {
+			if result.signingMemories > 0 { return .localized("Restored.") }
 			return .localized("Everything was already in Quill.")
 		}
 		var message = String.localized("Restored %@.", arguments: restored.joined(separator: ", "))
