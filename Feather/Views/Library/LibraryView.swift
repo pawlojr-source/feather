@@ -293,7 +293,8 @@ extension LibraryView {
 		if _selectedScope != .imported {
 			_section(
 				.localized("Installed"),
-				apps: _filteredSignedApps.filter { _installTracker.isInstalled(uuid: $0.uuid) }
+				apps: _filteredSignedApps.filter { _installTracker.isInstalled(uuid: $0.uuid) },
+				imported: _selectedScope == .all ? _installedImports : []
 			)
 			_section(
 				.localized("Signed"),
@@ -301,24 +302,41 @@ extension LibraryView {
 			)
 		}
 		if _selectedScope != .signed {
-			_section(.localized("Imported"), apps: _filteredImportedApps)
+			let installed = _selectedScope == .all ? Set(_installedImports.compactMap(\.uuid)) : []
+			_section(.localized("Imported"), apps: _filteredImportedApps.filter { !installed.contains($0.uuid ?? "") })
+		}
+	}
+	
+	/// Files of apps the iPhone already has, when Kwill has no signed copy of them. This
+	/// happens when an app was deleted from the Library and then imported again.
+	private var _installedImports: [Imported] {
+		let signed = Set(
+			_signedApps
+				.filter { _installTracker.isInstalled(uuid: $0.uuid) }
+				.compactMap { $0.identifier?.lowercased() }
+		)
+		return _filteredImportedApps.filter { app in
+			guard let identifier = app.identifier?.lowercased(), !signed.contains(identifier) else { return false }
+			return _installTracker.relation(bundleID: app.identifier, version: app.version) == .same
 		}
 	}
 	
 	@ViewBuilder
-	private func _section<T: NSManagedObject & AppInfoPresentable>(_ title: String, apps: [T]) -> some View {
-		if !apps.isEmpty {
+	private func _section<T: NSManagedObject & AppInfoPresentable>(_ title: String, apps: [T], imported: [Imported] = []) -> some View {
+		if !apps.isEmpty || !imported.isEmpty {
 			if _isGrid {
 				VStack(alignment: .leading, spacing: 14) {
 					Text(verbatim: title)
 						.font(.title2.bold())
 					LazyVGrid(columns: [GridItem(.adaptive(minimum: 72), spacing: 12)], spacing: 18) {
 						_cells(apps)
+						_cells(imported)
 					}
 				}
 			} else {
-				NBSection(title, secondary: apps.count.description) {
+				NBSection(title, secondary: (apps.count + imported.count).description) {
 					_cells(apps)
+					_cells(imported)
 				}
 			}
 		}

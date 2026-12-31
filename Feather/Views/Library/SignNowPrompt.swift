@@ -11,8 +11,7 @@ struct SignNowPrompt: ViewModifier {
 	let onSign: () -> Void
 	
 	@State private var _isPresenting = false
-	/// The app's name and version, when the iPhone already has exactly this one
-	@State private var _installed: String?
+	@State private var _isUpdate = false
 	
 	func body(content: Content) -> some View {
 		content
@@ -26,34 +25,25 @@ struct SignNowPrompt: ViewModifier {
 						AppUpdater.shared.duplicate(of: uuid) == nil,
 						Storage.shared.getImported(uuid).map({ ReadyToInstall.check($0) }) != true
 					else { return }
+					
+					let relation = Storage.shared.getImported(uuid).map {
+						InstalledAppTracker.shared.relation(bundleID: $0.identifier, version: $0.version)
+					}
+					// the iPhone already has this one, so there's nothing to sign
+					guard relation != .same else { return }
+					_isUpdate = relation == .newer
 				}
-				_installed = (note.object as? String).flatMap { _installedName($0) }
 				_isPresenting = true
 			}
-			.alert(
-				_installed == nil ? String.localized("App Imported") : String.localized("Already on This iPhone"),
-				isPresented: $_isPresenting
-			) {
-				Button(_installed == nil ? String.localized("Sign") : String.localized("Sign Again")) {
+			.alert(_isUpdate ? String.localized("Update Imported") : String.localized("App Imported"), isPresented: $_isPresenting) {
+				Button(String.localized("Sign")) {
 					onSign()
 				}
-				Button(_installed == nil ? String.localized("Later") : String.localized("Done"), role: .cancel) {}
+				Button(String.localized("Later"), role: .cancel) {}
 			} message: {
-				if let _installed {
-					Text(verbatim: String.localized("%@ is already installed, so you don't have to sign it. Kwill keeps this copy in case you need it.", arguments: _installed))
-				} else {
-					Text(String.localized("Would you like to sign it now?"))
-				}
+				Text(_isUpdate
+					? String.localized("It's newer than the version on your iPhone. Sign it now to update?")
+					: String.localized("Would you like to sign it now?"))
 			}
-	}
-	
-	private func _installedName(_ uuid: String) -> String? {
-		guard
-			let app = Storage.shared.getImported(uuid),
-			InstalledAppTracker.shared.relation(bundleID: app.identifier, version: app.version) == .same
-		else {
-			return nil
-		}
-		return [app.name, app.version].compactMap { $0 }.joined(separator: " ")
 	}
 }

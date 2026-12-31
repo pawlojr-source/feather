@@ -553,6 +553,14 @@ final class AppUpdater: ObservableObject {
 	
 	private func _continueImport(_ uuid: String, activity: AppActivity?) {
 		let center = AppActivityCenter.shared
+		if
+			let imported = Storage.shared.getImported(uuid),
+			InstalledAppTracker.shared.relation(bundleID: imported.identifier, version: imported.version) == .same
+		{
+			// it goes back under Installed, with nothing to sign
+			activity.map { center.done($0.id, note: .localized("Already installed, so it's back in your Library.")) }
+			return
+		}
 		guard
 			OptionsManager.shared.options.autopilot_signImported,
 			let imported = Storage.shared.getImported(uuid)
@@ -563,22 +571,6 @@ final class AppUpdater: ObservableObject {
 		}
 		let relation = InstalledAppTracker.shared.relation(bundleID: imported.identifier, version: imported.version)
 		switch relation {
-		case .same:
-			// say why nothing was signed
-			if let activity {
-				var onOpen: (() -> Void)?
-				if let identifier = imported.identifier {
-					onOpen = {
-						InstalledAppTracker.shared.open(identifier: identifier, uuid: nil)
-					}
-				}
-				center.done(
-					activity.id,
-					note: .localized("Imported. This version is already installed."),
-					onOpen: onOpen
-				)
-			}
-			return
 		case .older:
 			UIAlertController.showAlertWithOk(
 				title: .localized("Older Version"),

@@ -259,14 +259,14 @@ struct LibraryCellView: View {
 	
 	private var _desc: String {
 		let version = app.version ?? String.localized("Unknown")
-		// signed apps have a section of their own for this
+		// Installed lists these too, but there's no signed copy to renew or reinstall from
 		guard
 			!app.isSigned,
 			installTracker.relation(bundleID: app.identifier, version: app.version) == .same
 		else {
 			return version
 		}
-		return version + " · " + String.localized("Installed")
+		return version + " · " + String.localized("Unsigned Copy")
 	}
 }
 
@@ -417,11 +417,15 @@ extension LibraryCellView {
 				Button {
 					_importedAction()
 				} label: {
-					FRExpirationPillView(
-						title: _importedTitle,
-						revoked: false,
-						expiration: nil
-					)
+					if _importedTitle == .localized("Open") {
+						FRInstallStatusPillView(installed: true)
+					} else {
+						FRExpirationPillView(
+							title: _importedTitle,
+							revoked: false,
+							expiration: nil
+						)
+					}
 				}
 				.disabled(
 					(_isBeingInstalled || (_wifi.blocksInstalls && _importedTitle != .localized("Open")))
