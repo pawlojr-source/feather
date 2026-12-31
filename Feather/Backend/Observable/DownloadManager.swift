@@ -54,6 +54,20 @@ class DownloadManager: NSObject, ObservableObject {
 	@Published private(set) var waitingImportCount = 0
 	private var _waitingImports: [(url: URL, download: Download)] = []
 	
+	private struct PendingImport: Codable {
+		let id: String
+		let fileName: String
+		let path: String
+	}
+	
+	private static var _pendingFolder: URL {
+		URL.applicationSupportDirectory.appendingPathComponent("PendingImports", isDirectory: true)
+	}
+	
+	private static var _pendingIndex: URL {
+		_pendingFolder.appendingPathComponent("pending.json")
+	}
+	
 	var manualDownloads: [Download] {
 		downloads.filter { isManualDownload($0.id) }
 	}
@@ -76,6 +90,55 @@ class DownloadManager: NSObject, ObservableObject {
 		super.init()
 		let configuration = URLSessionConfiguration.default
 		_session = URLSession(configuration: configuration, delegate: self, delegateQueue: nil)
+		_loadPendingImports()
+	}
+	
+	private func _loadPendingImports() {
+		guard
+			let data = try? Data(contentsOf: Self._pendingIndex),
+			let records = try? JSONDecoder().decode([PendingImport].self, from: data)
+		else { return }
+		for record in records {
+			let url = Self._pendingFolder.appendingPathComponent(record.fileName)
+			guard FileManager.default.fileExists(atPath: url.path) else { continue }
+			let download = Download(id: record.id, url: url, onlyArchiving: true)
+			_waitingImports.append((url, download))
+		}
+		waitingImportCount = _waitingImports.count
+	}
+	
+	private func _savePendingIndex() {
+		let records = _waitingImports.map {
+			PendingImport(id: $0.download.id, fileName: $0.url.lastPathComponent, path: $0.url.path)
+		}
+		guard let data = try? JSONEncoder().encode(records) else { return }
+		try? FileManager.default.createDirectory(at: Self._pendingFolder, withIntermediateDirectories: true)
+		try? data.write(to: Self._pendingIndex, options: [.atomic, .completeFileProtection])
+	}
+	
+	private func _keepPendingFile(url: URL, id: String) -> URL? {
+		let manager = FileManager.default
+		let folder = Self._pendingFolder
+		guard (try? manager.createDirectory(at: folder, withIntermediateDirectories: true)) != nil else { return nil }
+		let name = "\(id)-\(url.lastPathComponent)"
+		let destination = folder.appendingPathComponent(name)
+		if url.path != destination.path {
+			try? manager.removeItem(at: destination)
+			do {
+				try manager.copyItem(at: url, to: destination)
+			} catch {
+				return nil
+			}
+		}
+		return destination
+	}
+	
+	private func _removePending(id: String) {
+		guard let index = _waitingImports.firstIndex(where: { $0.download.id == id }) else { return }
+		let item = _waitingImports.remove(at: index)
+		waitingImportCount = _waitingImports.count
+		try? FileManager.default.removeItem(at: item.url)
+		_savePendingIndex()
 	}
 	
 	func startDownload(
@@ -209,14 +272,16 @@ extension DownloadManager: URLSessionDownloadDelegate {
 	
 	func handlePachageFile(url: URL, dl: Download) throws {
 		guard QuillReadiness.snapshotReady else {
+			let keptURL = _keepPendingFile(url: url, id: dl.id) ?? url
 			DispatchQueue.main.async {
 				if !self._waitingImports.contains(where: { $0.download.id == dl.id }) {
-					self._waitingImports.append((url, dl))
+					self._waitingImports.append((keptURL, dl))
 					self.waitingImportCount = self._waitingImports.count
+					self._savePendingIndex()
 				}
 				UIAlertController.showAlertWithOk(
 					title: .localized("Import Kept"),
-					message: .localized("Quill isn't ready yet, so the download was kept. Finish setup and it will continue.")
+					message: .localized("Quill isn't ready yet, so the download was kept. Finish setup and it will continue, even after reopening Quill.")
 				)
 			}
 			return
@@ -226,6 +291,7 @@ extension DownloadManager: URLSessionDownloadDelegate {
 				let generator = UINotificationFeedbackGenerator()
 				generator.notificationOccurred(.error)
 			} else {
+				self._removePending(id: dl.id)
 				NotificationCenter.default.post(name: Notification.Name("Quill.didImportApp"), object: nil)
 			}
 			
