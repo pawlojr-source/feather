@@ -54,7 +54,7 @@ final class CompatibilityNotices: ObservableObject {
 	/// What applies to this iPhone and this version of Kwill
 	@Published private(set) var notices: [Notice] = []
 	
-	private static let _url = URL(string: "https://raw.githubusercontent.com/pawlojr-source/quill/quill/compatibility.json")!
+	private static let _url = URL(string: "https://raw.githubusercontent.com/pawlojr-source/kwill/quill/compatibility.json")!
 	private static let _cacheKey = "Kwill.compatibility"
 	private static let _checkedKey = "Kwill.compatibilityChecked"
 	private static let _seenKey = "Kwill.compatibilitySeen"

@@ -1,7 +1,7 @@
 
 // MARK: Quill
 //
-// Added by Quill (https://github.com/pawlojr-source/quill) when it builds this
+// Added by Quill (https://github.com/pawlojr-source/kwill) when it builds this
 // library. iOS doesn't let apps send their own multicast traffic, so the function
 // above can't be found by the iPhone it runs on. This one leaves announcing the
 // host to the app, which uses Bonjour for it, and only runs the pairing itself.

@@ -21,7 +21,7 @@ extension AboutView {
 
 // MARK: - View
 struct AboutView: View {
-	private let _githubUrl = "https://github.com/pawlojr-source/quill"
+	private let _githubUrl = "https://github.com/pawlojr-source/kwill"
 	
 	private let _developer = CreditsModel(
 		name: "Kewp",
