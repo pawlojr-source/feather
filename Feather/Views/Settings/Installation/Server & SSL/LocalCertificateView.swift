@@ -23,7 +23,7 @@ struct LocalCertificateView: View {
 	}
 	
 	private var _isReady: Bool {
-		if case .some(.ready) = _status { return true }
+		if case .some(.ready(_)) = _status { return true }
 		return false
 	}
 	
@@ -308,8 +308,12 @@ extension LocalCertificateView {
 			_status = result.status
 			_setup.update(isProfileDetected: result.isInstalled)
 			QuillReadiness.shared.refresh()
-			if result.isInstalled || result.status == .ready || result.status == .untrusted {
+			if result.isInstalled { return }
+			switch result.status {
+			case .ready(_), .untrusted:
 				return
+			case .missing, .unreadable, .expired(_):
+				break
 			}
 			UIAlertController.showAlertWithOk(
 				title: .localized("Profile Not Found"),
@@ -326,16 +330,15 @@ extension LocalCertificateView {
 			_status = result.status
 			_setup.update(isProfileDetected: result.isInstalled)
 			QuillReadiness.shared.refresh()
-			if result.status == .ready { return }
 			let message: String
 			switch result.status {
-			case .ready:
+			case .ready(_):
 				return
 			case .untrusted:
 				message = .localized("The profile is installed, but trust isn't on yet. Open Settings > General > About > Certificate Trust Settings and turn on Quill Fully Local.")
 			case .missing:
 				message = .localized("No Fully Local profile was found. Install it first from the Install Profile step.")
-			case .expired:
+			case .expired(_):
 				message = .localized("The Fully Local certificate has expired. Generate and trust a new one.")
 			case .unreadable:
 				message = .localized("The Fully Local certificate can't be read. Generate a new one.")

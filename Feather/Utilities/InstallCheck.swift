@@ -18,11 +18,11 @@ enum InstallCheck {
 				problems.append(.localized("Fully Local isn't set up yet."))
 			case .untrusted:
 				problems.append(.localized("The Fully Local certificate isn't trusted yet."))
-			case .expired:
+			case .expired(_):
 				problems.append(.localized("The Fully Local certificate has expired."))
 			case .unreadable:
 				problems.append(.localized("The Fully Local certificate can't be read."))
-			case .ready:
+			case .ready(_):
 				break
 			}
 			needsSetup = !problems.isEmpty

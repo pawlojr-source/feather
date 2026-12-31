@@ -209,11 +209,11 @@ final class QuillReadiness: ObservableObject {
 		if method == 0 {
 			if serverMethod == 0, let status = _localCertificateStatus {
 				switch status {
-				case .ready:
+				case .ready(_):
 					return nil
 				case .missing:
 					return QuillReadinessIssue(id: "install", kind: .installation, message: .localized("Fully Local needs its certificate and trust setup finished."), fix: .installation)
-				case .expired:
+				case .expired(_):
 					return QuillReadinessIssue(id: "install", kind: .installation, message: .localized("The Fully Local certificate has expired. Replace it in Installation."), fix: .installation)
 				case .untrusted:
 					return QuillReadinessIssue(id: "install", kind: .installation, message: .localized("The Fully Local certificate isn't trusted yet. Finish the trust steps in Installation."), fix: .installation)
