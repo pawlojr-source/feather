@@ -70,23 +70,8 @@ struct BackupRestorePreviewView: View {
 	@ViewBuilder
 	private func _preview(_ manifest: BackupManifest) -> some View {
 		Section {
-			LabeledContent(.localized("Version")) {
-				Text(verbatim: "\(manifest.formatVersion)")
-			}
-			LabeledContent(.localized("Made")) {
+			LabeledContent(.localized("Date")) {
 				Text(manifest.createdAt.formatted(date: .abbreviated, time: .shortened))
-			}
-			LabeledContent(.localized("Certificates")) {
-				Text(verbatim: "\(manifest.certificates.count)")
-			}
-			LabeledContent(.localized("Sources")) {
-				Text(verbatim: "\(manifest.sourceSummaryCount)")
-			}
-			LabeledContent(.localized("Settings")) {
-				Text(verbatim: "\(manifest.settings.values.count)")
-			}
-			LabeledContent(.localized("Signing Choices")) {
-				Text(verbatim: "\(manifest.signingMemoryKeys.count)")
 			}
 			LabeledContent(.localized("Apps")) {
 				if manifest.includesApps {
@@ -95,7 +80,13 @@ struct BackupRestorePreviewView: View {
 					Text(.localized("Not Included"))
 				}
 			}
-			LabeledContent(.localized("Developer Account Key")) {
+			LabeledContent(.localized("Sources")) {
+				Text(verbatim: "\(manifest.sourceSummaryCount)")
+			}
+			LabeledContent(.localized("Certificates")) {
+				Text(verbatim: "\(manifest.certificates.count)")
+			}
+			LabeledContent(.localized("Developer Account")) {
 				Text(manifest.includesDeveloperAccountKey
 					? .localized("Included")
 					: .localized("Not Included"))
@@ -103,7 +94,7 @@ struct BackupRestorePreviewView: View {
 		} header: {
 			Text(.localized("Contents"))
 		} footer: {
-			Text(.localized("Apps, certificates, sources and remembered signing choices already on this device are kept. Your GitHub projects and saved name and bundle ID rules are added to what's already here, without overwriting existing entries. Other settings from this backup replace the current ones; settings this backup doesn't include stay as they are."))
+			Text(.localized("Settings are also restored. Existing apps, sources, certificates and signing choices stay."))
 		}
 		
 		Section {
