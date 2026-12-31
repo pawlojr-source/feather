@@ -21,8 +21,8 @@ let package = Package(
 		.binaryTarget(
 			name: "IDevice",
 			// built by .github/workflows/device-library.yml
-			url: "https://github.com/pawlojr-source/quill/releases/download/device-library-0.1.69-1/IDevice.xcframework.zip",
-			checksum: "31bd8fdeb5857ef330b96229acf91ac98741b07ba9b7e777d57a9735edf73aa9"
+			url: "https://github.com/pawlojr-source/quill/releases/download/device-library-0.1.69-2/IDevice.xcframework.zip",
+			checksum: "5a4b9773da66e93d1e71d2c1ea82dab126f87b4693e01171fdf44306e1377451"
 		),
 		.target(
 			name: "IDeviceSwift",
