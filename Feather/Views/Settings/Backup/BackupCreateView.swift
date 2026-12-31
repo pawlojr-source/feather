@@ -93,6 +93,9 @@ struct BackupCreateView: View {
 			_appsSize = await BackupService.appsSize()
 			_isCheckingSize = false
 		}
+		.onDisappear {
+			_discardCreatedBackup()
+		}
 	}
 	
 	@MainActor
@@ -104,7 +107,14 @@ struct BackupCreateView: View {
 		_appsCount = Storage.shared.getAllSigned().count + imported.count
 	}
 	
+	private func _discardCreatedBackup() {
+		guard let url = _createdURL else { return }
+		try? FileManager.default.removeItem(at: url)
+		_createdURL = nil
+	}
+	
 	private func _performCreate(password: String) {
+		_discardCreatedBackup()
 		let includeApps = _includeApps
 		let includeKey = _includeDeveloperAccountKey
 		_isWorking = true
@@ -151,7 +161,7 @@ struct BackupCreateView: View {
 		controller.completionWithItemsHandler = { _, completed, _, _ in
 			DispatchQueue.main.async {
 				if completed {
-					_createdURL = nil
+					_discardCreatedBackup()
 					let alert = UIAlertController(
 						title: String.localized("Backup Saved"),
 						message: String.localized("The encrypted backup was saved or shared."),
@@ -170,7 +180,9 @@ struct BackupCreateView: View {
 							_presentShare(url)
 						}
 					})
-					alert.addAction(UIAlertAction(title: String.localized("Close"), style: .cancel))
+					alert.addAction(UIAlertAction(title: String.localized("Close"), style: .cancel) { _ in
+						_discardCreatedBackup()
+					})
 					UIApplication.topViewController()?.present(alert, animated: true)
 				}
 			}
