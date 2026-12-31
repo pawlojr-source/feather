@@ -33,8 +33,13 @@ struct AppearanceView: View {
 	
 	private var _tintColorBinding: Binding<Color> {
 		Binding(
-			get: { Color(hex: _selectedColorHex) },
-			set: { _selectedColorHex = $0.toHex() }
+			get: { Color(hex: QuillTheme.currentHex) },
+			set: {
+				let hex = $0.toHex()
+				_selectedColorHex = hex
+				UserDefaults.standard.set(hex, forKey: QuillTheme.tintKey)
+				QuillTheme.applyToWindow()
+			}
 		)
 	}
 	

@@ -96,7 +96,7 @@ struct FRAppIconView: View {
 					.appIconStyle(size: size)
 			}
 		}
-		.task(id: "\(appearance.rawValue)\(selectedColorHex)\(shouldTintIcons)\(shouldChangeIconsBasedOffStyle)") {
+		.task(id: "\(appearance.rawValue)\(selectedColorHex)\(QuillTheme.currentHex)\(shouldTintIcons)\(shouldChangeIconsBasedOffStyle)") {
 			_load()
 		}
 		.onDisappear {
@@ -117,7 +117,7 @@ struct FRAppIconView: View {
 		loader.load(
 			bundleURL: bundleURL,
 			appearance: appearance,
-			tint: selectedColorHex,
+			tint: QuillTheme.currentHex,
 			isTinted: shouldTintIcons,
 			dynamic: shouldChangeIconsBasedOffStyle
 		)

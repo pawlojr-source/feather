@@ -258,7 +258,7 @@ static CGColorRef FRCreateCGColorFromHex(void) {
 			stringForKey:@"Feather.userTintColor"];
 
 	if (hex.length == 0) {
-		return UIColor.systemGreenColor.CGColor;
+		hex = @"#FF9500";
 	}
 
 	NSString *sanitized =
@@ -281,7 +281,7 @@ static CGColorRef FRCreateCGColorFromHex(void) {
 		b = ((rgb & 0x0000FF00) >> 8)  / 255.0;
 		a = (rgb & 0x000000FF) / 255.0;
 	} else {
-		return UIColor.systemGreenColor.CGColor;
+		return [UIColor colorWithRed:1.0 green:0.584 blue:0.0 alpha:1.0].CGColor;
 	}
 
 	return [UIColor colorWithRed:r green:g blue:b alpha:a].CGColor;
