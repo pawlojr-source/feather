@@ -25,8 +25,8 @@ struct ProgressCardView: View {
 				}
 			}
 		}
-		.animation(.spring(duration: 0.35), value: _center.frontActivity?.id)
-		.animation(.spring(duration: 0.35), value: _center.isCardHidden)
+		.animation(.spring(), value: _center.frontActivity?.id)
+		.animation(.spring(), value: _center.isCardHidden)
 	}
 }
 
@@ -199,9 +199,25 @@ private struct ProgressCardBody: View {
 					.controlSize(.mini)
 				}
 				
+				if let secondary = activity.secondary {
+					Button {
+						secondary.action()
+					} label: {
+						Text(verbatim: secondary.title)
+							.font(.footnote.weight(.semibold))
+					}
+					.buttonStyle(.bordered)
+					.controlSize(.mini)
+				}
+				
 				Button {
+					var items: [Any] = []
 					if let url = activity.log.fileURL(appName: activity.name) {
-						UIActivityViewController.show(activityItems: [url])
+						items.append(url)
+					}
+					items.append(contentsOf: activity.logExtras)
+					if !items.isEmpty {
+						UIActivityViewController.show(activityItems: items)
 					}
 				} label: {
 					Text(.localized("Share Log"))

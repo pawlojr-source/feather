@@ -260,7 +260,6 @@ struct LibraryView: View {
 			}
 			.modifier(UpdateSteps(
 				signing: $_selectedSigningAppPresenting,
-				installing: $_selectedInstallAppPresenting,
 				isBusy: _selectedInfoAppPresenting != nil || _isImportingPresenting || _isDownloadingPresenting
 			))
 			.modifier(SignNowPrompt(isAwaitingImport: $_isAwaitingImport, onSign: _signLatestImport))
@@ -268,8 +267,9 @@ struct LibraryView: View {
 				DownloadManager.shared.resumeWaitingImports()
 			}
 			.onReceive(NotificationCenter.default.publisher(for: Notification.Name("Feather.installApp"))) { _ in
+				// signing just finished by hand with install after; the card takes it from here
 				if let latest = _signedApps.first {
-					_selectedInstallAppPresenting = AnyApp(base: latest)
+					InstallCoordinator.shared.startInstall(latest)
 				}
 			}
 			.onChange(of: _editMode) { mode in

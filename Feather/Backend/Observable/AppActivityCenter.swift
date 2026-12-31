@@ -35,6 +35,8 @@ final class AppActivity: ObservableObject, Identifiable {
 	let id: String
 	let log = ActivityLog()
 	let startedAt = Date()
+	/// Extra logs worth sharing beside the activity's own, such as the install log
+	var logExtras: [URL] = []
 	
 	@Published var stage: Stage {
 		didSet { stageStartedAt = Date() }
@@ -58,6 +60,8 @@ final class AppActivity: ObservableObject, Identifiable {
 	@Published private(set) var isCleared = false
 	/// What Try Again does, when there is a way out
 	var retry: (() -> Void)?
+	/// A second way out, offered beside Try Again when it makes sense
+	@Published var secondary: (title: String, action: () -> Void)?
 	
 	init(
 		id: String,
@@ -305,6 +309,46 @@ final class AppActivityCenter: ObservableObject {
 		guard let activity = activity(for: id) else { return }
 		activity.complete(AppActivity.signStep)
 		activity.log.note("Signed")
+	}
+	
+	// MARK: Installing
+	
+	/// The install part of the story began.
+	func installing(_ id: String) {
+		guard let activity = activity(for: id) else { return }
+		activity.stage = .installing
+		activity.progress = nil
+		activity.progressNote = .localized("Packaging the app")
+		activity.moved()
+		activity.log.note("Installing")
+	}
+	
+	/// Word-by-word detail of where in the install the app is.
+	func installDetail(_ id: String, note: String) {
+		guard let activity = activity(for: id) else { return }
+		guard case .installing = activity.stage else { return }
+		activity.progressNote = note
+		activity.moved()
+	}
+	
+	/// An install that begins on its own, from a tap in the Library.
+	@discardableResult
+	func registerInstall(appUUID: String, name: String, linkedApp: AppInfoPresentable) -> AppActivity {
+		if let existing = activity(forAppUUID: appUUID) {
+			_keepIdentity(existing, appUUID: appUUID, name: name, linkedApp: linkedApp)
+			return existing
+		}
+		
+		let activity = AppActivity(
+			id: "QuillInstall_\(appUUID)",
+			name: name,
+			stage: .installing,
+			appUUID: appUUID,
+			linkedApp: linkedApp
+		)
+		activity.log.note("Started installing \(name)")
+		activities.append(activity)
+		return activity
 	}
 	
 	// MARK: Endings

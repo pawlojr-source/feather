@@ -29,6 +29,7 @@ struct FeatherApp: App {
 					.padding(.horizontal, 16)
 					.padding(.bottom, Self._cardBottomPadding)
 			}
+			.installWebview()
 			.onReceive(NotificationCenter.default.publisher(for: .heartbeatInvalidHost)) { _ in
 				DispatchQueue.main.async {
 					UIAlertController.showAlertWithOk(

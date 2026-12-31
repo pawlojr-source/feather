@@ -120,7 +120,7 @@ struct LibraryCellView: View {
 		} else if installTracker.isInstalled(uuid: app.uuid), !_certNeedsAttention, let id = app.identifier {
 			installTracker.open(identifier: id, uuid: app.uuid)
 		} else {
-			selectedInstallAppPresenting = AnyApp(base: app)
+			InstallCoordinator.shared.startInstall(app)
 		}
 	}
 	
@@ -283,7 +283,7 @@ extension LibraryCellView {
 				}
 			}
 			Button(installed ? .localized("Reinstall") : .localized("Install"), systemImage: "square.and.arrow.down") {
-				selectedInstallAppPresenting = AnyApp(base: app)
+				InstallCoordinator.shared.startInstall(app)
 			}
 			Button(.localized("Re-sign"), systemImage: "signature") {
 				selectedSigningAppPresenting = AnyApp(base: app)
@@ -306,7 +306,7 @@ extension LibraryCellView {
 				}
 			}
 			Button(.localized("Install"), systemImage: "square.and.arrow.down") {
-				selectedInstallAppPresenting = AnyApp(base: app)
+				InstallCoordinator.shared.startInstall(app)
 			}
 		}
 	}
@@ -332,7 +332,7 @@ extension LibraryCellView {
 					if isInstalled, !_certNeedsAttention, let id = app.identifier {
 						installTracker.open(identifier: id, uuid: app.uuid)
 					} else {
-						selectedInstallAppPresenting = AnyApp(base: app)
+						InstallCoordinator.shared.startInstall(app)
 					}
 				} label: {
 					if _certNeedsAttention {

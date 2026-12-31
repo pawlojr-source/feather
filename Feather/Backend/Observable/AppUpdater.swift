@@ -15,7 +15,6 @@ final class AppUpdater: ObservableObject {
 	
 	enum Step: Equatable {
 		case sign(String)
-		case install(String)
 	}
 	
 	private struct Job {
@@ -317,9 +316,9 @@ final class AppUpdater: ObservableObject {
 			let newUUID = signedUUID
 			let message = error?.localizedDescription
 			Task { @MainActor in
-				AppActivityCenter.shared.releaseSignTurn(activity.id)
 				guard message == nil, let newUUID else {
 					self.busy.remove(job.uuid)
+					AppActivityCenter.shared.releaseSignTurn(activity.id)
 					AppActivityCenter.shared.failed(
 						activity.id,
 						message: message ?? String.localized("Signing failed.")
@@ -329,7 +328,14 @@ final class AppUpdater: ObservableObject {
 					return
 				}
 				AppActivityCenter.shared.signFinished(activity.id)
-				self._finish(job, importedUUID: uuid, signedUUID: newUUID, activity: activity)
+				// the turn passes to the install, or is let go inside _finish
+				self._finish(
+					job,
+					importedUUID: uuid,
+					signedUUID: newUUID,
+					activity: activity,
+					ownsTurn: true
+				)
 			}
 		}
 	}
@@ -399,7 +405,8 @@ final class AppUpdater: ObservableObject {
 			return false
 		}
 		let activity = _activity(for: job)
-		_finish(job, importedUUID: importedUUID, signedUUID: signedUUID, activity: activity)
+		// the sign turn was let go when the signing screen took over
+		_finish(job, importedUUID: importedUUID, signedUUID: signedUUID, activity: activity, ownsTurn: false)
 		return true
 	}
 	
@@ -409,7 +416,8 @@ final class AppUpdater: ObservableObject {
 		_ job: Job,
 		importedUUID: String,
 		signedUUID: String,
-		activity: AppActivity
+		activity: AppActivity,
+		ownsTurn: Bool
 	) {
 		busy.remove(job.uuid)
 		UpdateManager.shared.clear(job.uuid)
@@ -420,14 +428,42 @@ final class AppUpdater: ObservableObject {
 		if !job.isNew {
 			_replaced[signedUUID] = job.uuid
 		}
-		AppActivityCenter.shared.done(activity.id, note: .localized("Signed"))
-		if !job.isNew || OptionsManager.shared.options.post_installAppAfterSigned {
-			if QuillReadiness.snapshotInstallReady {
-				steps.append(.install(signedUUID))
-			} else {
-				QuillReadiness.shared.presentBlocked(requireInstall: true)
+		AppActivityCenter.shared.signFinished(activity.id)
+		
+		let wantsInstall = !job.isNew || OptionsManager.shared.options.post_installAppAfterSigned
+		if !wantsInstall {
+			if ownsTurn {
+				AppActivityCenter.shared.releaseSignTurn(activity.id)
 			}
+			AppActivityCenter.shared.done(activity.id, note: .localized("Signed"))
+			dropReplacedVersions()
+			return
 		}
+		
+		guard QuillReadiness.snapshotInstallReady else {
+			if ownsTurn {
+				AppActivityCenter.shared.releaseSignTurn(activity.id)
+			}
+			AppActivityCenter.shared.needsYou(
+				activity.id,
+				message: .localized("Quill needs installation set up before it can continue.")
+			)
+			QuillReadiness.shared.presentBlocked(requireInstall: true)
+			dropReplacedVersions()
+			return
+		}
+		guard let signed = Storage.shared.getSigned(signedUUID) else {
+			// it vanished before the install could start
+			if ownsTurn {
+				AppActivityCenter.shared.releaseSignTurn(activity.id)
+			}
+			AppActivityCenter.shared.done(activity.id, note: .localized("Signed"))
+			dropReplacedVersions()
+			return
+		}
+		
+		// the card follows it into installing; the sign turn passes straight on
+		InstallCoordinator.shared.install(signed, activity: activity, ownsTurn: ownsTurn)
 		dropReplacedVersions()
 	}
 	

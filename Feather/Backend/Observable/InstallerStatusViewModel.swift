@@ -25,8 +25,8 @@ extension InstallerStatusViewModel {
 		switch status {
 		case .none: .localized("Packaging")
 		case .ready: .localized("Ready")
-		case .sendingManifest: .localized("Sending Manifest")
-		case .sendingPayload: .localized("Sending Payload")
+		case .sendingManifest: .localized("Sending App Info")
+		case .sendingPayload: .localized("Sending App")
 		case .installing: .localized("Installing")
 		case .completed: .localized("Completed")
 		case .broken: .localized("Error")

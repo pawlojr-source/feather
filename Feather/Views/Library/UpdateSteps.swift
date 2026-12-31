@@ -5,11 +5,11 @@
 
 import SwiftUI
 
-/// Shows the screens an update needs, one at a time.
+/// Shows the signing screen an update needs, one at a time. Installs no longer
+/// need a screen; the progress card carries them.
 struct UpdateSteps: ViewModifier {
 	@ObservedObject private var _updater = AppUpdater.shared
 	@Binding var signing: AnyApp?
-	@Binding var installing: AnyApp?
 	/// Whether the Library is showing something else
 	let isBusy: Bool
 	
@@ -32,7 +32,7 @@ struct UpdateSteps: ViewModifier {
 	}
 	
 	private var _isFree: Bool {
-		signing == nil && installing == nil && !isBusy
+		signing == nil && !isBusy
 	}
 	
 	private func _showNext() {
@@ -48,19 +48,8 @@ struct UpdateSteps: ViewModifier {
 				return
 			}
 			
-			switch step {
-			case .sign(let uuid):
-				if let app = Storage.shared.getImported(uuid) {
-					signing = AnyApp(base: app)
-				}
-			case .install(let uuid):
-				guard QuillReadiness.snapshotInstallReady else {
-					QuillReadiness.shared.presentBlocked(requireInstall: true)
-					return
-				}
-				if let app = Storage.shared.getSigned(uuid) {
-					installing = AnyApp(base: app)
-				}
+			if case .sign(let uuid) = step, let app = Storage.shared.getImported(uuid) {
+				signing = AnyApp(base: app)
 			}
 		}
 	}
