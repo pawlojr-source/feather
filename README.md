@@ -76,6 +76,8 @@ In a hurry? Change **Server Type** to **Semi Local**. It has no setup, but [a we
 2. Tap **Sign**, check the details, then tap **Start Signing**.
 3. Tap **Install**. With Server, iOS asks first, so tap **Install** again.
 
+**Tip:** In the Library and in app lists, swipe right on an app to do what its button does, such as Get, Sign or Install. In the Library, swipe left to delete.
+
 If Settings shows a red **!**, something isn't set up yet. Tap it to see what's missing.
 
 ## Choosing how to install

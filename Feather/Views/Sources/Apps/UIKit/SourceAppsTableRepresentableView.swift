@@ -14,7 +14,12 @@ struct SourceAppsTableRepresentableView: UIViewRepresentable {
 	@Binding var searchText: String
 	@Binding var sortOption: SourceAppsView.SortOption
 	@Binding var sortAscending: Bool
+	var isEditing = false
 	var onSelect: (SourceAppsView.SourceAppRoute) -> Void
+	/// Picked or unpicked while editing
+	var onPick: (ASRepository.App, Bool) -> Void = { _, _ in }
+	/// Leave this out where apps can't be deleted
+	var onDelete: ((ASRepository.App) -> Void)?
 	
 	func makeUIView(context: Context) -> UITableView {
 		let tableView = UITableView(frame: .zero, style: .plain)
@@ -47,6 +52,7 @@ struct SourceAppsTableRepresentableView: UIViewRepresentable {
 			}
 		}
 		
+		tableView.allowsMultipleSelectionDuringEditing = true
 		tableView.alpha = 0
 		
 		UIView.transition(with: tableView,  duration: 0.5, options: [.transitionCrossDissolve], animations: {
@@ -68,6 +74,16 @@ struct SourceAppsTableRepresentableView: UIViewRepresentable {
 		context.coordinator.searchText = searchText
 		context.coordinator.sortOption = sortOption
 		context.coordinator.sortAscending = sortAscending
+		context.coordinator.onPick = onPick
+		context.coordinator.onDelete = onDelete
+		
+		if context.coordinator.isPicking != isEditing {
+			context.coordinator.isPicking = isEditing
+			// closes a row that's swiped open, which counts as editing too
+			tableView.setEditing(false, animated: false)
+			tableView.setEditing(isEditing, animated: true)
+			tableView.reconfigureRows(at: tableView.indexPathsForVisibleRows ?? [])
+		}
 		
 		if sourcesChanged || searchChanged || sortOptionChanged || sortDirectionChanged {
 			context.coordinator.invalidateCache()
@@ -92,6 +108,10 @@ extension SourceAppsTableRepresentableView { class Coordinator: NSObject, UITabl
 	var sortOption: SourceAppsView.SortOption
 	var sortAscending: Bool
 	let onSelect: (SourceAppsView.SourceAppRoute) -> Void
+	var onPick: (ASRepository.App, Bool) -> Void = { _, _ in }
+	var onDelete: ((ASRepository.App) -> Void)?
+	/// The circles are showing, rather than a row being swiped open
+	var isPicking = false
 	
 	private var _groupedAppsByNameFirstLetter: [String: [SourceAppEntry]] = [:]
 	private var _groupedAppsByDate: [String: [SourceAppEntry]] = [:]
@@ -226,29 +246,75 @@ extension SourceAppsTableRepresentableView { class Coordinator: NSObject, UITabl
 	
 	func tableView(_ tableView: UITableView, cellForRowAt indexPath: IndexPath) -> UITableViewCell {
 		let cell = tableView.dequeueReusableCell(withIdentifier: "AppCell", for: indexPath)
-		let entry: SourceAppEntry
-		switch sortOption {
-		case .default: entry = _sortedApps[indexPath.row]
-		case .name: entry = _groupedAppsByNameFirstLetter[_sortedSectionTitles[indexPath.section]]?[indexPath.row] ?? _sortedApps[indexPath.row]
-		case .date: entry = _groupedAppsByDate[_sortedSectionTitles[indexPath.section]]?[indexPath.row] ?? _sortedApps[indexPath.row]
-		}
+		let entry = _entry(at: indexPath)
 
 		cell.contentConfiguration = UIHostingConfiguration {
 			SourceAppsCellView(sourceURL: entry.sourceURL, source: entry.source, app: entry.app)
+				// a tap picks the row while editing, even on its button
+				.allowsHitTesting(!isPicking)
 		}
 		return cell
 	}
 	
+	private func _entry(at indexPath: IndexPath) -> SourceAppEntry {
+		switch sortOption {
+		case .default: _sortedApps[indexPath.row]
+		case .name: _groupedAppsByNameFirstLetter[_sortedSectionTitles[indexPath.section]]?[indexPath.row] ?? _sortedApps[indexPath.row]
+		case .date: _groupedAppsByDate[_sortedSectionTitles[indexPath.section]]?[indexPath.row] ?? _sortedApps[indexPath.row]
+		}
+	}
+	
+	func tableView(_ tableView: UITableView, didDeselectRowAt indexPath: IndexPath) {
+		if isPicking {
+			onPick(_entry(at: indexPath).app, false)
+		}
+	}
+	
+	// MARK: Swiping
+	
+	/// Right gets the app, like its button does.
+	func tableView(_ tableView: UITableView, leadingSwipeActionsConfigurationForRowAt indexPath: IndexPath) -> UISwipeActionsConfiguration? {
+		let entry = _entry(at: indexPath)
+		guard
+			let url = entry.app.currentDownloadUrl,
+			DownloadManager.shared.getDownload(by: entry.app.currentUniqueId) == nil
+		else {
+			return UISwipeActionsConfiguration(actions: [])
+		}
+		let get = UIContextualAction(style: .normal, title: .localized("Get")) { _, _, done in
+			_ = DownloadManager.shared.startDownload(
+				from: url,
+				id: entry.app.currentUniqueId,
+				sourceProvenance: SourceAppProvenance(sourceURL: entry.sourceURL, repository: entry.source, app: entry.app)
+			)
+			done(true)
+		}
+		get.image = UIImage(systemName: "arrow.down")
+		get.backgroundColor = tableView.tintColor
+		return UISwipeActionsConfiguration(actions: [get])
+	}
+	
+	func tableView(_ tableView: UITableView, trailingSwipeActionsConfigurationForRowAt indexPath: IndexPath) -> UISwipeActionsConfiguration? {
+		guard let onDelete else { return UISwipeActionsConfiguration(actions: []) }
+		let app = _entry(at: indexPath).app
+		// not marked destructive, because that hides the row even when nothing gets deleted
+		let delete = UIContextualAction(style: .normal, title: .localized("Delete")) { _, _, done in
+			done(true)
+			onDelete(app)
+		}
+		delete.image = UIImage(systemName: "trash")
+		delete.backgroundColor = .systemRed
+		return UISwipeActionsConfiguration(actions: [delete])
+	}
+	
 	func tableView(_ tableView: UITableView, didSelectRowAt indexPath: IndexPath) {
+		if isPicking {
+			onPick(_entry(at: indexPath).app, true)
+			return
+		}
 		if #available(iOS 17, *) {
 			tableView.deselectRow(at: indexPath, animated: true)
-			
-			let entry: SourceAppEntry
-			switch sortOption {
-			case .default: entry = _sortedApps[indexPath.row]
-			case .name: entry = _groupedAppsByNameFirstLetter[_sortedSectionTitles[indexPath.section]]?[indexPath.row] ?? _sortedApps[indexPath.row]
-			case .date: entry = _groupedAppsByDate[_sortedSectionTitles[indexPath.section]]?[indexPath.row] ?? _sortedApps[indexPath.row]
-			}
+			let entry = _entry(at: indexPath)
 			
 			onSelect(SourceAppsView.SourceAppRoute(sourceURL: entry.sourceURL, source: entry.source, app: entry.app))
 		}
@@ -284,12 +350,7 @@ extension SourceAppsTableRepresentableView { class Coordinator: NSObject, UITabl
 	}
 	
 	func tableView(_ tableView: UITableView, contextMenuConfigurationForRowAt indexPath: IndexPath, point: CGPoint) -> UIContextMenuConfiguration? {
-		let entry: SourceAppEntry
-		switch sortOption {
-		case .default: entry = _sortedApps[indexPath.row]
-		case .name: entry = _groupedAppsByNameFirstLetter[_sortedSectionTitles[indexPath.section]]?[indexPath.row] ?? _sortedApps[indexPath.row]
-		case .date: entry = _groupedAppsByDate[_sortedSectionTitles[indexPath.section]]?[indexPath.row] ?? _sortedApps[indexPath.row]
-		}
+		let entry = _entry(at: indexPath)
 		
 		return UIContextMenuConfiguration(
 			identifier: nil,

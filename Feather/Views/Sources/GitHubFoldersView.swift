@@ -17,7 +17,7 @@ struct GitHubDeveloper: Identifiable {
 }
 
 // MARK: - Developers
-/// A folder for each developer, with their projects inside.
+/// A folder for each developer, with all of their apps inside.
 struct GitHubFoldersView: View {
 	@Environment(\.dismiss) private var dismiss
 	
@@ -26,6 +26,8 @@ struct GitHubFoldersView: View {
 	
 	@State private var _projects = GitHubSource.projects
 	@State private var _isAdding = false
+	@State private var _isEditing = false
+	@State private var _selected: Set<String> = []
 	@State private var _searchText = ""
 	
 	private var _developers: [GitHubDeveloper] {
@@ -40,40 +42,56 @@ struct GitHubFoldersView: View {
 	var body: some View {
 		List {
 			ForEach(_developers) { developer in
-				NavigationLink {
-					GitHubDeveloperView(developer: developer.name, source: source, viewModel: viewModel)
-				} label: {
-					FRIconCellView(
-						title: developer.name,
-						subtitle: developer.projects.count == 1
-							? developer.projects[0].name
-							: .localized("%@ projects", arguments: "\(developer.projects.count)"),
-						iconUrl: developer.avatarURL,
-						isCircle: true
-					)
-				}
-				.swipeActions {
-					_deleteButton(developer)
-				}
-				.contextMenu {
-					Button(.localized("Open on GitHub"), systemImage: "safari") {
-						UIApplication.open(developer.link)
+				if _isEditing {
+					SelectableRow(title: developer.name, isSelected: _selected.contains(developer.id)) {
+						_selected.toggle(developer.id)
+					} content: {
+						_label(developer)
 					}
-					Divider()
-					_deleteButton(developer)
+				} else {
+					NavigationLink {
+						SourceAppsView(object: [source], viewModel: viewModel, developer: developer.name)
+					} label: {
+						_label(developer)
+					}
+					.swipeActions {
+						_deleteButton(developer)
+					}
+					.contextMenu {
+						Button(.localized("Open on GitHub"), systemImage: "safari") {
+							UIApplication.open(developer.link)
+						}
+						Divider()
+						_deleteButton(developer)
+					}
 				}
 			}
 		}
 		.navigationTitle(Text(verbatim: "GitHub"))
 		.searchable(text: $_searchText, placement: .platform())
 		.toolbar {
-			NBToolbarButton(
-				.localized("Add Projects"),
-				systemImage: "plus",
-				style: .icon,
-				placement: .topBarTrailing
-			) {
-				_isAdding = true
+			if _isEditing {
+				NBToolbarButton(
+					.localized("Delete"),
+					systemImage: "trash",
+					style: .icon,
+					placement: .topBarTrailing,
+					isDisabled: _selected.isEmpty
+				) {
+					_confirmDelete()
+				}
+			} else {
+				NBToolbarButton(
+					.localized("Add Projects"),
+					systemImage: "plus",
+					style: .icon,
+					placement: .topBarTrailing
+				) {
+					_isAdding = true
+				}
+			}
+			ToolbarItem(placement: .topBarTrailing) {
+				EditToggle(isEditing: $_isEditing)
 			}
 		}
 		.refreshable {
@@ -86,120 +104,59 @@ struct GitHubFoldersView: View {
 			_projects = GitHubSource.projects
 			_closeIfEmpty()
 		}
+		.onChange(of: _isEditing) { _ in
+			_selected = []
+		}
+		// so nothing gets deleted that can't be seen
+		.onChange(of: _searchText) { _ in
+			_selected = []
+		}
 		.onReceive(viewModel.$sources) { _ in
 			_projects = GitHubSource.projects
 		}
 	}
 	
+	private func _label(_ developer: GitHubDeveloper) -> some View {
+		FRIconCellView(
+			title: developer.name,
+			subtitle: developer.projects.count == 1
+				? developer.projects[0].name
+				: .localized("%@ projects", arguments: "\(developer.projects.count)"),
+			iconUrl: developer.avatarURL,
+			isCircle: true
+		)
+	}
+	
 	private func _deleteButton(_ developer: GitHubDeveloper) -> some View {
 		Button(.localized("Delete"), systemImage: "trash", role: .destructive) {
-			// a search may be hiding some of them
-			GitHubSource.projects.removeAll { $0.owner.lowercased() == developer.id }
-			let removed = _projects.filter { $0.owner.lowercased() == developer.id }
-			_projects = GitHubSource.projects
-			viewModel.sources[source]?.apps.removeAll { app in removed.contains { $0.owns(app) } }
-			_closeIfEmpty()
+			_delete([developer.id])
 		}
+	}
+	
+	private func _confirmDelete() {
+		let picked = _selected
+		UIAlertController.confirmDelete(
+			title: picked.count == 1
+				? .localized("Delete This Developer?")
+				: .localized("Delete %@ Developers?", arguments: "\(picked.count)"),
+			message: .localized("Everything you added from them goes too. Apps you've already imported stay in your Library, but won't get updates from here.")
+		) {
+			_isEditing = false
+			_delete(picked)
+		}
+	}
+	
+	private func _delete(_ developers: Set<String>) {
+		// a search may be hiding some of their projects
+		let removed = GitHubSource.projects.filter { developers.contains($0.owner.lowercased()) }
+		viewModel.removeProjects(removed, from: source)
+		_projects = GitHubSource.projects
+		_closeIfEmpty()
 	}
 	
 	private func _closeIfEmpty() {
 		guard _projects.isEmpty else { return }
 		dismiss()
 		Storage.shared.deleteSource(for: source)
-	}
-}
-
-// MARK: - One developer
-/// The projects added from one developer.
-struct GitHubDeveloperView: View {
-	@Environment(\.dismiss) private var dismiss
-	
-	let developer: String
-	let source: AltSource
-	@ObservedObject var viewModel: SourcesViewModel
-	
-	@State private var _projects: [GitHubSource.Project] = []
-	@State private var _isPicking = false
-	
-	// MARK: Body
-	var body: some View {
-		List {
-			Section {
-				ForEach(_projects) { project in
-					_folder(project)
-				}
-			}
-			Section {
-				Button(.localized("Add More Projects"), systemImage: "plus") {
-					_isPicking = true
-				}
-			}
-		}
-		.navigationTitle(Text(verbatim: developer))
-		.refreshable {
-			await SourceLink.refreshProjects(in: source)
-		}
-		.sheet(isPresented: $_isPicking) {
-			GitHubPickerView(developer: developer) {}
-		}
-		.onAppear(perform: _load)
-		.onReceive(viewModel.$sources) { _ in
-			_load()
-		}
-	}
-	
-	private func _load() {
-		_projects = GitHubSource.projects
-			.filter { $0.owner.lowercased() == developer.lowercased() }
-			.sorted { $0.name.localizedCaseInsensitiveCompare($1.name) == .orderedAscending }
-	}
-	
-	private func _folder(_ project: GitHubSource.Project) -> some View {
-		let apps = viewModel.sources[source]?.apps.filter { project.owns($0) } ?? []
-		return NavigationLink {
-			SourceAppsView(object: [source], viewModel: viewModel, project: project)
-		} label: {
-			FRIconCellView(
-				title: project.name,
-				subtitle: _subtitle(apps),
-				iconUrl: apps.first?.iconURL ?? project.avatarURL
-			)
-		}
-		.swipeActions {
-			_deleteButton(project)
-		}
-		.contextMenu {
-			Button(.localized("Open on GitHub"), systemImage: "safari") {
-				UIApplication.open(project.link)
-			}
-			Button(.localized("Copy"), systemImage: "doc.on.clipboard") {
-				UIPasteboard.general.string = project.link
-			}
-			Divider()
-			_deleteButton(project)
-		}
-	}
-	
-	private func _subtitle(_ apps: [ASRepository.App]) -> String {
-		switch apps.count {
-		case 0:
-			return viewModel.sources[source] == nil ? .localized("Loading") : .localized("Couldn't check this project")
-		case 1:
-			return apps[0].currentVersion ?? .localized("1 app")
-		default:
-			return .localized("%@ apps", arguments: "\(apps.count)")
-		}
-	}
-	
-	private func _deleteButton(_ project: GitHubSource.Project) -> some View {
-		Button(.localized("Delete"), systemImage: "trash", role: .destructive) {
-			GitHubSource.projects.removeAll { $0.id == project.id }
-			viewModel.sources[source]?.apps.removeAll { project.owns($0) }
-			_load()
-			// the list of developers removes the source when this was the last one
-			if _projects.isEmpty {
-				dismiss()
-			}
-		}
 	}
 }

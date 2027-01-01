@@ -11,7 +11,6 @@ import NimbleViews
 import Combine
 import NukeUI
 
-// thats a whole pharaghraph of codes
 struct SourceAppsCellView: View {
 	@AppStorage("Feather.storeCellAppearance") private var _storeCellAppearance: Int = 0
 	

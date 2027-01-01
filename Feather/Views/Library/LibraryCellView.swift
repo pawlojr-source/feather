@@ -120,7 +120,20 @@ struct LibraryCellView: View {
 		}
 	}
 	
-	/// What the button on the right does in the list
+	/// The same word as on the button
+	private var _primaryTitle: String {
+		if updateManager.update(for: app) != nil { return .localized("Update") }
+		guard app.isSigned else { return _importedTitle }
+		return installTracker.isInstalled(uuid: app.uuid) && !_certNeedsAttention ? .localized("Open") : .localized("Install")
+	}
+	
+	private var _primaryIcon: String {
+		let title = _primaryTitle
+		if title == .localized("Open") { return "arrow.up.forward.app" }
+		return title == .localized("Sign") ? "signature" : "square.and.arrow.down"
+	}
+	
+	/// What the button on the right does in the list, and a swipe to the right
 	private func _primaryAction() {
 		if _isUpdating { return }
 		if let update = updateManager.update(for: app) {
@@ -243,6 +256,14 @@ struct LibraryCellView: View {
 		.onTapGesture {
 			if isEditing {
 				_toggleSelection()
+			}
+		}
+		.swipeActions(edge: .leading, allowsFullSwipe: true) {
+			if !isEditing, !_isUpdating, !_isBeingInstalled {
+				Button(_primaryTitle, systemImage: _primaryIcon) {
+					_primaryAction()
+				}
+				.tint(.accentColor)
 			}
 		}
 		.swipeActions {

@@ -38,6 +38,13 @@ final class SourcesViewModel: ObservableObject {
 		isFinished = true
 	}
 	
+	/// Stops following GitHub projects. Whoever shows the source removes it once none are left.
+	func removeProjects(_ projects: [GitHubSource.Project], from source: AltSource) {
+		let ids = Set(projects.map(\.id))
+		GitHubSource.projects.removeAll { ids.contains($0.id) }
+		sources[source]?.apps.removeAll { app in projects.contains { $0.owns(app) } }
+	}
+	
 	private func _fetch(_ wanted: [AltSource], refresh: Bool, batchSize: Int = 4) async {
 		// what's already here stays until something newer arrives, so a refresh with no
 		// internet doesn't empty the list

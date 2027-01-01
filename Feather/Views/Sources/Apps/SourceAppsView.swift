@@ -29,6 +29,8 @@ extension SourceAppsView {
 
 // MARK: - View
 struct SourceAppsView: View {
+	@Environment(\.dismiss) private var dismiss
+	
 	@AppStorage("Feather.sortOptionRawValue") private var _sortOptionRawValue: String = SortOption.default.rawValue
 	@AppStorage("Feather.sortAscending") private var _sortAscending: Bool = true
 	
@@ -40,8 +42,8 @@ struct SourceAppsView: View {
 	@State private var _searchText = ""
 
 	private var _navigationTitle: String {
-		if let project {
-			project.name
+		if let developer {
+			developer
 		} else if object.count == 1 {
 			object[0].name ?? .localized("Unknown")
 		} else {
@@ -51,13 +53,21 @@ struct SourceAppsView: View {
 	
 	var object: [AltSource]
 	@ObservedObject var viewModel: SourcesViewModel
-	/// Shows only this GitHub project's apps
-	var project: GitHubSource.Project? = nil
+	/// Shows only the apps of this developer on GitHub
+	var developer: String? = nil
 	@State private var _sourceContexts: [SourceRepositoryContext]?
 	
+	// only for a developer's apps
+	@State private var _projects: [GitHubSource.Project] = []
+	/// Projects that are followed but came back without an app
+	@State private var _missing: [GitHubSource.Project] = []
+	@State private var _isEditing = false
+	@State private var _selected: Set<String> = []
+	@State private var _isAddingProjects = false
+	
 	private var _emptyMessage: String {
-		if project != nil {
-			return .localized("GitHub couldn't be checked for this project. Go back and pull down to try again.")
+		if developer != nil {
+			return .localized("GitHub couldn't be checked for this developer. Go back and pull down to try again.")
 		}
 		return object.count == 1
 			? .localized("This source couldn't be loaded. Check your internet connection, then go back and pull down to try again.")
@@ -71,14 +81,7 @@ struct SourceAppsView: View {
 				let _sourceContexts,
 				!_sourceContexts.isEmpty
 			{
-				SourceAppsTableRepresentableView(
-					sourceContexts: _sourceContexts,
-					searchText: $_searchText,
-					sortOption: $_sortOption,
-					sortAscending: $_sortAscending,
-					onSelect: {self._selectedRoute = $0}
-				)
-				.ignoresSafeArea()
+				_list(_sourceContexts)
 			} else if !isLoading {
 				Text(verbatim: _emptyMessage)
 					.multilineTextAlignment(.center)
@@ -86,6 +89,11 @@ struct SourceAppsView: View {
 					.padding(40)
 			} else {
 				ProgressView()
+			}
+		}
+		.safeAreaInset(edge: .top, spacing: 0) {
+			if !_missing.isEmpty, !_isEditing {
+				_missingNote
 			}
 		}
 		.navigationTitle(_navigationTitle)
@@ -118,23 +126,31 @@ struct SourceAppsView: View {
 					)
 					return
 				}
-				UIPasteboard.general.string = project?.link ?? object.compactMap {
-					$0.sourceURL?.absoluteString
-				}.joined(separator: "\n")
+				let links = developer == nil ? object.compactMap { $0.sourceURL?.absoluteString } : _projects.map(\.link)
+				UIPasteboard.general.string = links.joined(separator: "\n")
 				UIAlertController.showAlertWithOk(
 					title: .localized("Success"),
 					message: .localized("Sources copied to clipboard")
 				)
 			}
 		}
-		.toolbar {
-			NBToolbarMenu(
-				.localized("Sort"),
-				systemImage: "line.3.horizontal.decrease",
-				style: .icon,
-				placement: .topBarTrailing
-			) {
-				_sortActions()
+		.toolbar { _toolbarContent }
+		.sheet(isPresented: $_isAddingProjects) {
+			if let developer {
+				GitHubPickerView(developer: developer) {}
+			}
+		}
+		.onChange(of: _isEditing) { _ in
+			_selected = []
+		}
+		// so nothing gets deleted that can't be seen
+		.onChange(of: _searchText) { _ in
+			_selected = []
+		}
+		.onReceive(viewModel.$sources.dropFirst()) { _ in
+			// projects are added and removed without loading the other sources again
+			if developer != nil {
+				_load()
 			}
 		}
 		.onAppear {
@@ -160,22 +176,174 @@ struct SourceAppsView: View {
 		}
 	}
 	
+	@ToolbarContentBuilder
+	private var _toolbarContent: some ToolbarContent {
+		if _isEditing {
+			NBToolbarButton(
+				.localized("Delete"),
+				systemImage: "trash",
+				style: .icon,
+				placement: .topBarTrailing,
+				isDisabled: _selected.isEmpty
+			) {
+				_delete(_selected, asksFirst: true)
+			}
+		} else {
+			if developer != nil {
+				NBToolbarButton(
+					.localized("Add Projects"),
+					systemImage: "plus",
+					style: .icon,
+					placement: .topBarTrailing
+				) {
+					_isAddingProjects = true
+				}
+			}
+			NBToolbarMenu(
+				.localized("Sort"),
+				systemImage: "line.3.horizontal.decrease",
+				style: .icon,
+				placement: .topBarTrailing
+			) {
+				_sortActions()
+			}
+		}
+		if developer != nil, _sourceContexts?.isEmpty == false {
+			ToolbarItem(placement: .topBarTrailing) {
+				EditToggle(isEditing: $_isEditing)
+			}
+		}
+	}
+	
+	private var _onDelete: ((ASRepository.App) -> Void)? {
+		guard developer != nil else { return nil }
+		return { app in _delete([app.id ?? ""], asksFirst: false) }
+	}
+	
+	private func _list(_ contexts: [SourceRepositoryContext]) -> some View {
+		SourceAppsTableRepresentableView(
+			sourceContexts: contexts,
+			searchText: $_searchText,
+			sortOption: $_sortOption,
+			sortAscending: $_sortAscending,
+			isEditing: _isEditing,
+			onSelect: { _selectedRoute = $0 },
+			onPick: { app, isPicked in
+				if isPicked {
+					_selected.insert(app.id ?? "")
+				} else {
+					_selected.remove(app.id ?? "")
+				}
+			},
+			onDelete: _onDelete
+		)
+		.ignoresSafeArea()
+	}
+	
 	private func _load() {
 		isLoading = true
 		
 		Task {
+			let projects = GitHubSource.projects.filter { $0.owner.lowercased() == developer?.lowercased() }
+			_projects = projects
 			let loadedSources = object.compactMap { source -> SourceRepositoryContext? in
 				guard var repository = viewModel.sources[source] else { return nil }
-				if let project {
-					repository.apps.removeAll { !project.owns($0) }
+				if developer != nil {
+					repository.apps.removeAll { app in !projects.contains { $0.owns(app) } }
 					guard !repository.apps.isEmpty else { return nil }
 				}
 				return SourceRepositoryContext(sourceURL: source.sourceURL, repository: repository)
+			}
+			if developer != nil, let source = object.first, let apps = viewModel.sources[source]?.apps {
+				_missing = projects.filter { project in !apps.contains { project.owns($0) } }
+			}
+			// the list forgets what was picked when it changes
+			if _sourceContexts != loadedSources {
+				_selected = []
 			}
 			_sourceContexts = loadedSources
 			withAnimation(.easeIn(duration: 0.2)) {
 				isLoading = false
 			}
+		}
+	}
+	
+	// MARK: GitHub
+	
+	/// Without this, a project that can't be checked would be gone with no word about it,
+	/// and there'd be no way to remove it.
+	private var _missingNote: some View {
+		Menu {
+			ForEach(_missing) { project in
+				Menu(project.name) {
+					Button(.localized("Open on GitHub"), systemImage: "safari") {
+						UIApplication.open(project.link)
+					}
+					Button(.localized("Delete"), systemImage: "trash", role: .destructive) {
+						_remove([project])
+					}
+				}
+			}
+		} label: {
+			HStack(spacing: 8) {
+				Image(systemName: "exclamationmark.triangle.fill")
+					.foregroundColor(.orange)
+				Text(verbatim: _missing.count == 1
+					? .localized("Couldn't check %@", arguments: _missing[0].name)
+					: .localized("Couldn't check %@ projects", arguments: "\(_missing.count)"))
+					.lineLimit(1)
+				Spacer(minLength: 0)
+				Image(systemName: "chevron.down")
+					.foregroundColor(.secondary)
+			}
+			.font(.footnote)
+			.foregroundColor(.primary)
+			.padding(12)
+			.background(.regularMaterial, in: RoundedRectangle(cornerRadius: 14, style: .continuous))
+			.padding(.horizontal)
+			.padding(.vertical, 6)
+		}
+	}
+	
+	/// Kwill follows projects, so deleting an app takes the others from its project along.
+	private func _delete(_ ids: Set<String>, asksFirst: Bool) {
+		guard let source = object.first else { return }
+		let apps = viewModel.sources[source]?.apps ?? []
+		let projects = _projects.filter { project in
+			apps.contains { ids.contains($0.id ?? "") && project.owns($0) }
+		}
+		guard !projects.isEmpty else { return }
+		
+		let others = apps.filter { app in
+			!ids.contains(app.id ?? "") && projects.contains { $0.owns(app) }
+		}.count
+		guard asksFirst || others > 0 else {
+			_remove(projects)
+			return
+		}
+		
+		var message = String.localized("Apps you've already imported stay in your Library, but won't get updates from here.")
+		if others > 0 {
+			let note = others == 1
+				? String.localized("This also removes 1 other app that comes from the same project.")
+				: String.localized("This also removes %@ other apps that come from the same projects.", arguments: "\(others)")
+			message = note + " " + message
+		}
+		UIAlertController.confirmDelete(
+			title: ids.count == 1 ? .localized("Delete This App?") : .localized("Delete %@ Apps?", arguments: "\(ids.count)"),
+			message: message
+		) {
+			_remove(projects)
+		}
+	}
+	
+	private func _remove(_ projects: [GitHubSource.Project]) {
+		guard let source = object.first, let developer else { return }
+		_isEditing = false
+		viewModel.removeProjects(projects, from: source)
+		// the list of developers removes the source when this was the last one
+		if !GitHubSource.projects.contains(where: { $0.owner.lowercased() == developer.lowercased() }) {
+			dismiss()
 		}
 	}
 	

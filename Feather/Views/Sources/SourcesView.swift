@@ -16,6 +16,8 @@ struct SourcesView: View {
 	@StateObject var viewModel = SourcesViewModel.shared
 	@State private var _isAddingPresenting = false
 	@State private var _addingSourceLoading = false
+	@State private var _isEditing = false
+	@State private var _selected: Set<AltSource> = []
 	@State private var _searchText = ""
 	
 	private var _filteredSources: [AltSource] {
@@ -37,7 +39,7 @@ struct SourcesView: View {
 	var body: some View {
 		NBNavigationView(.localized("Sources")) {
 			NBListAdaptable {
-				if !_filteredSources.isEmpty {
+				if !_filteredSources.isEmpty, !_isEditing {
 					Section {
 						NavigationLink {
 							SourceAppsView(object: Array(_sources), viewModel: viewModel)
@@ -60,22 +62,15 @@ struct SourcesView: View {
 						}
 						.buttonStyle(.plain)
 					}
-					
+				}
+				
+				if !_filteredSources.isEmpty {
 					NBSection(
 						.localized("Repositories"),
 						secondary: _filteredSources.count.description
 					) {
 						ForEach(_filteredSources) { source in
-							NavigationLink {
-								if source.identifier == GitHubSource.identifier {
-									GitHubFoldersView(source: source, viewModel: viewModel)
-								} else {
-									SourceAppsView(object: [source], viewModel: viewModel)
-								}
-							} label: {
-								SourcesCellView(source: source)
-							}
-							.buttonStyle(.plain)
+							_row(source)
 						}
 					}
 				}
@@ -98,15 +93,17 @@ struct SourcesView: View {
 					}
 				}
 			}
-			.toolbar {
-				NBToolbarButton(
-					.localized("Add Source"),
-					systemImage: "plus",
-					style: .icon,
-					placement: .topBarTrailing,
-					isDisabled: _addingSourceLoading
-				) {
-					_isAddingPresenting = true
+			.toolbar { _toolbarContent }
+			.onChange(of: _isEditing) { _ in
+				_selected = []
+			}
+			// so nothing gets deleted that can't be seen
+			.onChange(of: _searchText) { _ in
+				_selected = []
+			}
+			.onChange(of: _sources.isEmpty) { isEmpty in
+				if isEmpty {
+					_isEditing = false
 				}
 			}
 			.refreshable {
@@ -123,6 +120,81 @@ struct SourcesView: View {
 			Task { @MainActor in
 				await GitHubSource.shared.invalidateCache()
 				await viewModel.fetchSources(_sources, refresh: true)
+			}
+		}
+	}
+	
+	@ToolbarContentBuilder
+	private var _toolbarContent: some ToolbarContent {
+		if !_sources.isEmpty {
+			ToolbarItem(placement: .topBarLeading) {
+				EditToggle(isEditing: $_isEditing)
+			}
+		}
+		if _isEditing {
+			NBToolbarButton(
+				.localized("Delete"),
+				systemImage: "trash",
+				style: .icon,
+				placement: .topBarTrailing,
+				isDisabled: _selected.isEmpty
+			) {
+				_confirmDelete()
+			}
+		} else {
+			NBToolbarButton(
+				.localized("Add Source"),
+				systemImage: "plus",
+				style: .icon,
+				placement: .topBarTrailing,
+				isDisabled: _addingSourceLoading
+			) {
+				_isAddingPresenting = true
+			}
+		}
+	}
+	
+	@ViewBuilder
+	private func _row(_ source: AltSource) -> some View {
+		if _isEditing {
+			SelectableRow(
+				title: source.name ?? .localized("Unknown"),
+				isSelected: _selected.contains(source)
+			) {
+				_selected.toggle(source)
+			} content: {
+				SourcesCellView(source: source)
+			}
+		} else {
+			NavigationLink {
+				if source.identifier == GitHubSource.identifier {
+					GitHubFoldersView(source: source, viewModel: viewModel)
+				} else {
+					SourceAppsView(object: [source], viewModel: viewModel)
+				}
+			} label: {
+				SourcesCellView(source: source)
+			}
+			.buttonStyle(.plain)
+		}
+	}
+	
+	private func _confirmDelete() {
+		// one may have been deleted some other way in the meantime
+		let picked = _sources.filter { _selected.contains($0) }
+		var message = String.localized("Apps you've already imported stay in your Library, but won't get updates from here.")
+		if picked.contains(where: { $0.identifier == GitHubSource.identifier }) {
+			message = String.localized("This includes every GitHub project you added.") + " " + message
+		}
+		UIAlertController.confirmDelete(
+			title: picked.count == 1
+				? .localized("Delete This Source?")
+				: .localized("Delete %@ Sources?", arguments: "\(picked.count)"),
+			message: message
+		) {
+			_isEditing = false
+			for source in picked where !source.isDeleted {
+				Storage.shared.deleteSource(for: source)
 			}
 		}
 	}
