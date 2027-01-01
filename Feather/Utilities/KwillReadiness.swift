@@ -202,6 +202,7 @@ final class KwillReadiness: ObservableObject {
 				!cert.revoked,
 				let provision = Storage.shared.getProvisionFileDecoded(for: cert),
 				provision.ExpirationDate > Date(),
+				!provision.isForTV,
 				let p12 = Storage.shared.getFile(.certificate, from: cert),
 				let expiration = SavedP12.expiration(at: p12, password: cert.password ?? ""),
 				expiration > Date()

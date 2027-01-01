@@ -525,20 +525,8 @@ final class DeveloperAccount: ObservableObject {
 			.filter { ["IPHONE", "IPAD", "IPOD"].contains($0.string("deviceClass") ?? "IPHONE") }
 		guard !devices.isEmpty else { throw Failure.noDevices }
 		
-		// the account may have it already
-		let letters = wildcard.filter { $0.isLetter || $0.isNumber }
-		let label = letters.isEmpty ? "All" : letters
-		let existing = try await api.list("bundleIds", ["filter[identifier]": wildcard])
-			.first { $0.string("identifier") == wildcard && $0.string("platform") != "MAC_OS" }
-		let bundleID: DeveloperAPI.Resource
-		if let existing {
-			bundleID = existing
-		} else {
-			bundleID = try await api.create(
-				"bundleIds",
-				attributes: ["identifier": wildcard, "name": "Kwill \(label)", "platform": "IOS"]
-			)
-		}
+		let label = Self._label(for: wildcard)
+		let bundleID = try await _appID(for: wildcard, on: api)
 		
 		// one that's on already is refused, which is fine; the profile shows what counts
 		var refusal: Error?
@@ -554,10 +542,7 @@ final class DeveloperAccount: ObservableObject {
 			}
 		}
 		
-		let formatter = DateFormatter()
-		formatter.locale = Locale(identifier: "en_US_POSIX")
-		formatter.dateFormat = "yyyyMMdd HHmmss"
-		let name = "Kwill \(label) \(formatter.string(from: Date()))"
+		let name = "Kwill \(label) \(Self._stamp())"
 		let profile = try await api.create(
 			"profiles",
 			attributes: [
@@ -586,6 +571,78 @@ final class DeveloperAccount: ObservableObject {
 		
 		try await _add(content, name: name, with: certificate)
 	}
+	
+	/// The App ID for a wildcard or an app, which is made if the account doesn't have it yet
+	private func _appID(for identifier: String, on api: DeveloperAPI) async throws -> DeveloperAPI.Resource {
+		let existing = try await api.list("bundleIds", ["filter[identifier]": identifier])
+			.first { $0.string("identifier") == identifier && $0.string("platform") != "MAC_OS" }
+		if let existing { return existing }
+		return try await api.create(
+			"bundleIds",
+			attributes: ["identifier": identifier, "name": "Kwill \(Self._label(for: identifier))", "platform": "IOS"]
+		)
+	}
+	
+	/// Names on the account can only have letters and numbers.
+	private static func _label(for identifier: String) -> String {
+		let letters = identifier.filter { $0.isLetter || $0.isNumber }
+		return letters.isEmpty ? "All" : letters
+	}
+	
+	/// Keeps names on the account apart
+	private static func _stamp() -> String {
+		let formatter = DateFormatter()
+		formatter.locale = Locale(identifier: "en_US_POSIX")
+		formatter.dateFormat = "yyyyMMdd HHmmss"
+		return formatter.string(from: Date())
+	}
+	
+	// MARK: Apple TV
+	
+	/// The Apple TV as the account knows it, or nil if it isn't registered
+	func appleTV(_ udid: String) async throws -> Device? {
+		// Apple counts tvOS as part of iOS here
+		try await _api().list("devices", ["filter[platform]": "IOS"])
+			.map(Device.init)
+			.first { $0.udid.lowercased() == udid.lowercased() }
+	}
+	
+	func addAppleTV(named name: String, udid: String) async throws -> Device {
+		Device(try await _api().create(
+			"devices",
+			attributes: ["name": name, "platform": "IOS", "udid": udid]
+		))
+	}
+	
+	/// Makes a tvOS profile for a wildcard, for every Apple TV on the account. It isn't added
+	/// to Kwill's certificates, because it's no use for apps on this device.
+	func appleTVProfile(for wildcard: String, including udid: String) async throws -> Data {
+		let api = try _api()
+		let certificate = try await self.certificate()
+		let devices = try await api.list("devices", ["filter[platform]": "IOS", "filter[status]": "ENABLED"])
+			.filter { $0.string("deviceClass") == "APPLE_TV" || $0.string("udid")?.lowercased() == udid.lowercased() }
+		guard !devices.isEmpty else { throw Failure.noDevices }
+		
+		let bundleID = try await _appID(for: wildcard, on: api)
+		let profile = try await api.create(
+			"profiles",
+			attributes: [
+				"name": "Kwill TV \(Self._label(for: wildcard)) \(Self._stamp())",
+				"profileType": certificate.isDistribution ? "TVOS_APP_ADHOC" : "TVOS_APP_DEVELOPMENT"
+			],
+			relationships: [
+				"bundleId": ["data": ["type": "bundleIds", "id": bundleID.id]],
+				"certificates": ["data": [["type": "certificates", "id": certificate.id]]],
+				"devices": ["data": devices.map { ["type": "devices", "id": $0.id] }]
+			]
+		)
+		guard let content = Self._decode(profile.string("profileContent")) else {
+			throw DeveloperAPI.Failure.unreadable
+		}
+		return content
+	}
+	
+	// MARK: Renewing
 	
 	/// Makes a fresh profile for the same apps an existing one covers.
 	func renew(_ pair: CertificatePair) async throws {

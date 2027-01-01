@@ -630,6 +630,9 @@ final class AppUpdater: ObservableObject {
 		if LiteHost.isActive {
 			// its Library takes it from here
 			activity.map { center.done($0.id, note: .localized("Ready to install")) }
+		} else if let imported = Storage.shared.getImported(uuid), TVApp.isTV(imported) {
+			// not something for this device
+			activity.map { center.done($0.id, note: .localized("Imported. It's in the TV tab.")) }
 		} else if let imported = Storage.shared.getImported(uuid), KwillUpdate.buildNumber(of: imported) != nil {
 			_importedKwill(imported, uuid: uuid, activity: activity)
 		} else if let imported = Storage.shared.getImported(uuid), let match = installedMatch(for: imported) {
@@ -644,6 +647,8 @@ final class AppUpdater: ObservableObject {
 	/// Whether an import brings up a question of its own, so nothing else has to ask
 	func asksAbout(_ importedUUID: String) -> Bool {
 		guard let imported = Storage.shared.getImported(importedUUID) else { return false }
+		// the TV tab takes it from there
+		if TVApp.isTV(imported) { return true }
 		if KwillUpdate.buildNumber(of: imported) != nil { return KwillUpdate.blocker == nil }
 		return installedMatch(for: imported) != nil || duplicate(of: importedUUID) != nil
 	}

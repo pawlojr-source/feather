@@ -215,6 +215,7 @@ extension ResetView {
 		resetCertificates()
 		MainActor.assumeIsolated {
 			DeveloperAccount.shared.unlink()
+			TVManager.shared.removeAll()
 		}
 		resetUserDefaults()
 	}

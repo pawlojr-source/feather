@@ -126,10 +126,10 @@ public final class PairingHost: @unchecked Sendable {
 		}
 		guard let file else { throw PairingError.failed("No pairing file") }
 		defer { rp_pairing_file_free(file) }
-		try Self._save(file, to: url)
+		try Self.save(file, to: url)
 	}
 	
-	private static func _save(_ file: OpaquePointer, to url: URL) throws {
+	static func save(_ file: OpaquePointer, to url: URL) throws {
 		let manager = FileManager.default
 		try manager.createDirectory(at: url.deletingLastPathComponent(), withIntermediateDirectories: true)
 		

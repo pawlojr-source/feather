@@ -30,6 +30,7 @@ It's an independent, modified version of [Feather](https://github.com/claration/
 - [On-Device and VPNs](#on-device-and-vpns)
 - [How to sign Kwill](#how-to-sign-kwill)
 - [Adding another device](#adding-another-device)
+- [Apple TV](#apple-tv)
 - [Backups](#backups)
 - [Your privacy](#your-privacy)
 - [Fixing problems](#fixing-problems)
@@ -43,6 +44,7 @@ It's an independent, modified version of [Feather](https://github.com/claration/
 - **Finds apps** from AltStore sources and GitHub projects that offer an `.ipa`. You can also type a developer's GitHub name and pick from their projects.
 - **Handles certificates.** Link your Apple developer account and Kwill can make certificates and profiles for you, pick the right one for each app, and warn you before one runs out.
 - **Lets you change apps** before signing: the name, icon, identifier and more. You can also add tweaks (`.deb` and `.dylib`) using [ElleKit](https://github.com/tealbathingsuit/ellekit).
+- **Installs apps on Apple TV** over Wi-Fi, right from your iPhone. This part is new and still being tested.
 - **Backs everything up** in one encrypted file.
 
 ## What you need
@@ -196,6 +198,17 @@ Apps only install on devices that are in their profile.
 4. Sign the app again with the new profile.
 
 Apple allows 100 iPhones and 100 iPads on an account. A device keeps its place until your membership renews, even if you turn it off.
+
+## Apple TV
+
+Kwill can install apps on an Apple TV that's on the same Wi-Fi. You don't need a VPN or a computer, but you do need your developer account linked in **Settings > Developer Account**.
+
+1. On the TV, open **Settings > Remotes and Devices > Remote App and Devices**, and leave that page open.
+2. In Kwill, go to the **TV** tab, tap **Pair an Apple TV** and choose yours. Then enter the code the TV shows.
+3. Tap **+** and import an `.ipa` made for Apple TV. iPhone apps don't work on it, so look for **tvOS** in the file name.
+4. Tap **Install** and keep Kwill open until it's done.
+
+The first time, Kwill asks to add the TV to your developer account. Apple sometimes takes up to 3 days to approve a new device.
 
 ## Backups
 

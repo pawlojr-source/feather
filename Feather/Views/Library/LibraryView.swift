@@ -60,12 +60,12 @@ struct LibraryView: View {
 	}
 	
 	private var _filteredImportedApps: [Imported] {
-		filteredAndSortedApps(from: _importedApps).filter { !_updater.isIncoming($0.uuid) }
+		filteredAndSortedApps(from: _importedApps).filter { !_updater.isIncoming($0.uuid) && !TVApp.isTV($0) }
 	}
 	
 	/// Kwill is always listed, so this is about everything else.
 	private var _hasApps: Bool {
-		!_importedApps.isEmpty || _signedApps.contains { !KwillUpdate.isRunning($0.uuid) }
+		_importedApps.contains { !TVApp.isTV($0) } || _signedApps.contains { !KwillUpdate.isRunning($0.uuid) }
 	}
 	
 	@available(iOS 17, *)

@@ -19,6 +19,9 @@ extension Certificate {
 		return pattern.isEmpty ? nil : pattern
 	}
 	
+	/// Made for Apple TV, which makes it no use for apps on this device
+	var isForTV: Bool { Platform.contains("tvOS") && !Platform.contains("iOS") }
+	
 	/// Whether this profile can be used for a bundle ID, or nil if that can't be worked out.
 	func covers(_ bundleID: String) -> Bool? {
 		guard let pattern = appIDPattern else { return nil }
@@ -48,6 +51,7 @@ enum ProfileMatcher {
 				let profile = Storage.shared.getProvisionFileDecoded(for: pair),
 				profile.ExpirationDate > Date(),
 				profile.covers(bundleID) == true,
+				!profile.isForTV,
 				!onlyDevelopment || profile.isDevelopment,
 				let pattern = profile.appIDPattern
 			else {
@@ -74,6 +78,9 @@ enum ProfileMatcher {
 		
 		if profile.ExpirationDate <= Date() {
 			return .localized("This certificate has expired, so the app won't install.")
+		}
+		if profile.isForTV {
+			return .localized("This profile is for Apple TV, so the app won't install on this device.")
 		}
 		if let bundleID, profile.covers(bundleID) == false {
 			return .localized(
