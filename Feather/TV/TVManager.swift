@@ -111,8 +111,8 @@ final class TVManager: ObservableObject {
 		Task { @MainActor in
 			// iOS pauses Kwill soon after it's closed, which would cut the connection
 			UIApplication.shared.isIdleTimerDisabled = true
-			_background = UIApplication.shared.beginBackgroundTask(withName: "Kwill TV") { [weak self] in
-				MainActor.assumeIsolated { self?._endBackground() }
+			_background = UIApplication.shared.beginBackgroundTask(withName: "Kwill TV") {
+				MainActor.assumeIsolated { self._endBackground() }
 			}
 			defer {
 				UIApplication.shared.isIdleTimerDisabled = false

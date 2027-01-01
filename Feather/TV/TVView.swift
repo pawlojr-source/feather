@@ -169,7 +169,15 @@ struct TVView: View {
 		let job = _manager.job?.appUUID == app.uuid ? _manager.job : nil
 		return VStack(alignment: .leading, spacing: 10) {
 			HStack(spacing: 14) {
-				FRAppIconView(app: app, size: 52)
+				// icons for Apple TV come in layers that can't be shown here
+				Image(systemName: "play.tv")
+					.font(.title2)
+					.foregroundColor(.accentColor)
+					.frame(width: 52, height: 52)
+					.background(
+						RoundedRectangle(cornerRadius: 12, style: .continuous)
+							.fill(Color(uiColor: .tertiarySystemFill))
+					)
 				VStack(alignment: .leading, spacing: 2) {
 					Text(verbatim: app.name ?? .localized("Unknown"))
 						.font(.headline)

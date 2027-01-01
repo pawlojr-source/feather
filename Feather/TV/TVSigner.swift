@@ -38,6 +38,8 @@ enum TVSigner {
 				provisionPath: identity.profile.path,
 				p12Path: identity.p12.path,
 				p12Password: identity.password,
+				// named the wrong way round: this is what puts the profile in the app
+				removeProvision: true,
 				completion: { _, error in problem = error }
 			)
 			if let problem { throw problem }

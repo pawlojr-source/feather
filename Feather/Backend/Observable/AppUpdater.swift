@@ -863,7 +863,9 @@ final class AppUpdater: ObservableObject {
 		if let best = signed.first(where: { InstalledAppTracker.shared.isInstalled(uuid: $0.uuid) }) ?? signed.first {
 			return best.uuid
 		}
-		return Storage.shared.getAllImported().first(where: { matches($0) })?.uuid
+		return Storage.shared.getAllImported()
+			// the iPhone and Apple TV versions of an app can share an identifier
+			.first(where: { matches($0) && !TVApp.isTV($0) })?.uuid
 	}
 	
 	/// Two files can have the same version and still differ, so this is the user's call.
