@@ -118,8 +118,6 @@ struct SetupButton: View {
 	let title: String
 	let detail: String
 	let systemImage: String
-	/// Set when it's one of several to choose from
-	var isSelected: Bool?
 	let action: () -> Void
 	
 	var body: some View {
@@ -139,18 +137,12 @@ struct SetupButton: View {
 				}
 				.multilineTextAlignment(.leading)
 				Spacer(minLength: 0)
-				Image(systemName: _trailingImage)
-					.foregroundColor(isSelected == true ? .accentColor : .secondary)
+				Image(systemName: "chevron.right")
+					.foregroundColor(.secondary)
 			}
 			.setupCard()
 		}
 		.buttonStyle(.plain)
-		.accessibilityAddTraits(isSelected == true ? .isSelected : [])
-	}
-	
-	private var _trailingImage: String {
-		guard let isSelected else { return "chevron.right" }
-		return isSelected ? "checkmark.circle.fill" : "circle"
 	}
 }
 

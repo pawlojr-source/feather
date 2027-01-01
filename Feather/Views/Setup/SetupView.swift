@@ -77,6 +77,7 @@ struct SetupView: View {
 		case welcome
 		case signing
 		case installing
+		case direct
 		case reminders
 		case done
 	}
@@ -114,6 +115,7 @@ struct SetupView: View {
 				case .welcome: _welcome
 				case .signing: _signing
 				case .installing: _installing
+				case .direct: _direct
 				case .reminders: _reminders
 				case .done: _done
 				}
@@ -155,8 +157,8 @@ struct SetupView: View {
 	private var _welcome: some View {
 		SetupPage(
 			systemImage: "sparkles",
-			title: .localized("Welcome to Kwill"),
-			message: .localized("Sign and install apps right on your device. Setup takes a few minutes, and you can finish it later."),
+			title: .localized("Welcome to Kwill Pro"),
+			message: .localized("Sign and install apps right on your device. It's free, and made for people with a paid Apple Developer account."),
 			next: .localized("Get Started"),
 			onNext: { _go(to: .signing) }
 		) {
@@ -205,36 +207,42 @@ struct SetupView: View {
 		SetupPage(
 			systemImage: "arrow.down.app",
 			title: .localized("Installing"),
-			message: .localized("Choose how apps get onto your device. You can change this later in Settings."),
+			message: _method == 0
+				? .localized("Kwill hands apps to iOS, and iOS asks before each install. No VPN needed.")
+				: .localized("You're using %@, which installs apps with no pop-ups.", arguments: _directTitle),
 			next: .localized("Next"),
 			skip: .localized("Skip for Now"),
 			isFinished: _installIssue == nil,
-			onNext: { _go(to: .reminders) }
+			onNext: { _go(to: .direct) }
 		) {
-			SetupButton(
-				title: .localized("Server"),
-				detail: .localized("Recommended. iOS asks before each install. No VPN needed."),
-				systemImage: "iphone",
-				isSelected: _method == 0
-			) {
-				_choose(0)
+			_installationButton
+			_installationStatus
+		}
+	}
+	
+	/// Most people are fine without this, so it's a question and not a choice between methods.
+	private var _direct: some View {
+		SetupPage(
+			systemImage: "bolt",
+			title: .localized("Install Without Pop-Ups?"),
+			message: .localized("This is called %@. It needs Wi-Fi and a VPN that only connects your device to itself.", arguments: _directTitle),
+			next: .localized("Next"),
+			skip: .localized("Not Now"),
+			isFinished: _method != 0 && _installIssue == nil,
+			onNext: {
+				if _installIssue != nil { _choose(0) }
+				_go(to: .reminders)
 			}
-			SetupButton(
-				title: _directTitle,
-				detail: _directDetail,
-				systemImage: "bolt",
-				isSelected: _method == _directMethod
-			) {
-				_choose(_directMethod)
-			}
-			SetupButton(
-				title: _installIssue == nil ? .localized("Installation Settings") : .localized("Set It Up"),
-				detail: _installIssue == nil ? .localized("Check or change the details.") : .localized("Kwill walks you through it."),
-				systemImage: "wrench.and.screwdriver"
-			) {
-				_page = .installation
-			}
-			if _method != 0 {
+		) {
+			if _method == 0 {
+				SetupButton(
+					title: .localized("Set It Up"),
+					detail: _directDetail,
+					systemImage: "bolt"
+				) {
+					_choose(_directMethod)
+				}
+			} else {
 				HStack {
 					SetupStatus(
 						isDone: KwillVPN.isAvailable,
@@ -246,12 +254,31 @@ struct SetupView: View {
 						VPNHelpButton(onUseServer: { _choose(0) })
 					}
 				}
+				_installationButton
+				_installationStatus
+				Button(String.localized("Use Server Instead")) {
+					_choose(0)
+				}
+				.font(.subheadline)
 			}
-			SetupStatus(
-				isDone: _installIssue == nil,
-				text: _installIssue?.message ?? .localized("Ready to install apps.")
-			)
 		}
+	}
+	
+	private var _installationButton: some View {
+		SetupButton(
+			title: _installIssue == nil ? .localized("Installation Settings") : .localized("Set It Up"),
+			detail: _installIssue == nil ? .localized("Check or change the details.") : .localized("Kwill walks you through it."),
+			systemImage: "wrench.and.screwdriver"
+		) {
+			_page = .installation
+		}
+	}
+	
+	private var _installationStatus: some View {
+		SetupStatus(
+			isDone: _installIssue == nil,
+			text: _installIssue?.message ?? .localized("Ready to install apps.")
+		)
 	}
 	
 	/// Pairing without a computer needs a newer iOS, so older ones get the other method.
@@ -265,8 +292,8 @@ struct SetupView: View {
 	
 	private var _directDetail: String {
 		OnDevicePairing.isSupported
-			? .localized("No pop-ups. Needs Wi-Fi and a local VPN.")
-			: .localized("No pop-ups. Needs Wi-Fi, a local VPN and a pairing file from a computer.")
+			? .localized("You pair this device once. No computer needed.")
+			: .localized("Needs a pairing file made on a computer.")
 	}
 	
 	private func _choose(_ method: Int) {
@@ -300,7 +327,7 @@ struct SetupView: View {
 			message: isReady
 				? .localized("Tap + in the Library to import your first app, or find one in Sources.")
 				: .localized("You can look around now. Finish the rest here or in Settings when you're ready."),
-			next: .localized("Open Kwill"),
+			next: .localized("Open Kwill Pro"),
 			onNext: { SetupState.shared.close() }
 		) {
 			_summary(.signing, isDone: _signingIssue == nil, text: .localized("Signing"))

@@ -81,6 +81,7 @@ rm -rf "$WIDGET/_CodeSignature"
 
 echo "== Kwill"
 embed "$KWILL" KwillApp "$LITE/LCAppInfo.plist"
+$PLIST -c 'Set :CFBundleDisplayName Kwill Lite' "$APP/Frameworks/KwillApp.framework/Info.plist"
 # free accounts can't sign the VPN
 rm -rf "$APP/Frameworks/KwillApp.framework/PlugIns"
 mkdir -p "$APP/Licenses"

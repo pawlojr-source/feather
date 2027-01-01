@@ -1,16 +1,18 @@
 <p align="center"><img src="Images/Kwill.png" alt="Kwill app icon" width="128"></p>
 
-<h1 align="center">Kwill</h1>
+<h1 align="center">Kwill Pro</h1>
 
 <p align="center">Sign, install and update iPhone and iPad apps, right on your device.</p>
 
 <p align="center">
   <a href="LICENSE"><img src="https://img.shields.io/badge/license-GPL--3.0-orange" alt="License: GPL-3.0"></a>
   <img src="https://img.shields.io/badge/iOS%20%7C%20iPadOS-16%2B-orange" alt="iOS and iPadOS 16 or later">
-  <img src="https://img.shields.io/badge/version-0.9%20in%20testing-orange" alt="Version 0.9, in testing">
+  <img src="https://img.shields.io/badge/version-0.0%20in%20testing-orange" alt="Version 0.0, in testing">
 </p>
 
-Kwill installs apps from `.ipa` files, signed with **your own** Apple developer certificate. Once it's set up, you don't need a computer.
+Kwill Pro installs apps from `.ipa` files, signed with **your own** Apple developer certificate. Once it's set up, you don't need a computer.
+
+**Kwill Pro is free.** It's for people with a paid Apple Developer account. [Kwill Lite](Lite/README.md), for free Apple Accounts, is in early testing. This page calls both of them Kwill, and it's about Kwill Pro.
 
 It's an independent, modified version of [Feather](https://github.com/claration/Feather), developed by Kewp.
 
@@ -46,7 +48,7 @@ It's an independent, modified version of [Feather](https://github.com/claration/
 ## What you need
 
 1. **An iPhone or iPad** with iOS or iPadOS 16 or later. The iPad version is less tested.
-2. **A paid Apple Developer Program membership.** It gives you the two files every signed app needs, a certificate and a profile. Free Apple Accounts aren't supported yet.
+2. **A paid Apple Developer Program membership.** It gives you the two files every signed app needs, a certificate and a profile. With a free Apple Account, you'll want Kwill Lite instead, which is in early testing.
 3. **Your device registered** on that developer account.
 
 ## Getting started
