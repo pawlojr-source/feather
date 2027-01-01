@@ -57,6 +57,13 @@ enum LiteHost {
 	/// Tells LiveContainer that Kwill opened fine. After a few failures it opens its own screen instead.
 	static func didStart() {
 		_defaults?.removeObject(forKey: "KwillFailedStarts")
+		shareSignIn()
+		Task { await LiteSignIn.shared.refresh() }
+	}
+	
+	/// LiveContainer hands this to SideStore when it opens.
+	static func shareSignIn() {
+		_defaults?.set(LiteSignIn.serialNumber, forKey: "KwillSideStoreSerial")
 	}
 	
 	/// Restarts into another part. Opening the app again comes back to Kwill.

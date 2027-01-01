@@ -4,6 +4,7 @@
 //
 
 import NimbleExtensions
+import NimbleViews
 import SwiftUI
 
 /// The same steps as Kwill's setup, for a free Apple Account
@@ -18,6 +19,7 @@ struct LiteSetupView: View {
 	@AppStorage(SetupState.stepKey) private var _step: Step = .welcome
 	@State private var _hasCertificate = LiteHost.hasCertificate
 	@State private var _wantsRenewing = false
+	@State private var _isShowingHelp = false
 	
 	var body: some View {
 		VStack(spacing: 0) {
@@ -40,6 +42,12 @@ struct LiteSetupView: View {
 		}
 		.background(Color(uiColor: .systemBackground).ignoresSafeArea())
 		.onAppear { _hasCertificate = LiteHost.importCertificate() }
+		.sheet(isPresented: $_isShowingHelp) {
+			NavigationStack {
+				LiteSignInHelpView()
+					.toolbar { NBToolbarButton(role: .close) }
+			}
+		}
 	}
 	
 	private func _go(to step: Step?) {
@@ -85,6 +93,15 @@ struct LiteSetupView: View {
 				isDone: _hasCertificate,
 				text: _hasCertificate ? .localized("Signed in and ready.") : .localized("Not signed in yet.")
 			)
+			if !_hasCertificate {
+				SetupButton(
+					title: .localized("Sign-In Help"),
+					detail: .localized("What SideStore's error numbers mean."),
+					systemImage: "questionmark.circle"
+				) {
+					_isShowingHelp = true
+				}
+			}
 		}
 	}
 	

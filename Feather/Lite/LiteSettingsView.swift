@@ -24,6 +24,10 @@ struct LiteSettingsView: View {
 						Label(.localized("Renew in SideStore"), systemImage: "arrow.clockwise")
 							.tileLabel(.green)
 					}
+					NavigationLink(destination: LiteSignInHelpView()) {
+						Label(.localized("Sign-In Help"), systemImage: "person.crop.circle.badge.questionmark.fill")
+							.tileLabel(.teal)
+					}
 					NavigationLink {
 						ScrollView {
 							LiteRenewSteps().padding()

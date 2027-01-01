@@ -1,5 +1,5 @@
 diff --git a/LiveContainer/LCBootstrap.m b/LiveContainer/LCBootstrap.m
-index 857a6f1..c85076e 100644
+index 857a6f1..cd5635e 100644
 --- a/LiveContainer/LCBootstrap.m
 +++ b/LiveContainer/LCBootstrap.m
 @@ -32,6 +32,8 @@ NSString* lcLaunchURL;
@@ -53,7 +53,18 @@ index 857a6f1..c85076e 100644
          if(isLiveProcess) {
              newHomePath = [lcUserDefaults stringForKey:@"specifiedSideStoreContainerPath"];;
              [lcUserDefaults removeObjectForKey:@"specifiedSideStoreContainerPath"];
-@@ -595,7 +605,7 @@ static NSString* invokeAppMain(NSString *selectedApp, NSString *selectedContaine
+@@ -592,10 +602,18 @@ static NSString* invokeAppMain(NSString *selectedApp, NSString *selectedContaine
+     
+     // hook NSUserDefault before running libraries' initializers
+     NUDGuestHooksInit();
++    if(isSideStore) {
++        // Kwill Lite: the serial number Apple takes sign-ins with right now. It's only a default,
++        // so nothing is saved, and one set by hand in SideStore still wins.
++        NSString* serial = [lcUserDefaults stringForKey:@"KwillSideStoreSerial"];
++        if(serial.length > 0) {
++            [NSUserDefaults.standardUserDefaults registerDefaults:@{@"customAnisetteSerialNumber": serial}];
++        }
++    }
      if ([guestAppInfo[@"helperProcessesSupport"] boolValue]) {
          NSExtensionGuestHooksInit(appBundle.bundleURL, [NSURL fileURLWithPath:newHomePath isDirectory:YES]);
      }
@@ -62,7 +73,7 @@ index 857a6f1..c85076e 100644
          SecItemGuestHooksInit();
          NSFMGuestHooksInit();
          initDead10ccFix();
-@@ -689,7 +699,7 @@ static NSString* invokeAppMain(NSString *selectedApp, NSString *selectedContaine
+@@ -689,7 +707,7 @@ static NSString* invokeAppMain(NSString *selectedApp, NSString *selectedContaine
          }
      }
      
@@ -71,7 +82,7 @@ index 857a6f1..c85076e 100644
          tweakLoaderLoaded = true;
          dlopen([lcMainBundle.bundlePath stringByAppendingPathComponent:@"Frameworks/TweakLoader.dylib"].UTF8String, RTLD_LAZY|RTLD_GLOBAL);
      }
-@@ -812,6 +822,7 @@ int LiveContainerMain(int argc, char *argv[]) {
+@@ -812,6 +830,7 @@ int LiveContainerMain(int argc, char *argv[]) {
      // in case some weird apps remove the tmp folder
      [NSFileManager.defaultManager createDirectoryAtPath:@(getenv("TMPDIR")) withIntermediateDirectories:YES attributes:nil error:nil];
      
@@ -79,7 +90,7 @@ index 857a6f1..c85076e 100644
      if([selectedApp isEqualToString:@"ui"]) {
          selectedApp = nil;
          [lcUserDefaults removeObjectForKey:@"selected"];
-@@ -832,6 +843,21 @@ int LiveContainerMain(int argc, char *argv[]) {
+@@ -832,6 +851,21 @@ int LiveContainerMain(int argc, char *argv[]) {
          }
      }
      
@@ -101,7 +112,7 @@ index 857a6f1..c85076e 100644
      if(selectedApp && !isSideStore && !selectedContainer) {
          selectedContainer = [LCSharedUtils findDefaultContainerWithBundleId:selectedApp];
      }
-@@ -882,7 +908,7 @@ int LiveContainerMain(int argc, char *argv[]) {
+@@ -882,7 +916,7 @@ int LiveContainerMain(int argc, char *argv[]) {
  
      }
      NSSetUncaughtExceptionHandler(&exceptionHandler);
