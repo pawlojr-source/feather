@@ -63,6 +63,40 @@ struct LibraryView: View {
 		filteredAndSortedApps(from: _importedApps).filter { !_updater.isIncoming($0.uuid) }
 	}
 	
+	/// Kwill is always listed, so this is about everything else.
+	private var _hasApps: Bool {
+		!_importedApps.isEmpty || _signedApps.contains { !KwillUpdate.isRunning($0.uuid) }
+	}
+	
+	@available(iOS 17, *)
+	@ViewBuilder
+	private var _emptyMessage: some View {
+		if !_searchText.isEmpty {
+			if !_showsKwill || _selectedScope == .imported {
+				ContentUnavailableView.search(text: _searchText)
+			}
+		} else if _hasApps {
+			ContentUnavailableView(String.localized("Nothing Here Yet"), systemImage: "square.grid.2x2")
+		} else {
+			ContentUnavailableView {
+				Label(.localized("Add Your First App"), systemImage: "plus.app")
+			} description: {
+				Text(.localized("Import an .ipa file, or find an app in Sources."))
+			} actions: {
+				Menu {
+					_importActions()
+				} label: {
+					NBButton(.localized("Import"), style: .text)
+				}
+				Button {
+					_isRestoringBackup = true
+				} label: {
+					NBButton(.localized("Restore from Backup"), style: .text)
+				}
+			}
+		}
+	}
+	
 	private var _showsKwill: Bool {
 		_searchText.isEmpty || Bundle.main.name.localizedCaseInsensitiveContains(_searchText)
 	}
@@ -111,28 +145,8 @@ struct LibraryView: View {
 			}
 			.scrollDismissesKeyboard(.interactively)
 			.overlay {
-				if
-					_filteredSignedApps.isEmpty,
-					_filteredImportedApps.isEmpty
-				{
-					if #available(iOS 17, *) {
-						ContentUnavailableView {
-							Label(.localized("No Apps"), systemImage: "questionmark.app.fill")
-						} description: {
-							Text(.localized("Get started by importing your first IPA file."))
-						} actions: {
-							Button {
-								_isRestoringBackup = true
-							} label: {
-								NBButton(.localized("Restore from Backup"), style: .text)
-							}
-							Menu {
-								_importActions()
-							} label: {
-								NBButton(.localized("Import"), style: .text)
-							}
-						}
-					}
+				if #available(iOS 17, *), _filteredSignedApps.isEmpty, _filteredImportedApps.isEmpty {
+					_emptyMessage
 				}
 			}
 			.toolbar {

@@ -331,10 +331,11 @@ final class AppUpdater: ObservableObject {
 	private func _confirmKwill(_ imported: Imported, uuid: String, for job: Job, activity: AppActivity) {
 		let center = AppActivityCenter.shared
 		guard let build = KwillUpdate.buildNumber(of: imported) else {
+			let name = imported.name ?? .localized("another app")
 			_discard(uuid, activity: activity)
 			UIAlertController.showAlertWithOk(
-				title: .localized("That Isn't Kwill"),
-				message: .localized("Pick a Kwill .ipa, or the .zip GitHub gives you. Other apps go in the Library.")
+				title: .localized("That Isn't %@", arguments: Bundle.main.name),
+				message: .localized("The file you picked is %@. To install it as its own app, import it in the Library.", arguments: name)
 			)
 			return
 		}
