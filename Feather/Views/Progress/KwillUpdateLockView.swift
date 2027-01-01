@@ -35,7 +35,7 @@ private struct KwillUpdateLockBody: View {
 					Text(.localized("Updating Kwill"))
 						.font(.title2.weight(.semibold))
 					UpdateRing(activity: activity, size: 44)
-					Text(verbatim: activity.progressNote ?? activity.stepWord)
+					Text(verbatim: activity.statusText)
 						.font(.subheadline)
 						.foregroundColor(.secondary)
 					Text(.localized("Leave Kwill open. It closes by itself when iOS is ready to replace it."))

@@ -6,22 +6,18 @@
 //
 
 import SwiftUI
-import Combine
 import AltSourceKit
 import NimbleViews
 import NukeUI
 
 // MARK: - SourceAppsDetailView
 struct SourceAppsDetailView: View {
-	@ObservedObject var downloadManager = DownloadManager.shared
-	@State private var _downloadProgress: Double = 0
-	@State var cancellable: AnyCancellable? // Combine
+	@Environment(\.colorScheme) private var _colorScheme
+	@Environment(\.accessibilityReduceMotion) private var _reduceMotion
+	@State private var _tint: IconTint?
+	@State private var _isIconShown = false
 	@State private var _isScreenshotPreviewPresented: Bool = false
 	@State private var _selectedScreenshotIndex: Int = 0
-	
-	var currentDownload: Download? {
-		downloadManager.getDownload(by: app.currentUniqueId)
-	}
 	
 	let sourceURL: URL?
 	let source: ASRepository
@@ -29,44 +25,11 @@ struct SourceAppsDetailView: View {
 	
 	var body: some View {
 		ScrollView {
-			if #available(iOS 18, *) {
-				_header().flexibleHeaderContent()
-			}
-			
 			VStack(alignment: .leading, spacing: 10) {
-				HStack(spacing: 10) {
-					if let iconURL = app.iconURL {
-						LazyImage(url: iconURL) { state in
-							if let image = state.image {
-								image.appIconStyle(size: 111, isCircle: false)
-							} else {
-								standardIcon
-							}
-						}
-					} else {
-						standardIcon
-					}
-
-					VStack(alignment: .leading, spacing: 2) {
-						Text(app.currentName)
-							.font(.title2)
-							.fontWeight(.semibold)
-							.foregroundColor(.primary)
-						Text(app.currentDescription ?? .localized("An awesome application"))
-							.font(.subheadline)
-							.foregroundColor(.secondary)
-						
-						Spacer()
-						
-						DownloadButtonView(sourceURL: sourceURL, source: source, app: app)
-					}
-					.lineLimit(2)
-					.frame(maxWidth: .infinity, alignment: .leading)
-				}
+				_top
 				
-				Divider()
-				_infoPills(app: app)
-				Divider()
+				_facts
+					.padding(.vertical, 10)
                 
 				if let screenshotURLs = app.screenshotURLs {
 					NBSection(.localized("Screenshots")) {
@@ -183,16 +146,25 @@ struct SourceAppsDetailView: View {
 				}
 			}
 			.padding([.horizontal, .bottom])
-			.padding(.top, {
-				if #available(iOS 18, *) {
-					8
-				} else {
-					0
-				}
-			}())
+			.padding(.top, 8)
 		}
-		.flexibleHeaderScrollView()
-		.shouldSetInset()
+		.background(alignment: .top) {
+			LinearGradient(
+				colors: [(_tint ?? .gray).glow(_colorScheme), Color(.systemBackground)],
+				startPoint: .top,
+				endPoint: .bottom
+			)
+			.frame(height: 420)
+			.opacity(_tint == nil ? 0 : 1)
+			.animation(.easeOut(duration: 0.4), value: _tint)
+			.ignoresSafeArea()
+		}
+		.navigationBarTitleDisplayMode(.inline)
+		.task {
+			if let url = app.iconURL {
+				_tint = await IconTint.of(url)
+			}
+		}
 		.toolbar {
 			NBToolbarButton(
 				.localized("Share"),
@@ -218,84 +190,105 @@ struct SourceAppsDetailView: View {
 		}
 	}
 	
-	var standardIcon: some View {
-		Image("App_Unknown").appIconStyle(size: 111, isCircle: false)
-	}
-	
-	var standardHeader: some View {
-		Image("App_Unknown")
-			.resizable()
-			.aspectRatio(contentMode: .fill)
-			.frame(minWidth: 0, maxWidth: .infinity, minHeight: 0, maxHeight: .infinity)
-			.clipped()
+	private var _standardIcon: some View {
+		Image("App_Unknown").appIconStyle(size: 128, isCircle: false)
 	}
 }
 
 // MARK: - SourceAppsDetailView (Extension): Builders
 extension SourceAppsDetailView {
-	@available(iOS 18.0, *)
-	@ViewBuilder
-	private func _header() -> some View {
-		ZStack {
-			if let iconURL = source.currentIconURL {
-				LazyImage(url: iconURL) { state in
-					if let image = state.image {
-						image.resizable()
-							.aspectRatio(contentMode: .fill)
-							.frame(minWidth: 0, maxWidth: .infinity, minHeight: 0, maxHeight: .infinity)
-							.clipped()
-					} else {
-						standardHeader
+	private var _top: some View {
+		VStack(spacing: 14) {
+			Group {
+				if let iconURL = app.iconURL {
+					LazyImage(url: iconURL) { state in
+						if let image = state.image {
+							image.appIconStyle(size: 128, isCircle: false)
+						} else {
+							_standardIcon
+						}
 					}
+				} else {
+					_standardIcon
 				}
-			} else {
-				standardHeader
+			}
+			.shadow(color: .black.opacity(0.35), radius: 20, y: 12)
+			.scaleEffect(_isIconShown || _reduceMotion ? 1 : 0.8)
+			.onAppear {
+				withAnimation(.spring(response: 0.4, dampingFraction: 0.7)) {
+					_isIconShown = true
+				}
 			}
 			
-			NBVariableBlurView()
-				.rotationEffect(.degrees(-180))
-				.overlay(
-					LinearGradient(
-						gradient: Gradient(colors: [
-							Color.black.opacity(0.8),
-							Color.black.opacity(0)
-						]),
-						startPoint: .top,
-						endPoint: .bottom
-					)
-				)
+			VStack(spacing: 4) {
+				Text(app.currentName)
+					.font(.title.bold())
+				Text(app.currentDescription ?? .localized("An awesome application"))
+					.font(.callout)
+					.foregroundColor(Color.primary.opacity(0.7))
+			}
+			.lineLimit(2)
+			.multilineTextAlignment(.center)
+			
+			DownloadButtonView(sourceURL: sourceURL, source: source, app: app, isLarge: true)
 		}
+		.frame(maxWidth: .infinity)
 	}
 	
-	@ViewBuilder
-	private func _infoPills(app: ASRepository.App) -> some View {
-		let pillItems = _buildPills(from: app)
-		HStack(spacing: 6) {
-			ForEach(pillItems.indices, id: \.hashValue) { index in
-				let pill = pillItems[index]
-				NBPillView(
-					title: pill.title,
-					icon: pill.icon,
-					color: pill.color,
-					index: index,
-					count: pillItems.count
+	// MARK: Facts
+	
+	private struct Fact: Identifiable {
+		let title: String
+		let value: String
+		var id: String { title }
+	}
+	
+	private var _facts: some View {
+		HStack(spacing: 10) {
+			ForEach(_factList) { fact in
+				VStack(spacing: 2) {
+					Text(verbatim: fact.value)
+						.font(.headline)
+					Text(verbatim: fact.title)
+						.font(.footnote)
+						.foregroundColor(.secondary)
+				}
+				.lineLimit(1)
+				.minimumScaleFactor(0.7)
+				.padding(.vertical, 12)
+				.padding(.horizontal, 6)
+				.frame(maxWidth: .infinity)
+				.background(
+					RoundedRectangle(cornerRadius: 18, style: .continuous)
+						.fill(Color(.secondarySystemBackground))
 				)
+				.accessibilityElement(children: .combine)
 			}
 		}
 	}
 	
-	private func _buildPills(from app: ASRepository.App) -> [NBPillItem] {
-		var pills: [NBPillItem] = []
-		
+	private var _factList: [Fact] {
+		var facts: [Fact] = []
 		if let version = app.currentVersion {
-			pills.append(NBPillItem(title: version, icon: "tag", color: Color.accentColor))
+			facts.append(Fact(title: .localized("Version"), value: version))
 		}
-		
 		if let size = app.size {
-			pills.append(NBPillItem(title: size.formattedByteCount, icon: "archivebox", color: .secondary))
+			facts.append(Fact(title: .localized("Size"), value: size.formattedByteCount))
 		}
-		
-		return pills
+		if let needed = app.currentAppVersion?.minOSVersion, needed.majorVersion > 0 {
+			let isEnough = ProcessInfo.processInfo.isOperatingSystemAtLeast(OperatingSystemVersion(
+				majorVersion: Int(needed.majorVersion),
+				minorVersion: Int(needed.minorVersion),
+				patchVersion: Int(needed.patchVersion)
+			))
+			facts.append(Fact(
+				title: isEnough ? .localized("Will It Work?") : .localized("Needed"),
+				value: isEnough ? .localized("Yes") : "iOS \(needed.majorVersion).\(needed.minorVersion)"
+			))
+		} else if let date = app.currentDate?.date {
+			facts.append(Fact(title: .localized("Updated"), value: date.formatted(.dateTime.month(.abbreviated).day())))
+		}
+		return facts
 	}
 	
 	@ViewBuilder

@@ -145,7 +145,7 @@ struct LibraryView: View {
 			}
 			.scrollDismissesKeyboard(.interactively)
 			.overlay {
-				if #available(iOS 17, *), _filteredSignedApps.isEmpty, _filteredImportedApps.isEmpty {
+				if #available(iOS 17, *), _filteredSignedApps.isEmpty, _filteredImportedApps.isEmpty, _activityCenter.incoming(forTV: false).isEmpty {
 					_emptyMessage
 				}
 			}
@@ -294,7 +294,7 @@ struct LibraryView: View {
 				DownloadManager.shared.resumeWaitingImports()
 			}
 			.onReceive(NotificationCenter.default.publisher(for: Notification.Name("Feather.installApp"))) { _ in
-				// signing just finished by hand with install after; the card takes it from here
+				// signing just finished by hand with install after; the app's row takes it from here
 				if let latest = _signedApps.first {
 					InstallCoordinator.shared.startInstall(latest)
 				}
@@ -313,12 +313,51 @@ struct LibraryView: View {
 
 // MARK: - Extension: View
 extension LibraryView {
+	/// The app that gets the large card: the first one with an update
+	private var _hero: Signed? {
+		guard _searchText.isEmpty, _selectedScope == .all, !_editMode.isEditing else { return nil }
+		return _sorted(_filteredSignedApps).first { app in
+			guard _installTracker.isInstalled(uuid: app.uuid), let uuid = app.uuid else { return false }
+			if updateManager.update(for: app) != nil || _updater.incomingActivity(for: uuid) != nil { return true }
+			guard let activity = _activityCenter.activity(forAppUUID: uuid) else { return false }
+			return activity.isUpdate && activity.isWorking
+		}
+	}
+	
+	@ViewBuilder
+	private func _topSections(hero: Signed?) -> some View {
+		if let hero {
+			if _isGrid {
+				_cell(hero, isHero: true)
+			} else {
+				Section {
+					_cell(hero, isHero: true)
+						.listRowSeparator(.hidden)
+						.listRowBackground(Color.clear)
+						.listRowInsets(EdgeInsets(top: 4, leading: 16, bottom: 4, trailing: 16))
+				}
+			}
+		}
+		let incoming = _activityCenter.incoming(forTV: false)
+		if !incoming.isEmpty {
+			if _isGrid {
+				ForEach(incoming) { IncomingRowView(activity: $0) }
+			} else {
+				Section {
+					ForEach(incoming) { IncomingRowView(activity: $0) }
+				}
+			}
+		}
+	}
+	
 	@ViewBuilder
 	private func _sections() -> some View {
+		let hero = _hero
+		_topSections(hero: hero)
 		if _selectedScope != .imported {
 			_section(
 				.localized("Installed"),
-				apps: _filteredSignedApps.filter { _installTracker.isInstalled(uuid: $0.uuid) },
+				apps: _filteredSignedApps.filter { _installTracker.isInstalled(uuid: $0.uuid) && $0 != hero },
 				imported: _selectedScope == .all ? _installedImports : [],
 				includesKwill: _showsKwill
 			)
@@ -382,16 +421,21 @@ extension LibraryView {
 	
 	private func _cells<T: NSManagedObject & AppInfoPresentable>(_ apps: [T]) -> some View {
 		ForEach(_sorted(apps), id: \.uuid) { app in
-			LibraryCellView(
-				app: app,
-				selectedInfoAppPresenting: $_selectedInfoAppPresenting,
-				selectedSigningAppPresenting: $_selectedSigningAppPresenting,
-				exportingApp: $_exportingApp,
-				selectedAppUUIDs: $_selectedAppUUIDs,
-				isGrid: _isGrid
-			)
-			.compatMatchedTransitionSource(id: app.uuid ?? "", ns: _namespace)
+			_cell(app)
 		}
+	}
+	
+	private func _cell(_ app: AppInfoPresentable, isHero: Bool = false) -> some View {
+		LibraryCellView(
+			app: app,
+			selectedInfoAppPresenting: $_selectedInfoAppPresenting,
+			selectedSigningAppPresenting: $_selectedSigningAppPresenting,
+			exportingApp: $_exportingApp,
+			selectedAppUUIDs: $_selectedAppUUIDs,
+			isGrid: _isGrid,
+			isHero: isHero
+		)
+		.compatMatchedTransitionSource(id: app.uuid ?? "", ns: _namespace)
 	}
 	
 	/// The apps arrive newest first

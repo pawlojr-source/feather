@@ -10,6 +10,7 @@ import SwiftUI
 
 /// Apple TVs, and the apps made for them
 struct TVView: View {
+	@ObservedObject private var _center = AppActivityCenter.shared
 	@ObservedObject private var _manager = TVManager.shared
 	@ObservedObject private var _account = DeveloperAccount.shared
 	
@@ -192,11 +193,13 @@ struct TVView: View {
 	// MARK: Apps
 	
 	private var _library: some View {
-		Section {
+		let incoming = _center.incoming(forTV: true)
+		return Section {
+			ForEach(incoming) { IncomingRowView(activity: $0) }
 			ForEach(_apps, id: \.uuid) { app in
 				_row(app)
 			}
-			if _apps.isEmpty {
+			if _apps.isEmpty, incoming.isEmpty {
 				Text(.localized("Tap + to import an app made for Apple TV. iPhone apps won't work on it."))
 					.foregroundColor(.secondary)
 			}
@@ -326,7 +329,7 @@ struct TVView: View {
 	
 	private func _import(_ url: URL) {
 		let manager = DownloadManager.shared
-		guard let download = manager.startArchive(from: url, id: "FeatherManualDownload_\(UUID().uuidString)") else { return }
+		guard let download = manager.startArchive(from: url, id: AppActivityCenter.tvPrefix + UUID().uuidString) else { return }
 		_isAwaitingImport = true
 		try? manager.importPackage(url: url, dl: download)
 	}
@@ -339,7 +342,7 @@ struct TVView: View {
 			)
 			return
 		}
-		if DownloadManager.shared.startDownload(from: url, id: "FeatherManualDownload_\(UUID().uuidString)") != nil {
+		if DownloadManager.shared.startDownload(from: url, id: AppActivityCenter.tvPrefix + UUID().uuidString) != nil {
 			_isAwaitingImport = true
 		}
 	}

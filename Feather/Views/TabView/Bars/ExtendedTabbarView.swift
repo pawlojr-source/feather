@@ -82,6 +82,9 @@ struct ExtendedTabbarView: View {
 		}
 		.tabViewStyle(.sidebarAdaptable)
 		.tabViewCustomization($customization)
+		.onReceive(NotificationCenter.default.publisher(for: .kwillShowLibrary)) { _ in
+			_selection = TabEnum.library.rawValue
+		}
 		.sheet(isPresented: $_isAddingPresenting) {
 			SourcesAddView()
 				.presentationDetents([.medium])

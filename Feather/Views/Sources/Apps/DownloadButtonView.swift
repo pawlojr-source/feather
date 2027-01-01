@@ -5,96 +5,90 @@
 //  Created by samsam on 7/25/25.
 //
 
-import SwiftUI
-import Combine
 import AltSourceKit
+import NimbleExtensions
 import NimbleViews
+import SwiftUI
 
+/// Get, then a ring that follows the app until it's installed
 struct DownloadButtonView: View {
 	let sourceURL: URL?
 	let source: ASRepository?
 	let app: ASRepository.App
-	@ObservedObject private var downloadManager = DownloadManager.shared
-
-	@State private var downloadProgress: Double = 0
-	@State private var cancellable: AnyCancellable?
-
+	/// The one on the app's own page
+	var isLarge = false
+	
+	@ObservedObject private var _center = AppActivityCenter.shared
+	
+	private var _activity: AppActivity? {
+		guard let activity = _center.activity(for: app.currentUniqueId) else { return nil }
+		return activity.isWorking || activity.showsCheck ? activity : nil
+	}
+	
 	var body: some View {
 		ZStack {
-			if let currentDownload = downloadManager.getDownload(by: app.currentUniqueId) {
-				ZStack {
-					Circle()
-						.trim(from: 0, to: downloadProgress)
-						.stroke(Color.accentColor, style: StrokeStyle(lineWidth: 2.3, lineCap: .round))
-						.rotationEffect(.degrees(-90))
-						.frame(width: 31, height: 31)
-						.animation(.smooth, value: downloadProgress)
-
-					Image(systemName: downloadProgress >= 0.75 ? "archivebox" : "square.fill")
-						.foregroundStyle(.tint)
-						.font(.footnote).bold()
-				}
-				.onTapGesture {
-					if downloadProgress <= 0.75 {
-						downloadManager.cancelDownload(currentDownload)
-					}
-				}
-				.accessibilityElement(children: .ignore)
-				.accessibilityLabel(Text(.localized("Cancel Download")))
-				.accessibilityValue(Text(verbatim: "\(Int(downloadProgress * 100))%"))
-				.accessibilityAddTraits(.isButton)
-				.compatTransition()
+			if let activity = _activity {
+				_ProgressStack(activity: activity, isLarge: isLarge)
+					.compatTransition()
 			} else {
 				Button {
-					if let url = app.currentDownloadUrl {
-						_ = downloadManager.startDownload(
-							from: url,
-							id: app.currentUniqueId,
-							sourceProvenance: _sourceProvenance()
-						)
-					}
+					_get()
 				} label: {
-					Text(.localized("Get"))
-						.lineLimit(0)
-						.font(.headline.bold())
-						.foregroundStyle(Color.accentColor)
-						.padding(.horizontal, 24)
-						.padding(.vertical, 6)
-						.background(Color(uiColor: .quaternarySystemFill))
-						.clipShape(Capsule())
+					if isLarge {
+						Text(.localized("Get"))
+							.font(.headline)
+							.foregroundColor(Color(.systemBackground))
+							.frame(width: 200, height: 50)
+							.background(Capsule().fill(Color.primary))
+					} else {
+						Text(.localized("Get"))
+							.lineLimit(1)
+							.font(.headline.bold())
+							.foregroundStyle(Color.accentColor)
+							.padding(.horizontal, 24)
+							.padding(.vertical, 6)
+							.background(Color(uiColor: .quaternarySystemFill))
+							.clipShape(Capsule())
+					}
 				}
 				.buttonStyle(.borderless)
 				.compatTransition()
 			}
 		}
-		.onAppear(perform: setupObserver)
-		.onDisappear { cancellable?.cancel() }
-		.onChange(of: downloadManager.downloads.description) { _ in
-			setupObserver()
-		}
-		.animation(.easeInOut(duration: 0.3), value: downloadManager.getDownload(by: app.currentUniqueId) != nil)
-	}
-
-	private func setupObserver() {
-		cancellable?.cancel()
-		guard let download = downloadManager.getDownload(by: app.currentUniqueId) else {
-			downloadProgress = 0
-			return
-		}
-		downloadProgress = download.overallProgress
-
-		let publisher = Publishers.CombineLatest(
-			download.$progress,
-			download.$unpackageProgress
-		)
-
-		cancellable = publisher.sink { _, _ in
-			downloadProgress = download.overallProgress
-		}
+		.frame(minHeight: isLarge ? 64 : nil)
+		.animation(.easeInOut(duration: 0.3), value: _activity?.id)
 	}
 	
-	private func _sourceProvenance() -> SourceAppProvenance? {
-		guard let source else { return nil }
-		return SourceAppProvenance(sourceURL: sourceURL, repository: source, app: app)
+	private func _get() {
+		guard let url = app.currentDownloadUrl else { return }
+		_ = DownloadManager.shared.startDownload(
+			from: url,
+			id: app.currentUniqueId,
+			sourceProvenance: source.map {
+				SourceAppProvenance(sourceURL: sourceURL, repository: $0, app: app)
+			}
+		)
+	}
+}
+
+private struct _ProgressStack: View {
+	@ObservedObject var activity: AppActivity
+	let isLarge: Bool
+	
+	var body: some View {
+		VStack(spacing: isLarge ? 8 : 4) {
+			if activity.showsCheck {
+				DoneCheck(size: isLarge ? 38 : 28)
+			} else {
+				UpdateRing(activity: activity, size: isLarge ? 38 : 28)
+			}
+			// a list only has room for the word
+			Text(verbatim: isLarge ? activity.statusText : activity.stepWord)
+				.font(isLarge ? .subheadline : .caption2)
+				.monospacedDigit()
+				.foregroundColor(.secondary)
+				.lineLimit(1)
+				.fixedSize(horizontal: !isLarge, vertical: true)
+		}
 	}
 }

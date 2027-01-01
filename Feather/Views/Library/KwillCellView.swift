@@ -70,8 +70,14 @@ struct KwillCellView: View {
 	private var _tile: some View {
 		VStack(spacing: 6) {
 			FRAppIconView(size: 57)
+				.opacity(_activity == nil ? 1 : 0.35)
+				.overlay {
+					if let activity = _activity {
+						UpdateRing(activity: activity)
+					}
+				}
 				.overlay(alignment: .topTrailing) {
-					if _offer != nil {
+					if _offer != nil, _activity == nil {
 						Image(systemName: "arrow.down.circle.fill")
 							.font(.system(size: 18, weight: .semibold))
 							.symbolRenderingMode(.palette)
@@ -99,11 +105,15 @@ struct KwillCellView: View {
 		
 		return HStack(spacing: 18) {
 			FRAppIconView(size: 57)
-			NBTitleWithSubtitleView(
-				title: Bundle.main.name,
-				subtitle: Bundle.main.version,
-				linelimit: 0
-			)
+			if let activity = _activity {
+				ActivityTitleView(activity: activity, title: Bundle.main.name)
+			} else {
+				NBTitleWithSubtitleView(
+					title: Bundle.main.name,
+					subtitle: Bundle.main.version,
+					linelimit: 0
+				)
+			}
 			if !_isEditing {
 				_button
 			}

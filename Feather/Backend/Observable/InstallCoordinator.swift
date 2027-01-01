@@ -340,7 +340,7 @@ final class InstallCoordinator: ObservableObject {
 		AppActivityCenter.shared.activity(for: activity.id) === activity
 	}
 	
-	/// Cancel on the card. iOS never says when its own install prompt was
+	/// The stop button on the ring. iOS never says when its own install prompt was
 	/// cancelled, so this is how the person lets the next app go ahead.
 	func cancel(_ activity: AppActivity) {
 		guard _isCurrent(activity) else { return }
@@ -443,7 +443,7 @@ final class InstallCoordinator: ObservableObject {
 		let attempt = _Attempt(activity: activity, viewModel: viewModel, installer: installer)
 		_attempt = attempt
 		
-		// tell the card what each step of the install is called
+		// say what each step of the install is called
 		attempt.cancellables = [
 			viewModel.$status
 				.receive(on: DispatchQueue.main)
@@ -597,13 +597,8 @@ final class InstallCoordinator: ObservableObject {
 			BackgroundAudioManager.shared.stop()
 			#endif
 			center.releaseSignTurn(activity.id)
-			var onOpen: (() -> Void)?
-			if let identifier = snapshot.identifier {
-				onOpen = {
-					InstalledAppTracker.shared.open(identifier: identifier, uuid: snapshot.uuid)
-				}
-			}
-			center.done(activity.id, note: activity.isUpdate ? .localized("Updated") : .localized("Installed"), onOpen: onOpen)
+			UINotificationFeedbackGenerator().notificationOccurred(.success)
+			center.done(activity.id, note: activity.isUpdate ? .localized("Updated") : .localized("Installed"))
 			
 		case .broken(let error):
 			_fail(activity, attempt: attempt, appUUID: snapshot.uuid ?? "", message: error.localizedDescription)

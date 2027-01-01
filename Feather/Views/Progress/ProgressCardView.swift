@@ -7,8 +7,8 @@ import SwiftUI
 import NukeUI
 import NimbleExtensions
 
-/// One small card that follows an app from the moment it starts downloading or
-/// importing until it's signed and installed, no matter how the work started.
+/// A small card for what a row can't say: something went wrong, Kwill needs an answer,
+/// or there's more to know about how it ended. Work that's going well shows on the app.
 /// Hiding it never stops anything; the pill brings it back with one tap.
 struct ProgressCardView: View {
 	@ObservedObject private var _center = AppActivityCenter.shared
@@ -34,19 +34,14 @@ struct ProgressCardView: View {
 
 // MARK: - Card
 
-/// The card itself. Observes the activity so every step shows as it happens.
+/// The card itself
 private struct ProgressCardBody: View {
 	@ObservedObject var activity: AppActivity
 	@ObservedObject private var _center = AppActivityCenter.shared
-	@State private var _isExpanded = false
 	
 	var body: some View {
 		VStack(alignment: .leading, spacing: 8) {
-			if _isCompact {
-				_compactRow
-			} else {
-				_details
-			}
+			_details
 			
 			_queueLine
 		}
@@ -80,71 +75,6 @@ private struct ProgressCardBody: View {
 		)
 	}
 	
-	// MARK: Updates
-	
-	/// Updates stay small until something needs saying, or the card is tapped.
-	private var _isCompact: Bool {
-		guard activity.isUpdate, !activity.updatesKwill, !_isExpanded else { return false }
-		switch activity.stage {
-		case .failed, .needsYou: return false
-		default: return true
-		}
-	}
-	
-	private var _compactRow: some View {
-		HStack(spacing: 12) {
-			ActivityIconView(activity: activity, size: 40)
-			
-			VStack(alignment: .leading, spacing: 2) {
-				Text(verbatim: activity.name)
-					.font(.subheadline.weight(.semibold))
-					.lineLimit(1)
-				Text(verbatim: _compactStatus)
-					.font(.footnote)
-					.foregroundColor(.secondary)
-			}
-			
-			Spacer(minLength: 8)
-			
-			if case .done = activity.stage {
-				if let onOpen = activity.onOpen {
-					Button {
-						onOpen()
-						_center.clear(activity)
-					} label: {
-						Text(.localized("Open"))
-							.font(.footnote.weight(.semibold))
-							.foregroundColor(KwillTheme.onTint)
-					}
-					.buttonStyle(.borderedProminent)
-					.buttonBorderShape(.capsule)
-					.controlSize(.small)
-				} else {
-					Image(systemName: "checkmark.circle.fill")
-						.font(.title2)
-						.foregroundColor(.green)
-				}
-			} else {
-				UpdateRing(activity: activity)
-			}
-		}
-		.contentShape(Rectangle())
-		.onTapGesture {
-			withAnimation { _isExpanded = true }
-		}
-		.accessibilityAction(named: Text(.localized("Show Details"))) {
-			_isExpanded = true
-		}
-	}
-	
-	private var _compactStatus: String {
-		switch activity.stage {
-		case .waiting: .localized("Waiting its turn")
-		case .done(let note): note
-		default: .localized("Updating…")
-		}
-	}
-	
 	@ViewBuilder
 	private var _details: some View {
 		HStack(alignment: .top, spacing: 12) {
@@ -156,21 +86,11 @@ private struct ProgressCardBody: View {
 					.lineLimit(1)
 				
 				_stageLine
-				
-				if !activity.stepsDone.isEmpty {
-					_stepsLine
-				}
 			}
 			
 			Spacer(minLength: 8)
 			
 			_trailingControls
-		}
-		
-		if let progress = activity.progress {
-			ProgressView(value: progress)
-				.progressViewStyle(.linear)
-				.tint(.accentColor)
 		}
 		
 		switch activity.stage {
@@ -180,7 +100,7 @@ private struct ProgressCardBody: View {
 			Text(verbatim: message)
 				.font(.caption)
 				.foregroundColor(.secondary)
-				.lineLimit(3)
+				.lineLimit(6)
 			HStack(spacing: 12) {
 				if activity.onContinue != nil {
 					Button {
@@ -207,39 +127,6 @@ private struct ProgressCardBody: View {
 					VPNHelpButton(onUseServer: _serverSwitch)
 				}
 			}
-		case .downloading:
-			Button {
-				activity.stop?()
-			} label: {
-				Text(.localized("Cancel"))
-					.font(.footnote.weight(.semibold))
-			}
-			.buttonStyle(.bordered)
-			.controlSize(.mini)
-		case .waiting, .installing:
-			if !activity.isCancelling {
-				Button {
-					InstallCoordinator.shared.cancel(activity)
-				} label: {
-					Text(.localized("Cancel"))
-						.font(.footnote.weight(.semibold))
-				}
-				.buttonStyle(.bordered)
-				.controlSize(.mini)
-			}
-		case .done:
-			if let onOpen = activity.onOpen {
-				Button {
-					onOpen()
-					_center.clear(activity)
-				} label: {
-					Text(.localized("Open"))
-						.font(.footnote.weight(.semibold))
-						.foregroundColor(KwillTheme.onTint)
-				}
-				.buttonStyle(.borderedProminent)
-				.controlSize(.mini)
-			}
 		default:
 			EmptyView()
 		}
@@ -256,41 +143,6 @@ private struct ProgressCardBody: View {
 	@ViewBuilder
 	private var _stageLine: some View {
 		switch activity.stage {
-		case .waiting(let position):
-			Label {
-				Text(verbatim: position <= 1
-					? .localized("Waiting its turn")
-					: .localized("Waiting — %lld in line", arguments: position + 1))
-					.font(.footnote.weight(.medium))
-			} icon: {
-				Image(systemName: "clock")
-					.foregroundColor(.secondary)
-			}
-			
-		case .downloading, .preparing, .signing, .installing:
-			HStack(spacing: 6) {
-				if activity.progress == nil {
-					ProgressView()
-						.controlSize(.mini)
-				}
-				Text(verbatim: activity.stepWord)
-					.font(.footnote.weight(.medium))
-				if activity.progress == nil {
-					// ticks once a second so a long step can show it's still moving
-					TimelineView(.periodic(from: .now, by: 1)) { _ in
-						Text(verbatim: Self._elapsed(activity))
-							.font(.caption2)
-							.foregroundColor(.secondary)
-					}
-				}
-			}
-			if let note = activity.progressNote {
-				Text(verbatim: note)
-					.font(.caption2)
-					.foregroundColor(.secondary)
-					.lineLimit(1)
-			}
-			
 		case .needsYou:
 			Label {
 				Text(.localized("Needs You"))
@@ -317,24 +169,10 @@ private struct ProgressCardBody: View {
 				Image(systemName: "exclamationmark.circle.fill")
 					.foregroundColor(.red)
 			}
+			
+		default:
+			EmptyView()
 		}
-	}
-	
-	/// The steps this app has already finished.
-	private var _stepsLine: some View {
-		HStack(spacing: 10) {
-			ForEach(activity.stepsDone, id: \.self) { step in
-				HStack(spacing: 3) {
-					Image(systemName: "checkmark.circle.fill")
-						.font(.caption2)
-						.foregroundColor(.green)
-					Text(verbatim: ProgressCardBody._stepWord(step))
-						.font(.caption2)
-						.foregroundColor(.secondary)
-				}
-			}
-		}
-		.lineLimit(1)
 	}
 	
 	// MARK: Sections
@@ -344,7 +182,7 @@ private struct ProgressCardBody: View {
 			Text(verbatim: message)
 				.font(.caption)
 				.foregroundColor(.secondary)
-				.lineLimit(3)
+				.lineLimit(6)
 			
 			HStack(spacing: 12) {
 				if activity.retry != nil {
@@ -391,10 +229,10 @@ private struct ProgressCardBody: View {
 		}
 	}
 	
-	/// The other apps this one is queued behind or ahead of.
+	/// The other apps that have something to say
 	@ViewBuilder
 	private var _queueLine: some View {
-		let rest = _center.activities.filter { $0.id != activity.id }
+		let rest = _center.needingCard.filter { $0.id != activity.id }
 		if !rest.isEmpty {
 			Button {
 				_center.showNext(after: activity)
@@ -442,32 +280,6 @@ private struct ProgressCardBody: View {
 		.buttonStyle(.plain)
 		.accessibilityLabel(label)
 	}
-	
-	// MARK: Helpers
-	
-	private static func _stepWord(_ step: String) -> String {
-		switch step {
-		case AppActivity.downloadStep: .localized("Downloaded")
-		case AppActivity.prepareStep: .localized("Prepared")
-		case AppActivity.signStep: .localized("Signed")
-		default: step
-		}
-	}
-	
-	private static let _elapsedFormatter: DateComponentsFormatter = {
-		let formatter = DateComponentsFormatter()
-		formatter.allowedUnits = [.hour, .minute, .second]
-		formatter.unitsStyle = .abbreviated
-		formatter.collapsesLargestUnit = true
-		return formatter
-	}()
-	
-	/// How long the current step has been going, for steps that don't have a
-	/// number to show. Still moving means still working.
-	private static func _elapsed(_ activity: AppActivity) -> String {
-		let interval = max(0, Date().timeIntervalSince(activity.stageStartedAt))
-		return _elapsedFormatter.string(from: interval) ?? ""
-	}
 }
 
 // MARK: - Hidden pill
@@ -484,17 +296,11 @@ private struct ProgressPillView: View {
 			HStack(spacing: 8) {
 				ActivityIconView(activity: activity, size: 26)
 				
-				if let progress = activity.progress {
-					ProgressView(value: progress)
-						.progressViewStyle(.linear)
-						.frame(width: 56)
-				} else {
-					Image(systemName: activity.symbolName)
-						.font(.footnote)
-						.foregroundColor(.secondary)
-				}
+				Image(systemName: activity.symbolName)
+					.font(.footnote)
+					.foregroundColor(.secondary)
 				
-				let rest = _center.activities.filter { $0.id != activity.id }
+				let rest = _center.needingCard.filter { $0.id != activity.id }
 				if !rest.isEmpty {
 					Text(verbatim: rest.count == 1
 						? .localized("1 more")

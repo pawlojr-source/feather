@@ -39,7 +39,7 @@ It's an independent, modified version of [Feather](https://github.com/claration/
 ## What Kwill does
 
 - **Signs and installs apps** with your certificate. Autopilot can sign an app as soon as you import it, the same way you signed it last time.
-- **Updates apps with one tap.** Kwill downloads, signs and installs the new version the same way as the one you have, with one ring for the whole update. It can also notify you about new versions.
+- **Updates apps with one tap.** Kwill downloads, signs and installs the new version the same way as the one you have. A ring on the app shows how far along it is. It can also notify you about new versions.
 - **Updates itself.** Kwill is listed in its own Library, where you can update, renew or back it up.
 - **Finds apps** from AltStore sources and GitHub projects that offer an `.ipa`. You can also type a developer's GitHub name and pick from their projects.
 - **Handles certificates.** Link your Apple developer account and Kwill can make certificates and profiles for you, pick the right one for each app, and warn you before one runs out.
@@ -253,7 +253,7 @@ Check your internet connection, then pull down to refresh. If it's still empty, 
 GitHub allows about 60 checks an hour. Wait a little while.
 
 **Something else?**
-When an install fails, tap **Share Log** on the card. In Kwill, go to **Settings > About > Submit Feedback** and include that log. Logs contain the names of your apps, so read one before you share it.
+When an install fails, tap **Share Log** in the message that comes up. In Kwill, go to **Settings > About > Submit Feedback** and include that log. Logs contain the names of your apps, so read one before you share it.
 
 ## What the words mean
 

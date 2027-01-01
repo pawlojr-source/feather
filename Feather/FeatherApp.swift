@@ -219,6 +219,7 @@ struct FeatherApp: App {
 					actions: [
 						UIAlertAction(title: .localized("Download"), style: .default) { _ in
 							_ = DownloadManager.shared.startDownload(from: downloadURL)
+							NotificationCenter.default.post(name: .kwillShowLibrary, object: nil)
 						}
 					]
 				)
@@ -239,6 +240,7 @@ struct FeatherApp: App {
 					return
 				}
 				if isBorrowed { download.borrowedFile = url }
+				NotificationCenter.default.post(name: .kwillShowLibrary, object: nil)
 				try? DownloadManager.shared.importPackage(url: url, dl: download)
 				
 				return

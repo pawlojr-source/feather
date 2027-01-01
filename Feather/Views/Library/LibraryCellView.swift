@@ -39,7 +39,11 @@ struct LibraryCellView: View {
 	@Binding var exportingApp: AnyApp?
 	@Binding var selectedAppUUIDs: Set<String>
 	var isGrid = false
+	/// The large card at the top of the Library
+	var isHero = false
 	
+	@Environment(\.colorScheme) private var _colorScheme
+	@State private var _tint: IconTint?
 	@State private var _isChoosingVersion = false
 	@State private var _isPickingUpdate = false
 	
@@ -59,9 +63,22 @@ struct LibraryCellView: View {
 		return activity
 	}
 	
-	/// An update that's under way, which takes the button's place
-	private var _updateInProgress: AppActivity? {
-		guard let activity = _activity, activity.isUpdate, activity.isWorking else { return nil }
+	/// Work that's under way, which takes the button's place
+	private var _workInProgress: AppActivity? {
+		guard let activity = _activity, activity.isWorking else { return nil }
+		return activity
+	}
+	
+	/// Work that ended well a moment ago
+	private var _finished: AppActivity? {
+		guard
+			_workInProgress == nil,
+			let uuid = app.uuid,
+			let activity = _activityCenter.activity(forAppUUID: uuid),
+			activity.showsCheck
+		else {
+			return nil
+		}
 		return activity
 	}
 	
@@ -79,7 +96,9 @@ struct LibraryCellView: View {
 	// MARK: Body
 	var body: some View {
 		Group {
-			if isGrid {
+			if isHero {
+				_hero
+			} else if isGrid {
 				_tile
 			} else {
 				_row
@@ -101,6 +120,68 @@ struct LibraryCellView: View {
 		}
 	}
 	
+	private var _hero: some View {
+		let update = updateManager.update(for: app)
+		
+		return VStack(alignment: .leading, spacing: 18) {
+			HStack(spacing: 16) {
+				FRAppIconView(app: app, size: 76)
+				VStack(alignment: .leading, spacing: 3) {
+					Text(.localized("Update Ready"))
+						.font(.footnote.weight(.semibold))
+						.foregroundColor(.secondary)
+					Text(verbatim: app.name ?? .localized("Unknown"))
+						.font(.title2.bold())
+						.lineLimit(1)
+					Text(verbatim: [app.version, update?.remoteVersion].compactMap { $0 }.joined(separator: " → "))
+						.font(.subheadline)
+						.foregroundColor(.secondary)
+						.lineLimit(1)
+				}
+				Spacer(minLength: 0)
+			}
+			Group {
+				if let activity = _workInProgress {
+					HeroProgressView(activity: activity)
+				} else {
+					Button {
+						_primaryAction()
+					} label: {
+						Text(.localized("Update"))
+							.font(.headline)
+							.foregroundColor(KwillTheme.onTint)
+							.frame(maxWidth: .infinity, maxHeight: .infinity)
+							.background(Capsule().fill(Color.accentColor))
+							.opacity(_wifi.blocksInstalls ? 0.35 : 1)
+					}
+					.buttonStyle(.borderless)
+					.disabled(_isUpdating || _wifi.blocksInstalls)
+				}
+			}
+			.frame(height: 48)
+		}
+		.padding(20)
+		.background(
+			RoundedRectangle(cornerRadius: 28, style: .continuous)
+				.fill((_tint ?? .gray).card(_colorScheme))
+		)
+		.animation(.default, value: _tint)
+		.contentShape(RoundedRectangle(cornerRadius: 28, style: .continuous))
+		.contextMenu { _menu }
+		.task(id: app.uuid) {
+			_tint = await IconTint.of(app)
+		}
+	}
+	
+	@ViewBuilder
+	private var _menu: some View {
+		_contextActions(for: app)
+		Divider()
+		_contextActionsExtra(for: app)
+		Divider()
+		_actions(for: app, isMenu: true)
+	}
+	
 	private var _tile: some View {
 		let isEditing = editMode?.wrappedValue == .active
 		
@@ -118,10 +199,21 @@ struct LibraryCellView: View {
 							.offset(x: -5, y: -5)
 					}
 				}
-				.opacity(_isUpdating ? 0.4 : 1)
-			Text(verbatim: app.name ?? .localized("Unknown"))
-				.font(.caption)
-				.lineLimit(1)
+				.opacity(_workInProgress == nil && _finished == nil ? 1 : 0.35)
+				.overlay {
+					if let activity = _workInProgress {
+						UpdateRing(activity: activity)
+					} else if _finished != nil {
+						DoneCheck()
+					}
+				}
+			if let activity = _workInProgress {
+				TileStepView(activity: activity)
+			} else {
+				Text(verbatim: app.name ?? .localized("Unknown"))
+					.font(.caption)
+					.lineLimit(1)
+			}
 		}
 		.frame(maxWidth: .infinity)
 		.contentShape(Rectangle())
@@ -132,11 +224,7 @@ struct LibraryCellView: View {
 		.accessibilityAddTraits(isEditing && _isSelected ? [.isButton, .isSelected] : .isButton)
 		.contextMenu {
 			if !isEditing {
-				_contextActions(for: app)
-				Divider()
-				_contextActionsExtra(for: app)
-				Divider()
-				_actions(for: app, isMenu: true)
+				_menu
 			}
 		}
 	}
@@ -185,7 +273,7 @@ struct LibraryCellView: View {
 			// Autopilot is already on it; opening the signing screen would sign twice
 			UIAlertController.showAlertWithOk(
 				title: .localized("Already Signing This App"),
-				message: .localized("Kwill is signing this app right now. Watch for it on the card at the bottom of the screen.")
+				message: .localized("Kwill is signing this app right now.")
 			)
 			return
 		}
@@ -254,8 +342,8 @@ struct LibraryCellView: View {
 			
 			_appIcon(for: app)
 			
-			if let activity = _activity {
-				ActivityRowTitleView(activity: activity, title: app.name ?? .localized("Unknown"))
+			if let activity = _workInProgress ?? _finished {
+				ActivityTitleView(activity: activity, title: app.name ?? .localized("Unknown"))
 			} else {
 				NBTitleWithSubtitleView(
 					title: app.name ?? .localized("Unknown"),
@@ -296,11 +384,7 @@ struct LibraryCellView: View {
 		}
 		.contextMenu {
 			if !isEditing {
-				_contextActions(for: app)
-				Divider()
-				_contextActionsExtra(for: app)
-				Divider()
-				_actions(for: app, isMenu: true)
+				_menu
 			}
 		}
 	}
@@ -321,11 +405,13 @@ struct LibraryCellView: View {
 
 // MARK: - Extension: View
 extension LibraryCellView {
-	/// Work in progress, or what went wrong with it
+	/// Work that stopped because of a problem or a question
 	private var _badgeActivity: AppActivity? {
 		guard let uuid = app.uuid, let activity = _activityCenter.activity(forAppUUID: uuid) else { return nil }
-		if case .done = activity.stage { return nil }
-		return activity
+		switch activity.stage {
+		case .failed, .needsYou: return activity
+		default: return nil
+		}
 	}
 	
 	private func _appIcon(for app: AppInfoPresentable) -> some View {
@@ -333,7 +419,7 @@ extension LibraryCellView {
 			.overlay(alignment: .topTrailing) {
 				if let activity = _badgeActivity {
 					ActivityBadgeView(activity: activity)
-				} else if updateManager.update(for: app) != nil {
+				} else if updateManager.update(for: app) != nil, _workInProgress == nil {
 					Image(systemName: "arrow.down.circle.fill")
 						.font(.system(size: 18, weight: .semibold))
 						.symbolRenderingMode(.palette)
@@ -440,8 +526,10 @@ extension LibraryCellView {
 	@ViewBuilder
 	private func _buttonActions(for app: AppInfoPresentable) -> some View {
 		Group {
-			if let activity = _updateInProgress {
+			if let activity = _workInProgress {
 				UpdateRing(activity: activity)
+			} else if _finished != nil {
+				DoneCheck()
 			} else if let update = updateManager.update(for: app) {
 				Button {
 					_updater.start(update, for: app)
@@ -522,63 +610,50 @@ extension LibraryCellView {
 
 // MARK: - Work in progress
 
-/// A small badge for the work in progress, so the cell never hides it.
-/// Observes the activity so it keeps up with every step.
+/// A small badge for work that stopped, so the cell never hides it
 private struct ActivityBadgeView: View {
 	@ObservedObject var activity: AppActivity
 	
+	private var _isFailed: Bool {
+		if case .failed = activity.stage { return true }
+		return false
+	}
+	
 	var body: some View {
-		if case .done = activity.stage {
-			EmptyView()
-		} else {
-			switch activity.stage {
-			case .failed:
-				Image(systemName: "exclamationmark.circle.fill")
-					.font(.system(size: 14, weight: .semibold))
-					.symbolRenderingMode(.palette)
-					.foregroundStyle(.white, .red)
-					.background(Circle().fill(Color(.systemBackground)).frame(width: 20, height: 20))
-					.offset(x: 5, y: -5)
-					.accessibilityLabel(.localized("Failed"))
-			case .needsYou:
-				Image(systemName: "hand.raised.fill")
-					.font(.system(size: 12, weight: .semibold))
-					.symbolRenderingMode(.palette)
-					.foregroundStyle(.white, .orange)
-					.background(Circle().fill(Color(.systemBackground)).frame(width: 20, height: 20))
-					.offset(x: 5, y: -5)
-					.accessibilityLabel(.localized("Needs You"))
-			default:
-				ZStack {
-					Circle()
-						.fill(Color(.systemBackground))
-						.frame(width: 20, height: 20)
-					if let progress = activity.progress {
-						Circle()
-							.trim(from: 0, to: max(0.03, min(1, progress)))
-							.stroke(Color.accentColor, style: StrokeStyle(lineWidth: 2, lineCap: .round))
-							.rotationEffect(.degrees(-90))
-							.frame(width: 13, height: 13)
-					} else {
-						Image(systemName: activity.symbolName)
-							.font(.system(size: 9, weight: .semibold))
-							.foregroundColor(.accentColor)
-					}
-				}
-				.offset(x: 5, y: -5)
-				.accessibilityLabel(.localized(activity.stepWord))
-			}
+		Image(systemName: _isFailed ? "exclamationmark.circle.fill" : "hand.raised.fill")
+			.font(.system(size: _isFailed ? 14 : 12, weight: .semibold))
+			.symbolRenderingMode(.palette)
+			.foregroundStyle(.white, _isFailed ? Color.red : Color.orange)
+			.background(Circle().fill(Color(.systemBackground)).frame(width: 20, height: 20))
+			.offset(x: 5, y: -5)
+			.accessibilityLabel(Text(verbatim: activity.stepWord))
+	}
+}
+
+/// The step and the ring, where the large card's button was
+private struct HeroProgressView: View {
+	@ObservedObject var activity: AppActivity
+	
+	var body: some View {
+		HStack(spacing: 12) {
+			Text(verbatim: activity.statusText)
+				.font(.subheadline.weight(.medium))
+				.monospacedDigit()
+				.lineLimit(2)
+				.frame(maxWidth: .infinity, alignment: .leading)
+			UpdateRing(activity: activity, size: 36)
 		}
 	}
 }
 
-/// The Library row's title while Kwill is working on the app, with the step
-/// in place of the version.
-private struct ActivityRowTitleView: View {
+/// The step under an icon in the grid
+private struct TileStepView: View {
 	@ObservedObject var activity: AppActivity
-	let title: String
 	
 	var body: some View {
-		NBTitleWithSubtitleView(title: title, subtitle: activity.stepWord, linelimit: 0)
+		Text(verbatim: activity.stepWord)
+			.font(.caption)
+			.foregroundColor(.secondary)
+			.lineLimit(1)
 	}
 }

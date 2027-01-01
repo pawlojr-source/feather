@@ -8,10 +8,11 @@ import Combine
 import NimbleExtensions
 
 /// One app Kwill is working on, from the moment it starts downloading or importing
-/// until it is signed and installed, or gives up. The progress card draws from this.
+/// until it is signed and installed, or gives up. Its row shows a ring for this, and the
+/// card only comes up when it needs the person.
 @MainActor
 final class AppActivity: ObservableObject, Identifiable {
-	/// Where the app is right now, in words the card can show as they are.
+	/// Where the app is right now, in words that can be shown as they are.
 	enum Stage: Equatable {
 		/// Waiting for another app to finish signing or installing
 		case waiting(position: Int)
@@ -27,7 +28,7 @@ final class AppActivity: ObservableObject, Identifiable {
 		case failed(String)
 	}
 	
-	/// Steps the card can tick off, in the order they happen
+	/// Steps the ring counts, in the order they happen
 	static let downloadStep = "downloaded"
 	static let prepareStep = "prepared"
 	static let signStep = "signed"
@@ -60,8 +61,6 @@ final class AppActivity: ObservableObject, Identifiable {
 	var retry: (() -> Void)?
 	/// What Continue does while the app needs the person
 	var onContinue: (() -> Void)?
-	/// Opens the app, offered once it's installed
-	var onOpen: (() -> Void)?
 	/// Cancel was tapped, but the current step has to finish first
 	@Published var isCancelling = false
 	/// This is Kwill replacing itself, so nothing else can be used meanwhile
@@ -72,7 +71,7 @@ final class AppActivity: ObservableObject, Identifiable {
 	@Published var secondary: (title: String, action: () -> Void)?
 	/// It's waiting for a VPN, so the card offers help with that
 	@Published var needsVPN = false
-	/// A newer version of an app that's already here, which gets a smaller card
+	/// A newer version of an app that's already here
 	@Published var isUpdate = false
 	/// Kwill itself, from picking the file on
 	var isKwill = false
@@ -108,6 +107,42 @@ final class AppActivity: ObservableObject, Identifiable {
 	var isWorking: Bool {
 		if case .needsYou = stage { return false }
 		return !isSettled
+	}
+	
+	/// It has something to say that a row can't: a problem, a question, or a longer ending
+	var needsCard: Bool {
+		switch stage {
+		case .needsYou, .failed: true
+		case .done(let note): note.count > Self.shortNote
+		default: false
+		}
+	}
+	
+	/// It just ended well, and a checkmark says enough
+	var showsCheck: Bool {
+		if case .done = stage { return !needsCard }
+		return false
+	}
+	
+	/// What fits under an app's name as it is
+	fileprivate static let shortNote = 20
+	
+	/// The step, as it reads under the app's name
+	var statusText: String {
+		switch stage {
+		case .waiting(let position):
+			return position <= 1
+				? .localized("Waiting its turn")
+				: .localized("Waiting — %lld in line", arguments: position + 1)
+		case .downloading:
+			return progressNote.map { "\(stepWord) · \($0)" } ?? stepWord
+		case .installing:
+			return progressNote ?? stepWord
+		case .done(let note):
+			return needsCard ? stepWord : note
+		default:
+			return stepWord
+		}
 	}
 	
 	/// The step in one word, for badges and lists
@@ -151,8 +186,10 @@ final class AppActivity: ObservableObject, Identifiable {
 	func overallProgress(at date: Date) -> Double {
 		if case .done = stage { return 1 }
 		let isDownloaded = stepsDone.contains(Self.downloadStep)
-		let signingStart = isDownloaded ? 0.6 : 0.3
-		let installingStart = isDownloaded ? 0.75 : 0.55
+		let isPrepared = isDownloaded || stepsDone.contains(Self.prepareStep)
+		// it starts at zero, whichever step comes first
+		let signingStart = isDownloaded ? 0.6 : (isPrepared ? 0.3 : 0)
+		let installingStart = isDownloaded ? 0.75 : (stepsDone.contains(Self.signStep) ? 0.55 : signingStart)
 		let range: (from: Double, to: Double)
 		switch stage {
 		case .downloading: range = (0, 0.5)
@@ -167,8 +204,8 @@ final class AppActivity: ObservableObject, Identifiable {
 		return _peak
 	}
 	
-	/// Ends it, while that's still simple. Signing can't be interrupted, and once iOS is
-	/// installing it's out of Kwill's hands.
+	/// Ends it, when that's possible. Signing can't be interrupted, and neither can Kwill
+	/// replacing itself.
 	var stop: (() -> Void)? {
 		switch stage {
 		case .downloading:
@@ -179,7 +216,8 @@ final class AppActivity: ObservableObject, Identifiable {
 					AppActivityCenter.shared.remove(id)
 				}
 			}
-		case .waiting:
+		case .waiting, .installing:
+			guard !isCancelling, !updatesKwill else { return nil }
 			return { [weak self] in
 				if let self { InstallCoordinator.shared.cancel(self) }
 			}
@@ -188,20 +226,20 @@ final class AppActivity: ObservableObject, Identifiable {
 		}
 	}
 	
-	/// Marks a step as finished so the card can show what's done.
+	/// Marks a step as finished so the ring knows how far along it is.
 	func complete(_ step: String) {
 		guard !stepsDone.contains(step) else { return }
 		stepsDone.append(step)
 	}
 	
-	/// Notes that the step moved forward, so the card can tell working from stuck.
+	/// Notes that the step moved forward, which tells working from stuck.
 	func moved() {
 		lastMovement = Date()
 	}
 }
 
 /// The single place that knows what Kwill is doing to which app.
-/// The card shows the front activity; anything else waits its turn.
+/// Rows show their own work; the card shows the front activity that needs the person.
 @MainActor
 final class AppActivityCenter: ObservableObject {
 	static let shared = AppActivityCenter()
@@ -219,16 +257,41 @@ final class AppActivityCenter: ObservableObject {
 	
 	// MARK: Lookup
 	
-	/// What the card should show: the activity the user picked, else the one
-	/// still working, else the last one that stopped.
+	/// Everything that has something to say, in the order it started
+	var needingCard: [AppActivity] {
+		activities.filter(\.needsCard)
+	}
+	
+	/// Apps on their way in that don't have a row in the Library yet
+	/// - Parameter forTV: Whether they were brought in from the TV tab
+	func incoming(forTV: Bool) -> [AppActivity] {
+		activities.filter { activity in
+			guard
+				activity.isWorking,
+				!activity.isKwill,
+				activity.id.hasPrefix(Self.tvPrefix) == forTV
+			else {
+				return false
+			}
+			guard let uuid = activity.appUUID else { return true }
+			return Storage.shared.getLibraryApp(uuid) == nil
+		}
+	}
+	
+	/// How the TV tab's imports are told apart
+	static let tvPrefix = "FeatherManualDownload_TV_"
+	
+	/// What the card should show: the activity the user picked, else the first
+	/// one that needs them.
 	var frontActivity: AppActivity? {
+		let waiting = needingCard
 		if
 			let pinnedID,
-			let pinned = activities.first(where: { $0.id == pinnedID })
+			let pinned = waiting.first(where: { $0.id == pinnedID })
 		{
 			return pinned
 		}
-		return activities.first(where: { !$0.isSettled }) ?? activities.first
+		return waiting.first
 	}
 	
 	func activity(for id: String) -> AppActivity? {
@@ -359,6 +422,8 @@ final class AppActivityCenter: ObservableObject {
 	/// card shows; until then it stays on Preparing.
 	func imported(id: String, importedUUID: String) {
 		guard let activity = activity(for: id), !activity.isSettled else { return }
+		// it has a row of its own from here
+		objectWillChange.send()
 		activity.complete(AppActivity.prepareStep)
 		activity.appUUID = importedUUID
 		if let imported = Storage.shared.getImported(importedUUID) {
@@ -443,23 +508,21 @@ final class AppActivityCenter: ObservableObject {
 	
 	// MARK: Endings
 	
-	/// The app reached the end of its story in good shape. The card clears
-	/// itself a moment later. A longer note stays up long enough to read.
-	func done(_ id: String, note: String, onOpen: (() -> Void)? = nil) {
+	/// The app reached the end of its story in good shape. It clears itself a
+	/// moment later. A longer note stays up long enough to read.
+	func done(_ id: String, note: String) {
 		guard let activity = activity(for: id) else { return }
 		guard !activity.isSettled else { return }
 		// Library rows and the card's choice of app depend on what's still working
 		objectWillChange.send()
-		activity.onOpen = onOpen
 		activity.stage = .done(note)
 		activity.progress = nil
 		activity.progressNote = nil
 		activity.log.note(note)
 		
-		let isShort = note.count <= 20
+		let isShort = note.count <= AppActivity.shortNote
 		Task { @MainActor in
-			// an update's card is where people look for Open
-			try? await Task.sleep(nanoseconds: isShort && !activity.isUpdate ? 1_500_000_000 : 4_000_000_000)
+			try? await Task.sleep(nanoseconds: isShort ? 1_800_000_000 : 5_000_000_000)
 			guard case .done = activity.stage else { return }
 			self._remove(activity)
 		}
@@ -542,12 +605,13 @@ final class AppActivityCenter: ObservableObject {
 		isCardHidden = false
 	}
 	
-	/// Moves to the next activity, so every waiting or failed card can be seen.
+	/// Moves to the next one, so every question and problem can be seen.
 	func showNext(after activity: AppActivity) {
-		if let index = activities.firstIndex(where: { $0 === activity }) {
-			pinnedID = activities[(index + 1) % activities.count].id
+		let waiting = needingCard
+		if let index = waiting.firstIndex(where: { $0 === activity }) {
+			pinnedID = waiting[(index + 1) % waiting.count].id
 		} else {
-			pinnedID = activities.first?.id
+			pinnedID = waiting.first?.id
 		}
 	}
 	
@@ -559,8 +623,8 @@ final class AppActivityCenter: ObservableObject {
 		if pinnedID == activity.id {
 			pinnedID = nil
 		}
-		if activities.isEmpty {
-			// hiding lasts as long as the work it was meant for
+		if needingCard.isEmpty {
+			// hiding lasts as long as the problem it was meant for
 			isCardHidden = false
 		}
 		if let waiting = _turnWaiters.firstIndex(where: { $0.id == activity.id }) {

@@ -20,5 +20,8 @@ struct TabbarView: View {
 					.tag(tab)
 			}
 		}
+		.onReceive(NotificationCenter.default.publisher(for: .kwillShowLibrary)) { _ in
+			selectedTab = .library
+		}
 	}
 }

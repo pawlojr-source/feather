@@ -11,6 +11,7 @@ import SwiftUI
 /// Apps inside Kwill Lite, and the ones waiting to be installed
 struct LiteLibraryView: View {
 	@ObservedObject private var _apps = LiteApps.shared
+	@ObservedObject private var _center = AppActivityCenter.shared
 	@State private var _isPicking = false
 	@State private var _isPreparing = false
 	@State private var _searchText = ""
@@ -36,6 +37,12 @@ struct LiteLibraryView: View {
 	var body: some View {
 		NBNavigationView(.localized("Library")) {
 			List {
+				let incoming = _center.incoming(forTV: false)
+				if !incoming.isEmpty {
+					Section {
+						ForEach(incoming) { IncomingRowView(activity: $0) }
+					}
+				}
 				if !_waiting.isEmpty {
 					Section(String.localized("Ready to Install")) {
 						ForEach(_waiting, id: \.uuid) { app in
@@ -50,7 +57,7 @@ struct LiteLibraryView: View {
 						}
 					}
 				}
-				if _waiting.isEmpty, _installed.isEmpty {
+				if _waiting.isEmpty, _installed.isEmpty, incoming.isEmpty {
 					Section {
 						Text(verbatim: _searchText.isEmpty
 							? .localized("Tap + to import an app, or find one in Sources.")

@@ -8,6 +8,11 @@
 import SwiftUI
 import NimbleViews
 
+extension Notification.Name {
+	/// Something was opened from outside Kwill, and the Library shows how it's going
+	static let kwillShowLibrary = Notification.Name("Kwill.showLibrary")
+}
+
 enum TabEnum: String, CaseIterable, Hashable {
 	case sources
 	case library

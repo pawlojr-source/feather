@@ -30,6 +30,9 @@ struct LiteRootView: View {
 			_reportInstall()
 			_setup.startIfNew()
 		}
+		.onReceive(NotificationCenter.default.publisher(for: .kwillShowLibrary)) { _ in
+			_tab = TabEnum.library.rawValue
+		}
 		.fullScreenCover(isPresented: $_setup.isPresented) {
 			LiteSetupView()
 		}

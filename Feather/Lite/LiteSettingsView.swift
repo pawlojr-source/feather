@@ -22,6 +22,7 @@ struct LiteSettingsView: View {
 						LiteHost.open(.sideStore)
 					} label: {
 						Label(.localized("Renew in SideStore"), systemImage: "arrow.clockwise")
+							.tileLabel(.green)
 					}
 					NavigationLink {
 						ScrollView {
@@ -29,7 +30,8 @@ struct LiteSettingsView: View {
 						}
 						.navigationTitle(String.localized("WireGuard"))
 					} label: {
-						Label(.localized("Set Up WireGuard"), systemImage: "checkmark.shield")
+						Label(.localized("Set Up WireGuard"), systemImage: "checkmark.shield.fill")
+							.tileLabel(.blue)
 					}
 				} footer: {
 					Text(.localized("Turn on WireGuard or LocalDevVPN first, then refresh Kwill Lite in SideStore. Close Kwill Lite and open it again to come back."))
@@ -37,17 +39,20 @@ struct LiteSettingsView: View {
 				
 				Section {
 					NavigationLink(destination: AppearanceView()) {
-						Label(.localized("Appearance"), systemImage: "paintbrush")
+						Label(.localized("Appearance"), systemImage: "paintbrush.fill")
+							.tileLabel(.pink)
 					}
 					Button {
 						SetupState.shared.start()
 					} label: {
 						Label(.localized("Run Setup"), systemImage: "sparkles")
+							.tileLabel(.orange)
 					}
 					Button {
 						LiteHost.open(.liveContainer)
 					} label: {
-						Label(.localized("Open LiveContainer"), systemImage: "shippingbox")
+						Label(.localized("Open LiveContainer"), systemImage: "shippingbox.fill")
+							.tileLabel(.indigo)
 					}
 				} footer: {
 					Text(.localized("LiveContainer has settings for apps that don't work right."))
@@ -57,7 +62,8 @@ struct LiteSettingsView: View {
 					BackupInfoRow(title: .localized("Version"), value: LiteHost.version)
 					if let url = Self._source {
 						Link(destination: url) {
-							Label(.localized("Source Code"), systemImage: "safari")
+							Label(.localized("Source Code"), systemImage: "safari.fill")
+								.tileLabel(.gray)
 						}
 					}
 				} footer: {

@@ -19,18 +19,14 @@ struct SettingsView: View {
 	}
 	
 	@ViewBuilder
-	private func _iconRow(title: String, systemImage: String, fix: KwillReadinessIssue.Fix) -> some View {
+	private func _iconRow(title: String, systemImage: String, color: Color, fix: KwillReadinessIssue.Fix) -> some View {
 		let broken = _readiness.issues.contains(where: { $0.fix == fix })
 		Label {
 			Text(verbatim: title)
 		} icon: {
-			if broken {
-				Image(systemName: "exclamationmark.triangle.fill")
-					.foregroundColor(.red)
-			} else {
-				Image(systemName: systemImage)
-			}
+			Image(systemName: broken ? "exclamationmark.triangle.fill" : systemImage)
 		}
+		.tileLabel(broken ? .red : color)
 	}
 	
 	@ViewBuilder
@@ -47,6 +43,7 @@ struct SettingsView: View {
 		} icon: {
 			Image(systemName: "signature")
 		}
+		.tileLabel(.indigo)
 	}
 
 	// MARK: Body
@@ -57,21 +54,24 @@ struct SettingsView: View {
 					NavigationLink(destination: InstallationView()) {
 						_iconRow(
 							title: .localized("Installation"),
-							systemImage: "arrow.down.circle",
+							systemImage: "arrow.down",
+							color: .blue,
 							fix: .installation
 						)
 					}
 					NavigationLink(destination: CertificatesView()) {
 						_iconRow(
 							title: .localized("Certificates"),
-							systemImage: "checkmark.seal",
+							systemImage: "checkmark.seal.fill",
+							color: .green,
 							fix: .certificates
 						)
 					}
 					NavigationLink(destination: DeveloperAccountView()) {
 						_iconRow(
 							title: String.localized("Developer Account"),
-							systemImage: "person.badge.key",
+							systemImage: "person.badge.key.fill",
+							color: .teal,
 							fix: .developerAccount
 						)
 					}
@@ -84,27 +84,33 @@ struct SettingsView: View {
 				
 				NBSection(.localized("Library")) {
 					Toggle(isOn: $_protectsInstalled) {
-						Label(.localized("Protect Installed Apps"), systemImage: "lock.shield")
+						Label(.localized("Protect Installed Apps"), systemImage: "lock.shield.fill")
+							.tileLabel(.blue)
 					}
 					UpdateNotificationToggle()
+						.tileLabel(.red)
 				} footer: {
 					Text(.localized("Protected apps can't be deleted from Kwill while they're installed. iOS decides when Kwill looks for updates, about once a day, and not if you swipe Kwill closed."))
 				}
 				
 				NBSection(.localized("Misc")) {
 					NavigationLink(destination: AppearanceView()) {
-						Label(.localized("Appearance"), systemImage: "paintbrush")
+						Label(.localized("Appearance"), systemImage: "paintbrush.fill")
+							.tileLabel(.pink)
 					}
 					NavigationLink(destination: BackupRestoreView()) {
-						Label(.localized("Backup & Restore"), systemImage: "externaldrive")
+						Label(.localized("Backup & Restore"), systemImage: "externaldrive.fill")
+							.tileLabel(.gray)
 					}
 					Button {
 						SetupState.shared.start()
 					} label: {
 						Label(.localized("Run Setup"), systemImage: "sparkles")
+							.tileLabel(.orange)
 					}
 					NavigationLink(destination: ResetView()) {
-						Label(.localized("Reset"), systemImage: "trash")
+						Label(.localized("Reset"), systemImage: "trash.fill")
+							.tileLabel(.red)
 					}
 				}
 				
@@ -113,13 +119,12 @@ struct SettingsView: View {
 						Label {
 							Text(verbatim: .localized("About %@", arguments: Bundle.main.name))
 						} icon: {
-							// tinted like the symbols around it
 							Image("Glyph")
 								.resizable()
 								.scaledToFit()
-								.frame(width: 23, height: 23)
-								.foregroundColor(.accentColor)
+								.frame(width: 20, height: 20)
 						}
+						.tileLabel(Color(.darkGray))
 					}
 				}
 				
