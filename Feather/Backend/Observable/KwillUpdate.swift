@@ -38,14 +38,16 @@ enum KwillUpdate {
 		return certificate == nil ? .certificate : nil
 	}
 	
+	/// What the running copy was signed with
+	private static let _ownProfile = Bundle.main.url(forResource: "embedded", withExtension: "mobileprovision")
+		.flatMap { CertificateReader($0).decoded }
+	
+	/// When the running copy stops opening
+	static var expiration: Date? { _ownProfile?.ExpirationDate }
+	
 	/// iOS only installs over an app from the same team, and Kwill's saved keys need it too.
 	static var certificate: CertificatePair? {
-		guard
-			let own = Bundle.main.url(forResource: "embedded", withExtension: "mobileprovision")
-				.flatMap({ CertificateReader($0).decoded })
-		else {
-			return nil
-		}
+		guard let own = _ownProfile else { return nil }
 		let certificates = Storage.shared.getAllCertificates().filter {
 			Storage.shared.getProvisionFileDecoded(for: $0)?.TeamIdentifier == own.TeamIdentifier
 		}
@@ -81,6 +83,24 @@ enum KwillUpdate {
 			throw Failure.noApp
 		}
 		return app
+	}
+	
+	/// Packs the running copy back into an .ipa, so it can be signed again without a file.
+	nonisolated static func packRunningCopy() throws -> URL {
+		let manager = FileManager.default
+		// finished imports are cleaned out of this folder
+		let folder = manager.temporaryDirectory
+			.appendingPathComponent("FeatherDownloads", isDirectory: true)
+			.appendingPathComponent(UUID().uuidString, isDirectory: true)
+		let payload = folder.appendingPathComponent("Payload", isDirectory: true)
+		try manager.createDirectory(at: payload, withIntermediateDirectories: true)
+		try manager.copyItem(at: Bundle.main.bundleURL, to: payload.appendingPathComponent(Bundle.main.bundleURL.lastPathComponent))
+		let zip = folder.appendingPathComponent("Kwill.zip")
+		try Zip.zipFiles(paths: [payload], zipFilePath: zip, password: nil, compression: .NoCompression, progress: nil)
+		try? manager.removeItem(at: payload)
+		let ipa = folder.appendingPathComponent("Kwill.ipa")
+		try manager.moveItem(at: zip, to: ipa)
+		return ipa
 	}
 	
 	/// The build inside, or nil when the app isn't Kwill
@@ -119,16 +139,20 @@ enum KwillUpdate {
 	private static var _runningCopy: Signed? {
 		Storage.shared.getAllSigned().first { copy in
 			guard let uuid = copy.uuid else { return false }
-			return _isRunning(uuid)
+			return isRunning(uuid)
 		}
 	}
 	
 	/// Every signed copy carries its own mark, so this is right even for the same version.
-	private static func _isRunning(_ uuid: String) -> Bool {
-		let marks = Bundle.main.infoDictionary?["UTExportedTypeDeclarations"] as? [[String: Any]] ?? []
-		let mark = InstalledAppTracker.typeIdentifier(for: uuid)
-		return marks.contains { $0["UTTypeIdentifier"] as? String == mark }
+	static func isRunning(_ uuid: String?) -> Bool {
+		guard let uuid else { return false }
+		return _marks.contains(InstalledAppTracker.typeIdentifier(for: uuid))
 	}
+	
+	private static let _marks: Set<String> = {
+		let types = Bundle.main.infoDictionary?["UTExportedTypeDeclarations"] as? [[String: Any]] ?? []
+		return Set(types.compactMap { $0["UTTypeIdentifier"] as? String })
+	}()
 	
 	static func willInstall(uuid: String?) {
 		guard let uuid, let data = try? JSONEncoder().encode(Pending(uuid: uuid, from: fullVersion)) else { return }
@@ -152,7 +176,7 @@ enum KwillUpdate {
 		defaults.set(build, forKey: _lastBuildKey)
 		
 		let isUpdated: Bool
-		if let pending, _isRunning(pending.uuid) {
+		if let pending, isRunning(pending.uuid) {
 			isUpdated = true
 		} else if let lastBuild {
 			// also catches one that was installed some other way

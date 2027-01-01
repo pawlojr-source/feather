@@ -603,7 +603,7 @@ final class InstallCoordinator: ObservableObject {
 					InstalledAppTracker.shared.open(identifier: identifier, uuid: snapshot.uuid)
 				}
 			}
-			center.done(activity.id, note: .localized("Installed"), onOpen: onOpen)
+			center.done(activity.id, note: activity.isUpdate ? .localized("Updated") : .localized("Installed"), onOpen: onOpen)
 			
 		case .broken(let error):
 			_fail(activity, attempt: attempt, appUUID: snapshot.uuid ?? "", message: error.localizedDescription)

@@ -12,6 +12,8 @@ import UIKit
 // MARK: - View
 struct SettingsView: View {
 	@ObservedObject private var _readiness = KwillReadiness.shared
+	@AppStorage(AppProtection.key) private var _protectsInstalled = true
+	@AppStorage(UpdateNotifier.enabledKey) private var _notifiesUpdates = false
 		
 	private var _signingIssue: KwillReadinessIssue? {
 		_readiness.issues.first(where: { $0.kind == .signing })
@@ -81,6 +83,20 @@ struct SettingsView: View {
 					.disabledAppearance(_signingIssue != nil)
 				}
 				
+				NBSection(.localized("Library")) {
+					Toggle(isOn: $_protectsInstalled) {
+						Label(.localized("Protect Installed Apps"), systemImage: "lock.shield")
+					}
+					Toggle(isOn: $_notifiesUpdates) {
+						Label(.localized("Update Notifications"), systemImage: "bell.badge")
+					}
+					.onChange(of: _notifiesUpdates) { isOn in
+						_setNotifications(isOn)
+					}
+				} footer: {
+					Text(.localized("Protected apps can't be deleted from Kwill while they're installed. iOS decides when Kwill looks for updates, about once a day, and not if you swipe Kwill closed."))
+				}
+				
 				NBSection(.localized("Misc")) {
 					NavigationLink(destination: AppearanceView()) {
 						Label(.localized("Appearance"), systemImage: "paintbrush")
@@ -106,9 +122,6 @@ struct SettingsView: View {
 								.foregroundColor(.accentColor)
 						}
 					}
-					NavigationLink(destination: KwillUpdateView()) {
-						Label(.localized("Update Kwill"), systemImage: "arrow.down.app")
-					}
 				}
 				
 				_attribution()
@@ -119,6 +132,16 @@ struct SettingsView: View {
 
 // MARK: - View extension
 extension SettingsView {
+	private func _setNotifications(_ isOn: Bool) {
+		Task { @MainActor in
+			if isOn, !(await UpdateNotifier.turnOn()) {
+				_notifiesUpdates = false
+				return
+			}
+			UpdateNotifier.schedule()
+		}
+	}
+	
 	/// Kwill is a fork, so say so and link to the original
 	private func _attribution() -> some View {
 		Section {

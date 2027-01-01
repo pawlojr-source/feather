@@ -60,6 +60,12 @@ struct AboutView: View {
 					}
 					.font(.footnote)
 					.foregroundStyle(.secondary)
+					
+					if let date = KwillUpdate.lastUpdated {
+						Text(verbatim: .localized("Updated %@", arguments: date.formatted(date: .abbreviated, time: .omitted)))
+							.font(.footnote)
+							.foregroundStyle(.secondary)
+					}
 				}
 			}
 			.frame(maxWidth: .infinity)

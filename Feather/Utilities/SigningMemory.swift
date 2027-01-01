@@ -76,6 +76,17 @@ struct SigningMemory {
 		)
 	}
 	
+	/// The identifier an app was given the last time it was signed from this original
+	static func signedIdentifier(for original: String) -> String? {
+		guard
+			let data = try? Data(contentsOf: _folder(for: original, signed: false).appendingPathComponent("entry.json")),
+			let entry = try? JSONDecoder().decode(Entry.self, from: data)
+		else {
+			return nil
+		}
+		return Options.decode(entry.options)?.appIdentifier
+	}
+	
 	// MARK: Saving
 	
 	func save(identifier: String?, isSigned: Bool) {

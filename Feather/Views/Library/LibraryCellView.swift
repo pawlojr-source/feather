@@ -41,6 +41,7 @@ struct LibraryCellView: View {
 	var isGrid = false
 	
 	@State private var _isChoosingVersion = false
+	@State private var _isPickingUpdate = false
 	
 	// MARK: Selections
 	private var _isSelected: Bool {
@@ -52,8 +53,15 @@ struct LibraryCellView: View {
 	private var _activity: AppActivity? {
 		guard let uuid = app.uuid else { return nil }
 		guard let activity = _activityCenter.activity(forAppUUID: uuid), !activity.isSettled else {
-			return nil
+			// its next version may be on the way in
+			return _updater.incomingActivity(for: uuid)
 		}
+		return activity
+	}
+	
+	/// An update that's under way, which takes the button's place
+	private var _updateInProgress: AppActivity? {
+		guard let activity = _activity, activity.isUpdate, activity.isWorking else { return nil }
 		return activity
 	}
 	
@@ -61,6 +69,8 @@ struct LibraryCellView: View {
 		guard let uuid = app.uuid else { return }
 		if selectedAppUUIDs.contains(uuid) {
 			selectedAppUUIDs.remove(uuid)
+		} else if AppProtection.covers(app) {
+			AppProtection.explain(app)
 		} else {
 			selectedAppUUIDs.insert(uuid)
 		}
@@ -77,6 +87,17 @@ struct LibraryCellView: View {
 		}
 		.sheet(isPresented: $_isChoosingVersion) {
 			AppVersionsView(app: app)
+		}
+		.sheet(isPresented: $_isPickingUpdate) {
+			FileImporterRepresentableView(
+				allowedContentTypes: [.ipa, .tipa],
+				onDocumentsPicked: { urls in
+					if let url = urls.first {
+						_updater.update(app, from: url)
+					}
+				}
+			)
+			.ignoresSafeArea()
 		}
 	}
 	
@@ -115,7 +136,7 @@ struct LibraryCellView: View {
 				Divider()
 				_contextActionsExtra(for: app)
 				Divider()
-				_actions(for: app)
+				_actions(for: app, isMenu: true)
 			}
 		}
 	}
@@ -170,7 +191,7 @@ struct LibraryCellView: View {
 		}
 		let relation = installTracker.relation(bundleID: app.identifier, version: app.version)
 		let isReady = ReadyToInstall.check(app)
-		if isReady, relation != .same, relation != .older {
+		if isReady, relation == .notInstalled || relation == .unknown {
 			// it came signed, and iOS asks before replacing anything
 			guard _canInstall() else { return }
 			InstallCoordinator.shared.startInstall(app)
@@ -180,13 +201,15 @@ struct LibraryCellView: View {
 		case .same:
 			if let id = app.identifier { UIApplication.openApp(with: id) }
 		case .newer:
-			let alert = UIAlertController(title: .localized("Update Available"), message: .localized("This version is newer than the one installed. Sign it to update?"), preferredStyle: .alert)
-			alert.addAction(UIAlertAction(title: .localized("Update"), style: .default) { _ in selectedSigningAppPresenting = AnyApp(base: app) })
-			alert.addAction(UIAlertAction(title: .localized("Cancel"), style: .cancel))
-			UIApplication.topViewController()?.present(alert, animated: true)
+			// the button already says Update, so there's nothing left to ask
+			guard _canInstall() else { return }
+			if !_updater.installOver(app) {
+				selectedSigningAppPresenting = AnyApp(base: app)
+			}
 		case .older:
-			let alert = UIAlertController(title: .localized("Older Version"), message: .localized("This is older than the version installed. Going back may need the installed app deleted first, which erases its data."), preferredStyle: .alert)
+			let alert = UIAlertController(title: .localized("This Is Older Than What You Have"), message: .localized("Going back can cause problems with the app's data."), preferredStyle: .alert)
 			alert.addAction(UIAlertAction(title: .localized("Continue"), style: .default) { _ in
+				if _updater.installOver(app) { return }
 				if isReady {
 					guard _canInstall() else { return }
 					InstallCoordinator.shared.startInstall(app)
@@ -268,7 +291,7 @@ struct LibraryCellView: View {
 		}
 		.swipeActions {
 			if !isEditing {
-				_actions(for: app)
+				_actions(for: app, isMenu: false)
 			}
 		}
 		.contextMenu {
@@ -277,7 +300,7 @@ struct LibraryCellView: View {
 				Divider()
 				_contextActionsExtra(for: app)
 				Divider()
-				_actions(for: app)
+				_actions(for: app, isMenu: true)
 			}
 		}
 	}
@@ -327,14 +350,20 @@ extension LibraryCellView {
 	}
 	
 	@ViewBuilder
-	private func _actions(for app: AppInfoPresentable) -> some View {
-		// a destructive swipe hides the row even when nothing gets deleted
-		Button(.localized("Delete"), systemImage: "trash", role: WorkGuard.isUsing(app.uuid) ? nil : .destructive) {
-			guard !WorkGuard.isUsing(app.uuid) else {
-				WorkGuard.explainInUse()
-				return
+	private func _actions(for app: AppInfoPresentable, isMenu: Bool) -> some View {
+		if !AppProtection.covers(app) {
+			// a destructive swipe hides the row even when nothing gets deleted
+			Button(.localized("Delete"), systemImage: "trash", role: WorkGuard.isUsing(app.uuid) ? nil : .destructive) {
+				guard !WorkGuard.isUsing(app.uuid) else {
+					WorkGuard.explainInUse()
+					return
+				}
+				Storage.shared.deleteApp(for: app)
 			}
-			Storage.shared.deleteApp(for: app)
+		} else if isMenu, AppProtection.canDeleteFromDevice(app) {
+			Button(AppProtection.deleteTitle, systemImage: "trash", role: .destructive) {
+				AppProtection.deleteFromDevice(app)
+			}
 		}
 	}
 	
@@ -366,6 +395,12 @@ extension LibraryCellView {
 				Button(.localized("Open"), systemImage: "app.badge.checkmark") {
 					installTracker.open(identifier: id, uuid: app.uuid)
 				}
+			}
+			if installed {
+				Button(.localized("Update from File"), systemImage: "doc.badge.arrow.up") {
+					_isPickingUpdate = true
+				}
+				.disabled(_isUpdating || _isBeingInstalled || _wifi.blocksInstalls)
 			}
 			Button(installed ? .localized("Reinstall") : .localized("Install"), systemImage: "square.and.arrow.down") {
 				InstallCoordinator.shared.startInstall(app)
@@ -405,12 +440,14 @@ extension LibraryCellView {
 	@ViewBuilder
 	private func _buttonActions(for app: AppInfoPresentable) -> some View {
 		Group {
-			if let update = updateManager.update(for: app) {
+			if let activity = _updateInProgress {
+				UpdateRing(activity: activity)
+			} else if let update = updateManager.update(for: app) {
 				Button {
 					_updater.start(update, for: app)
 				} label: {
 					FRExpirationPillView(
-						title: _isUpdating ? .localized("Updating") : .localized("Update"),
+						title: .localized("Update"),
 						revoked: false,
 						expiration: nil
 					)

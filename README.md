@@ -36,7 +36,8 @@ It's an independent, modified version of [Feather](https://github.com/claration/
 ## What Kwill does
 
 - **Signs and installs apps** with your certificate. Autopilot can sign an app as soon as you import it, the same way you signed it last time.
-- **Updates apps with one tap.** Kwill downloads, signs and installs the new version, and shows each step on one card.
+- **Updates apps with one tap.** Kwill downloads, signs and installs the new version the same way as the one you have, with one ring for the whole update. It can also notify you about new versions.
+- **Updates itself.** Kwill is listed in its own Library, where you can update, renew or back it up.
 - **Finds apps** from AltStore sources and GitHub projects that offer an `.ipa`. You can also type a developer's GitHub name and pick from their projects.
 - **Handles certificates.** Link your Apple developer account and Kwill can make certificates and profiles for you, pick the right one for each app, and warn you before one runs out.
 - **Lets you change apps** before signing: the name, icon, identifier and more. You can also add tweaks (`.deb` and `.dylib`) using [ElleKit](https://github.com/tealbathingsuit/ellekit).
@@ -76,7 +77,11 @@ In a hurry? Change **Server Type** to **Semi Local**. It has no setup, but [a we
 2. Tap **Sign**, check the details, then tap **Start Signing**.
 3. Tap **Install**. With Server, iOS asks first, so tap **Install** again.
 
-**Tip:** In the Library and in app lists, swipe right on an app to do what its button does, such as Get, Sign or Install. In the Library, swipe left to delete. On the Sources page, swipe right to pin a source to the top.
+**Tip:** In the Library and in app lists, swipe right on an app to do what its button does, such as Get, Sign or Install. In the Library, swipe left to delete an app that isn't installed. On the Sources page, swipe right to pin a source to the top.
+
+**To update an app with a file you have,** press and hold it in the Library and choose **Update from File**. Importing the file works too: Kwill notices that you already have the app and asks before replacing it.
+
+**To remove an app,** delete it from your Home Screen first. It then moves to **Signed**, where you can delete it from Kwill. If you'd rather delete installed apps from Kwill directly, turn off **Settings > Protect Installed Apps**.
 
 If Settings shows a red **!**, something isn't set up yet. Tap it to see what's missing.
 
@@ -171,7 +176,7 @@ The VPN is a small second app inside Kwill, so it needs a profile of its own. On
 
 Sign Kwill with a tool that can use a separate profile for each part.
 
-If you already have Kwill with your developer account linked, it does all of this for you. Go to **Settings > Update Kwill** and choose **Set Up** when it asks about the VPN.
+If you already have Kwill with your developer account linked, it does all of this for you. In the **Library**, press and hold **Kwill**, choose **Update from File** or **Renew**, then choose **Set Up** when it asks about the VPN.
 
 ### Without the VPN
 

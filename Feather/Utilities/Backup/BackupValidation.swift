@@ -27,7 +27,8 @@ enum BackupSettingsPolicy {
 		"Feather.sortOptionRawValue",
 		"Feather.sortAscending",
 		"Feather.tabCustomization",
-		"Kwill.expiryReminders"
+		"Kwill.expiryReminders",
+		"Kwill.protectInstalled"
 	]
 	
 	static let allowedSet = Set(allowedKeys)

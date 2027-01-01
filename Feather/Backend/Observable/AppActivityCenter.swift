@@ -72,6 +72,12 @@ final class AppActivity: ObservableObject, Identifiable {
 	@Published var secondary: (title: String, action: () -> Void)?
 	/// It's waiting for a VPN, so the card offers help with that
 	@Published var needsVPN = false
+	/// A newer version of an app that's already here, which gets a smaller card
+	@Published var isUpdate = false
+	/// Kwill itself, from picking the file on
+	var isKwill = false
+	/// The furthest the ring has been, because it should never move backwards
+	private var _peak = 0.0
 	
 	init(
 		id: String,
@@ -137,6 +143,48 @@ final class AppActivity: ObservableObject, Identifiable {
 		case .installing: "square.and.arrow.down"
 		case .done: "checkmark.circle"
 		case .failed: "exclamationmark.circle"
+		}
+	}
+	
+	/// How far along all of it is, from the first step to the last. Steps that don't report
+	/// anything move by time, slower and slower, so the ring never looks stuck.
+	func overallProgress(at date: Date) -> Double {
+		if case .done = stage { return 1 }
+		let isDownloaded = stepsDone.contains(Self.downloadStep)
+		let signingStart = isDownloaded ? 0.6 : 0.3
+		let installingStart = isDownloaded ? 0.75 : 0.55
+		let range: (from: Double, to: Double)
+		switch stage {
+		case .downloading: range = (0, 0.5)
+		case .preparing: range = isDownloaded ? (0.5, 0.6) : (0, 0.3)
+		case .signing: range = (signingStart, installingStart)
+		case .installing: range = (installingStart, 0.98)
+		default: return _peak
+		}
+		let elapsed = max(0, date.timeIntervalSince(stageStartedAt))
+		let fraction = progress ?? 0.9 * (1 - exp(-elapsed / 12))
+		_peak = max(_peak, range.from + (range.to - range.from) * min(1, max(0, fraction)))
+		return _peak
+	}
+	
+	/// Ends it, while that's still simple. Signing can't be interrupted, and once iOS is
+	/// installing it's out of Kwill's hands.
+	var stop: (() -> Void)? {
+		switch stage {
+		case .downloading:
+			return { [id] in
+				if let download = DownloadManager.shared.getDownload(by: id) {
+					DownloadManager.shared.cancelDownload(download)
+				} else {
+					AppActivityCenter.shared.remove(id)
+				}
+			}
+		case .waiting:
+			return { [weak self] in
+				if let self { InstallCoordinator.shared.cancel(self) }
+			}
+		default:
+			return nil
 		}
 	}
 	
@@ -410,7 +458,8 @@ final class AppActivityCenter: ObservableObject {
 		
 		let isShort = note.count <= 20
 		Task { @MainActor in
-			try? await Task.sleep(nanoseconds: isShort ? 1_500_000_000 : 4_000_000_000)
+			// an update's card is where people look for Open
+			try? await Task.sleep(nanoseconds: isShort && !activity.isUpdate ? 1_500_000_000 : 4_000_000_000)
 			guard case .done = activity.stage else { return }
 			self._remove(activity)
 		}
@@ -420,6 +469,8 @@ final class AppActivityCenter: ObservableObject {
 	/// and the log.
 	func failed(_ id: String, message: String, retry: (() -> Void)? = nil) {
 		guard let activity = activity(for: id), !activity.isSettled else { return }
+		// Library rows depend on what's still working
+		objectWillChange.send()
 		activity.stage = .failed(message)
 		activity.progress = nil
 		activity.progressNote = nil
@@ -434,6 +485,7 @@ final class AppActivityCenter: ObservableObject {
 		guard let activity = activity(for: id), !activity.isSettled else { return }
 		activity.onContinue = onContinue
 		activity.needsVPN = false
+		objectWillChange.send()
 		activity.stage = .needsYou(message)
 		activity.progress = nil
 		activity.progressNote = nil

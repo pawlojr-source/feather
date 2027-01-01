@@ -185,7 +185,11 @@ final class InstalledAppTracker: ObservableObject {
 		let markerInstalled = isInstalled(bundleID: bundleID) || (record != nil && isInstalled(uuid: record?.uuid))
 		guard markerInstalled else { return .notInstalled }
 		guard let record, !record.version.isEmpty, let version, !version.isEmpty else { return .unknown }
-		let installed = record.version
+		return Self.compare(version, to: record.version)
+	}
+	
+	/// How a version relates to the one that's installed
+	static func compare(_ version: String, to installed: String) -> VersionRelation {
 		if version == installed { return .same }
 		let lhs = version.split(separator: ".").map { Int($0) ?? 0 }
 		let rhs = installed.split(separator: ".").map { Int($0) ?? 0 }

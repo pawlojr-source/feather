@@ -34,7 +34,7 @@ private struct KwillUpdateLockBody: View {
 					FRAppIconView(size: 87)
 					Text(.localized("Updating Kwill"))
 						.font(.title2.weight(.semibold))
-					ProgressView()
+					UpdateRing(activity: activity, size: 44)
 					Text(verbatim: activity.progressNote ?? activity.stepWord)
 						.font(.subheadline)
 						.foregroundColor(.secondary)

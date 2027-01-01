@@ -38,108 +38,14 @@ struct ProgressCardView: View {
 private struct ProgressCardBody: View {
 	@ObservedObject var activity: AppActivity
 	@ObservedObject private var _center = AppActivityCenter.shared
+	@State private var _isExpanded = false
 	
 	var body: some View {
 		VStack(alignment: .leading, spacing: 8) {
-			HStack(alignment: .top, spacing: 12) {
-				ActivityIconView(activity: activity, size: 44)
-				
-				VStack(alignment: .leading, spacing: 3) {
-					Text(verbatim: activity.name)
-						.font(.subheadline.weight(.semibold))
-						.lineLimit(1)
-					
-					_stageLine
-					
-					if !activity.stepsDone.isEmpty {
-						_stepsLine
-					}
-				}
-				
-				Spacer(minLength: 8)
-				
-				_trailingControls
-			}
-			
-			if let progress = activity.progress {
-				ProgressView(value: progress)
-					.progressViewStyle(.linear)
-					.tint(.accentColor)
-			}
-			
-			switch activity.stage {
-			case .failed(let message):
-				_failedSection(message: message)
-			case .needsYou(let message):
-				Text(verbatim: message)
-					.font(.caption)
-					.foregroundColor(.secondary)
-					.lineLimit(3)
-				HStack(spacing: 12) {
-					if activity.onContinue != nil {
-						Button {
-							_center.resume(activity)
-						} label: {
-							Text(.localized("Continue"))
-								.font(.footnote.weight(.semibold))
-								.foregroundColor(KwillTheme.onTint)
-						}
-						.buttonStyle(.borderedProminent)
-						.controlSize(.mini)
-					}
-					if let secondary = activity.secondary {
-						Button {
-							secondary.action()
-						} label: {
-							Text(verbatim: secondary.title)
-								.font(.footnote.weight(.semibold))
-						}
-						.buttonStyle(.bordered)
-						.controlSize(.mini)
-					}
-					if activity.needsVPN {
-						VPNHelpButton(onUseServer: _serverSwitch)
-					}
-				}
-			case .downloading:
-				Button {
-					if let download = DownloadManager.shared.getDownload(by: activity.id) {
-						DownloadManager.shared.cancelDownload(download)
-					} else {
-						_center.remove(activity.id)
-					}
-				} label: {
-					Text(.localized("Cancel"))
-						.font(.footnote.weight(.semibold))
-				}
-				.buttonStyle(.bordered)
-				.controlSize(.mini)
-			case .waiting, .installing:
-				if !activity.isCancelling {
-					Button {
-						InstallCoordinator.shared.cancel(activity)
-					} label: {
-						Text(.localized("Cancel"))
-							.font(.footnote.weight(.semibold))
-					}
-					.buttonStyle(.bordered)
-					.controlSize(.mini)
-				}
-			case .done:
-				if let onOpen = activity.onOpen {
-					Button {
-						onOpen()
-						_center.clear(activity)
-					} label: {
-						Text(.localized("Open"))
-							.font(.footnote.weight(.semibold))
-							.foregroundColor(KwillTheme.onTint)
-					}
-					.buttonStyle(.borderedProminent)
-					.controlSize(.mini)
-				}
-			default:
-				EmptyView()
+			if _isCompact {
+				_compactRow
+			} else {
+				_details
 			}
 			
 			_queueLine
@@ -172,6 +78,171 @@ private struct ProgressCardBody: View {
 					}
 				}
 		)
+	}
+	
+	// MARK: Updates
+	
+	/// Updates stay small until something needs saying, or the card is tapped.
+	private var _isCompact: Bool {
+		guard activity.isUpdate, !activity.updatesKwill, !_isExpanded else { return false }
+		switch activity.stage {
+		case .failed, .needsYou: return false
+		default: return true
+		}
+	}
+	
+	private var _compactRow: some View {
+		HStack(spacing: 12) {
+			ActivityIconView(activity: activity, size: 40)
+			
+			VStack(alignment: .leading, spacing: 2) {
+				Text(verbatim: activity.name)
+					.font(.subheadline.weight(.semibold))
+					.lineLimit(1)
+				Text(verbatim: _compactStatus)
+					.font(.footnote)
+					.foregroundColor(.secondary)
+			}
+			
+			Spacer(minLength: 8)
+			
+			if case .done = activity.stage {
+				if let onOpen = activity.onOpen {
+					Button {
+						onOpen()
+						_center.clear(activity)
+					} label: {
+						Text(.localized("Open"))
+							.font(.footnote.weight(.semibold))
+							.foregroundColor(KwillTheme.onTint)
+					}
+					.buttonStyle(.borderedProminent)
+					.buttonBorderShape(.capsule)
+					.controlSize(.small)
+				} else {
+					Image(systemName: "checkmark.circle.fill")
+						.font(.title2)
+						.foregroundColor(.green)
+				}
+			} else {
+				UpdateRing(activity: activity)
+			}
+		}
+		.contentShape(Rectangle())
+		.onTapGesture {
+			withAnimation { _isExpanded = true }
+		}
+		.accessibilityAction(named: Text(.localized("Show Details"))) {
+			_isExpanded = true
+		}
+	}
+	
+	private var _compactStatus: String {
+		switch activity.stage {
+		case .waiting: .localized("Waiting its turn")
+		case .done(let note): note
+		default: .localized("Updating…")
+		}
+	}
+	
+	@ViewBuilder
+	private var _details: some View {
+		HStack(alignment: .top, spacing: 12) {
+			ActivityIconView(activity: activity, size: 44)
+			
+			VStack(alignment: .leading, spacing: 3) {
+				Text(verbatim: activity.name)
+					.font(.subheadline.weight(.semibold))
+					.lineLimit(1)
+				
+				_stageLine
+				
+				if !activity.stepsDone.isEmpty {
+					_stepsLine
+				}
+			}
+			
+			Spacer(minLength: 8)
+			
+			_trailingControls
+		}
+		
+		if let progress = activity.progress {
+			ProgressView(value: progress)
+				.progressViewStyle(.linear)
+				.tint(.accentColor)
+		}
+		
+		switch activity.stage {
+		case .failed(let message):
+			_failedSection(message: message)
+		case .needsYou(let message):
+			Text(verbatim: message)
+				.font(.caption)
+				.foregroundColor(.secondary)
+				.lineLimit(3)
+			HStack(spacing: 12) {
+				if activity.onContinue != nil {
+					Button {
+						_center.resume(activity)
+					} label: {
+						Text(.localized("Continue"))
+							.font(.footnote.weight(.semibold))
+							.foregroundColor(KwillTheme.onTint)
+					}
+					.buttonStyle(.borderedProminent)
+					.controlSize(.mini)
+				}
+				if let secondary = activity.secondary {
+					Button {
+						secondary.action()
+					} label: {
+						Text(verbatim: secondary.title)
+							.font(.footnote.weight(.semibold))
+					}
+					.buttonStyle(.bordered)
+					.controlSize(.mini)
+				}
+				if activity.needsVPN {
+					VPNHelpButton(onUseServer: _serverSwitch)
+				}
+			}
+		case .downloading:
+			Button {
+				activity.stop?()
+			} label: {
+				Text(.localized("Cancel"))
+					.font(.footnote.weight(.semibold))
+			}
+			.buttonStyle(.bordered)
+			.controlSize(.mini)
+		case .waiting, .installing:
+			if !activity.isCancelling {
+				Button {
+					InstallCoordinator.shared.cancel(activity)
+				} label: {
+					Text(.localized("Cancel"))
+						.font(.footnote.weight(.semibold))
+				}
+				.buttonStyle(.bordered)
+				.controlSize(.mini)
+			}
+		case .done:
+			if let onOpen = activity.onOpen {
+				Button {
+					onOpen()
+					_center.clear(activity)
+				} label: {
+					Text(.localized("Open"))
+						.font(.footnote.weight(.semibold))
+						.foregroundColor(KwillTheme.onTint)
+				}
+				.buttonStyle(.borderedProminent)
+				.controlSize(.mini)
+			}
+		default:
+			EmptyView()
+		}
 	}
 	
 	/// Kwill can't replace itself with Server, so there's no switch for that

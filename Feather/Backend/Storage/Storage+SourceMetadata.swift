@@ -123,6 +123,18 @@ extension Storage {
 		saveContext()
 	}
 	
+	/// An update that came from a file knows nothing about the app's source, so the link of
+	/// the version it replaces is kept.
+	func keepSourceLink(from oldUUID: String, to newUUID: String) {
+		guard sourceMetadata(for: newUUID) == nil, let old = sourceMetadata(for: oldUUID) else { return }
+		let hasV = old.sourceAppVersion?.lowercased().hasPrefix("v") == true
+		copySourceMetadata(from: oldUUID, to: newUUID, kind: .signed)
+		guard let new = sourceMetadata(for: newUUID), let version = getSigned(newUUID)?.version else { return }
+		// sources tell updates apart by version, and some put a v in front
+		new.sourceAppVersion = (hasV ? "v" : "") + version
+		saveContext()
+	}
+	
 	func copySourceMetadata(
 		from sourceAppUUID: String?,
 		to destinationAppUUID: String,

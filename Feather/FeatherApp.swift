@@ -43,6 +43,10 @@ struct FeatherApp: App {
 			.onReceive(NotificationCenter.default.publisher(for: UIApplication.didBecomeActiveNotification)) { _ in
 				ExpiryReminders.refresh()
 				Task { await CompatibilityNotices.shared.refresh() }
+				Task { await KwillReleases.shared.checkOccasionally() }
+			}
+			.onReceive(NotificationCenter.default.publisher(for: UIApplication.didEnterBackgroundNotification)) { _ in
+				UpdateNotifier.schedule()
 			}
 			.onReceive(NotificationCenter.default.publisher(for: .secretHealthNeedsHelp)) { note in
 				guard let message = note.object as? String else { return }
@@ -245,6 +249,7 @@ class AppDelegate: NSObject, UIApplicationDelegate {
 		LocalCertificate.syncBackup()
 		BackupStaging.cleanupInterrupted()
 		ResetView.clearWorkCache()
+		UpdateNotifier.register()
 		return true
 	}
 	

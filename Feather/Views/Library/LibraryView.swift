@@ -13,6 +13,8 @@ import NimbleViews
 struct LibraryView: View {
 	@StateObject var downloadManager = DownloadManager.shared
 	@StateObject var updateManager = UpdateManager.shared
+	@ObservedObject private var _updater = AppUpdater.shared
+	@ObservedObject private var _activityCenter = AppActivityCenter.shared
 	@ObservedObject private var _installTracker = InstalledAppTracker.shared
 	@ObservedObject private var _readiness = KwillReadiness.shared
 	@ObservedObject private var _wifi = WiFiStatus.shared
@@ -51,11 +53,18 @@ struct LibraryView: View {
 	}
 	
 	private var _filteredSignedApps: [Signed] {
-		filteredAndSortedApps(from: _signedApps)
+		// the Kwill that's running has a row of its own
+		filteredAndSortedApps(from: _signedApps).filter {
+			!KwillUpdate.isRunning($0.uuid) && !_updater.isIncoming($0.uuid)
+		}
 	}
 	
 	private var _filteredImportedApps: [Imported] {
-		filteredAndSortedApps(from: _importedApps)
+		filteredAndSortedApps(from: _importedApps).filter { !_updater.isIncoming($0.uuid) }
+	}
+	
+	private var _showsKwill: Bool {
+		_searchText.isEmpty || Bundle.main.name.localizedCaseInsensitiveContains(_searchText)
 	}
 	
 	// MARK: Fetch
@@ -296,7 +305,8 @@ extension LibraryView {
 			_section(
 				.localized("Installed"),
 				apps: _filteredSignedApps.filter { _installTracker.isInstalled(uuid: $0.uuid) },
-				imported: _selectedScope == .all ? _installedImports : []
+				imported: _selectedScope == .all ? _installedImports : [],
+				includesKwill: _showsKwill
 			)
 			_section(
 				.localized("Signed"),
@@ -318,25 +328,37 @@ extension LibraryView {
 				.compactMap { $0.identifier?.lowercased() }
 		)
 		return _filteredImportedApps.filter { app in
-			guard let identifier = app.identifier?.lowercased(), !signed.contains(identifier) else { return false }
+			guard
+				let identifier = app.identifier?.lowercased(),
+				identifier != KwillUpdate.ownID.lowercased(),
+				!signed.contains(identifier)
+			else {
+				return false
+			}
 			return _installTracker.relation(bundleID: app.identifier, version: app.version) == .same
 		}
 	}
 	
 	@ViewBuilder
-	private func _section<T: NSManagedObject & AppInfoPresentable>(_ title: String, apps: [T], imported: [Imported] = []) -> some View {
-		if !apps.isEmpty || !imported.isEmpty {
+	private func _section<T: NSManagedObject & AppInfoPresentable>(_ title: String, apps: [T], imported: [Imported] = [], includesKwill: Bool = false) -> some View {
+		if !apps.isEmpty || !imported.isEmpty || includesKwill {
 			if _isGrid {
 				VStack(alignment: .leading, spacing: 14) {
 					Text(verbatim: title)
 						.font(.title2.bold())
 					LazyVGrid(columns: [GridItem(.adaptive(minimum: 72), spacing: 12)], spacing: 18) {
+						if includesKwill {
+							KwillCellView(isGrid: true)
+						}
 						_cells(apps)
 						_cells(imported)
 					}
 				}
 			} else {
-				NBSection(title, secondary: (apps.count + imported.count).description) {
+				NBSection(title, secondary: (apps.count + imported.count + (includesKwill ? 1 : 0)).description) {
+					if includesKwill {
+						KwillCellView()
+					}
 					_cells(apps)
 					_cells(imported)
 				}
@@ -479,7 +501,8 @@ extension LibraryView {
 		}
 		
 		let isAnyInUse = selectedApps.contains { WorkGuard.isUsing($0.uuid) }
-		for app in selectedApps where !WorkGuard.isUsing(app.uuid) {
+		// one may have been installed since it was selected
+		for app in selectedApps where !WorkGuard.isUsing(app.uuid) && !AppProtection.covers(app) {
 			Storage.shared.deleteApp(for: app)
 		}
 		if isAnyInUse {
@@ -506,11 +529,13 @@ extension LibraryView {
 	}
 	
 	private func _checkForUpdates() async {
+		async let kwill: Void = KwillReleases.shared.check()
 		let localApps = _signedApps.map { $0 as AppInfoPresentable } + _importedApps.map { $0 as AppInfoPresentable }
 		await updateManager.checkForUpdates(
 			sources: Array(_sources),
 			localApps: localApps
 		)
+		await kwill
 	}
 	
 	private func _handleUpdateCheckStateChange(_ isChecking: Bool) {
