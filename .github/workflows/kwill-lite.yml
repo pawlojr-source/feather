@@ -1,0 +1,56 @@
+name: Build Kwill Lite
+run-name: Kwill Lite
+
+# Builds Kwill Lite on a paid macCI runner. The timeout limits the cost.
+# Saved work is only kept from the default branch.
+on:
+  workflow_dispatch:
+
+jobs:
+  build:
+    runs-on: macci-cache
+    timeout-minutes: 25
+    steps:
+      - name: Checkout
+        uses: actions/checkout@v3
+        with:
+          submodules: 'true'
+
+      - name: Select Xcode
+        run: |
+          ls -d /Applications/Xcode*.app
+          XCODE=$(ls -d /Applications/Xcode_27*.app /Applications/Xcode-27*.app 2>/dev/null | grep -viE "beta|rc" | sort -V | tail -1 || true)
+          if [ -n "$XCODE" ]; then
+            sudo xcode-select -s "$XCODE"
+          fi
+          xcodebuild -version
+          xcodebuild -version | grep -q "Xcode 27"
+
+      - name: Compile Kwill
+        env:
+          TMPDIR: ${{ runner.temp }} # not set on macCI, and the Makefile needs it
+        run: |
+          agvtool new-version -all $(git rev-parse HEAD)
+          make iphoneos DERIVED_DATA=
+          mkdir upload
+
+      - name: Build Kwill Lite
+        env:
+          TMPDIR: ${{ runner.temp }}
+        run: Lite/build.sh
+
+      - name: Check the .ipa
+        run: |
+          for ipa in upload/*.ipa; do
+            unzip -tq "$ipa"
+            stat -f '%N: %z bytes' "$ipa"
+            shasum -a 256 "$ipa"
+          done
+
+      - name: Upload the .ipa
+        uses: actions/upload-artifact@v7
+        with:
+          path: upload/*.ipa
+          # some of GitHub's zips wouldn't open on an iPhone, so it's uploaded as it is
+          archive: false
+          if-no-files-found: error
