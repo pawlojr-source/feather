@@ -84,6 +84,13 @@ enum ExtensionSigning {
 	}
 }
 
+extension Certificate {
+	/// Made for testing apps, which also lets them load code that was signed on the device
+	var isDevelopment: Bool {
+		Entitlements?["get-task-allow"]?.value as? Bool == true
+	}
+}
+
 /// What could stop an app from working, worked out before it's signed.
 struct AppCheck {
 	struct Finding: Identifiable {
@@ -172,7 +179,7 @@ struct AppCheck {
 			return check
 		}
 		
-		if _runsOtherApps(info), profile.Entitlements?["get-task-allow"]?.value as? Bool != true {
+		if runsOtherApps(info), !profile.isDevelopment {
 			check.findings.append(Finding(
 				id: "development",
 				level: .blocker,
@@ -217,7 +224,7 @@ struct AppCheck {
 	}
 	
 	/// LiveContainer, and Kwill Lite, which is built on it
-	private static func _runsOtherApps(_ info: [String: Any]) -> Bool {
+	static func runsOtherApps(_ info: [String: Any]) -> Bool {
 		let types = info["CFBundleURLTypes"] as? [[String: Any]] ?? []
 		return types.contains { ($0["CFBundleURLSchemes"] as? [String])?.contains("livecontainer") == true }
 	}

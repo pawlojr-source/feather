@@ -17,19 +17,9 @@ struct CertificatesCellView: View {
 	// MARK: Body
 	var body: some View {
 		VStack(spacing: 6) {
-			let title = {
-				var title = cert.nickname ?? data?.Name ?? .localized("Unknown")
-				
-				if let getTaskAllow = data?.Entitlements?["get-task-allow"]?.value as? Bool, getTaskAllow == true {
-					title = "🐞 \(title)"
-				}
-				
-				return title
-			}()
-			
 			NBTitleWithSubtitleView(
-				title: title,
-				subtitle: data?.AppIDName ?? .localized("Unknown")
+				title: cert.nickname ?? data?.Name ?? .localized("Unknown"),
+				subtitle: _subtitle
 			)
 			
 			_certInfoPill(data: cert)
@@ -47,6 +37,19 @@ struct CertificatesCellView: View {
 
 // MARK: - Extension: View
 extension CertificatesCellView {
+	private var _subtitle: String {
+		guard let data else { return .localized("Unknown") }
+		let kind: String
+		if data.isDevelopment {
+			kind = .localized("Development")
+		} else if data.ProvisionedDevices != nil {
+			kind = .localized("Ad Hoc")
+		} else {
+			kind = .localized("Distribution")
+		}
+		return "\(kind) · \(data.AppIDName)"
+	}
+	
 	@ViewBuilder
 	private func _certInfoPill(data: CertificatePair) -> some View {
 		let pillItems = _buildPills(from: data)

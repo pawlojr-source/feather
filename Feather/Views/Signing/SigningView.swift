@@ -560,14 +560,26 @@ extension SigningView {
 		guard
 			!_didChooseCertificate,
 			let identifier,
-			let index = ProfileMatcher.bestIndex(
-				in: Array(certificates),
-				for: identifier
-			)
+			let index = _bestIndex(for: identifier, onlyDevelopment: _needsDevelopment) ?? _bestIndex(for: identifier)
 		else {
 			return
 		}
 		_temporaryCertificate = index
+	}
+	
+	private func _bestIndex(for identifier: String, onlyDevelopment: Bool = false) -> Int? {
+		ProfileMatcher.bestIndex(in: Array(certificates), for: identifier, onlyDevelopment: onlyDevelopment)
+	}
+	
+	/// Kwill Lite and LiveContainer don't work with any other kind
+	private var _needsDevelopment: Bool {
+		guard
+			let url = Storage.shared.getAppDirectory(for: app),
+			let info = NSDictionary(contentsOf: url.appendingPathComponent("Info.plist")) as? [String: Any]
+		else {
+			return false
+		}
+		return AppCheck.runsOtherApps(info)
 	}
 	
 	/// Fills in what was used the last time this app was signed
@@ -579,7 +591,8 @@ extension SigningView {
 		if
 			let uuid = memory.certificateUUID,
 			let index = certificates.firstIndex(where: { $0.uuid == uuid }),
-			ProfileMatcher.problem(with: certificates[index], for: identifier) == nil
+			ProfileMatcher.problem(with: certificates[index], for: identifier) == nil,
+			!_needsDevelopment || Storage.shared.getProvisionFileDecoded(for: certificates[index])?.isDevelopment == true
 		{
 			_temporaryCertificate = index
 			_didChooseCertificate = true

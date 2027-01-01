@@ -37,7 +37,8 @@ enum ProfileMatcher {
 	/// The closest App ID wins, then the one that lasts longest.
 	static func bestIndex(
 		in certificates: [CertificatePair],
-		for bundleID: String
+		for bundleID: String,
+		onlyDevelopment: Bool = false
 	) -> Int? {
 		let candidates = certificates.enumerated().compactMap { index, pair -> (index: Int, length: Int, end: Date)? in
 			guard
@@ -45,6 +46,7 @@ enum ProfileMatcher {
 				let profile = Storage.shared.getProvisionFileDecoded(for: pair),
 				profile.ExpirationDate > Date(),
 				profile.covers(bundleID) == true,
+				!onlyDevelopment || profile.isDevelopment,
 				let pattern = profile.appIDPattern
 			else {
 				return nil

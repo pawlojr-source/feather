@@ -228,7 +228,7 @@ enum FR {
 				
 				title = cert.nickname ?? decoded?.Name ?? .localized("Unknown")
 				
-				if let getTaskAllow = decoded?.Entitlements?["get-task-allow"]?.value as? Bool, getTaskAllow == true {
+				if decoded?.isDevelopment == true {
 					title = .localized("%@ (Development)", arguments: title)
 				}
 				
