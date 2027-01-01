@@ -172,6 +172,15 @@ struct AppCheck {
 			return check
 		}
 		
+		if _runsOtherApps(info), profile.Entitlements?["get-task-allow"]?.value as? Bool != true {
+			check.findings.append(Finding(
+				id: "development",
+				level: .blocker,
+				title: .localized("Needs a Development Certificate"),
+				detail: .localized("This app runs other apps inside itself, which iOS only allows with a Development certificate and profile.")
+			))
+		}
+		
 		let missing = ExtensionSigning.missingPermissions(for: main, in: profile)
 		let essential = missing.filter(\.isEssential)
 		if !essential.isEmpty {
@@ -205,6 +214,12 @@ struct AppCheck {
 			))
 		}
 		return check
+	}
+	
+	/// LiveContainer, and Kwill Lite, which is built on it
+	private static func _runsOtherApps(_ info: [String: Any]) -> Bool {
+		let types = info["CFBundleURLTypes"] as? [[String: Any]] ?? []
+		return types.contains { ($0["CFBundleURLSchemes"] as? [String])?.contains("livecontainer") == true }
 	}
 	
 	private static func _list(_ permissions: [AppPermission]) -> String {
