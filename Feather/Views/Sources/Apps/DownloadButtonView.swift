@@ -64,7 +64,7 @@ struct DownloadButtonView: View {
 		_ = DownloadManager.shared.startDownload(
 			from: url,
 			id: app.currentUniqueId,
-			sourceProvenance: source.map {
+			sourceProvenance: source.flatMap {
 				SourceAppProvenance(sourceURL: sourceURL, repository: $0, app: app)
 			}
 		)
