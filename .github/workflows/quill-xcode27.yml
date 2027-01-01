@@ -40,7 +40,6 @@ jobs:
           make iphoneos DERIVED_DATA=
           VERSION=$(sed -n 's/^FEATHER_PROJECT_VERSION=//p' Feather.xcconfig | tr -d '[:space:]')
           test -n "$VERSION"
-          echo "ARTIFACT=Kwill-Pro-$VERSION" >> "$GITHUB_ENV"
           mkdir upload
           if [ "${{ inputs.app }}" = "Kwill Lite" ]; then
             exit 0
@@ -53,13 +52,12 @@ jobs:
         if: inputs.app == 'Kwill Lite'
         env:
           TMPDIR: ${{ runner.temp }}
-        run: |
-          echo "ARTIFACT=Kwill-Lite-$(tr -d '[:space:]' < Lite/VERSION)" >> "$GITHUB_ENV"
-          Lite/build.sh
+        run: Lite/build.sh
 
-      - name: Upload IPA artifact
-        uses: actions/upload-artifact@v4
+      - name: Upload the .ipa
+        uses: actions/upload-artifact@v7
         with:
-          name: ${{ env.ARTIFACT }}
-          path: upload/*
+          path: upload/*.ipa
+          # iOS can't always open GitHub's zip around another zip, so it's uploaded as it is
+          archive: false
           if-no-files-found: error
