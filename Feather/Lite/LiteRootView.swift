@@ -9,15 +9,19 @@ import SwiftUI
 /// Kwill Lite's tabs, and what has to happen whenever it opens
 struct LiteRootView: View {
 	@ObservedObject private var _setup = SetupState.shared
+	@State private var _tab = UserDefaults.standard.string(forKey: TabEnum.startKey) ?? TabEnum.library.rawValue
 	
 	var body: some View {
-		TabView {
+		TabView(selection: $_tab) {
 			LiteLibraryView()
 				.tabItem { Label(.localized("Library"), systemImage: "square.grid.2x2") }
+				.tag(TabEnum.library.rawValue)
 			SourcesView()
 				.tabItem { Label(.localized("Sources"), systemImage: "globe.desk") }
+				.tag(TabEnum.sources.rawValue)
 			LiteSettingsView()
 				.tabItem { Label(.localized("Settings"), systemImage: "gearshape.2") }
+				.tag(TabEnum.settings.rawValue)
 		}
 		.onAppear {
 			LiteHost.didStart()

@@ -96,7 +96,17 @@ for key in CFBundleIconName CFBundleIcons "CFBundleIcons~ipad"; do
 done
 $PLIST -c 'Add :CFBundleIcons dict' -c 'Add :CFBundleIcons:CFBundlePrimaryIcon dict' \
 	-c 'Add :CFBundleIcons:CFBundlePrimaryIcon:CFBundleIconFiles array' \
-	-c 'Add :CFBundleIcons:CFBundlePrimaryIcon:CFBundleIconFiles:0 string KwillLite60x60' "$INFO"
+	-c 'Add :CFBundleIcons:CFBundlePrimaryIcon:CFBundleIconFiles:0 string KwillLite60x60' \
+	-c 'Add :CFBundleIcons:CFBundleAlternateIcons dict' "$INFO"
+# iOS looks for these in the installed app, not in the Kwill inside it
+for image in "$ROOT"/Feather/Resources/Icons/Main/*@2x.png; do
+	icon=$(basename "$image" @2x.png)
+	cp "$image" "${image/@2x/@3x}" "$APP/"
+	$PLIST -c "Add :CFBundleIcons:CFBundleAlternateIcons:$icon dict" \
+		-c "Add :CFBundleIcons:CFBundleAlternateIcons:$icon:CFBundleIconFiles array" \
+		-c "Add :CFBundleIcons:CFBundleAlternateIcons:$icon:CFBundleIconFiles:0 string $icon" "$INFO"
+done
+$PLIST -c 'Print :CFBundleIcons' "$INFO"
 
 mkdir -p "$ROOT/upload"
 cd "$WORK"
