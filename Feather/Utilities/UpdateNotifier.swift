@@ -31,6 +31,7 @@ enum UpdateNotifier {
 	
 	/// Asks iOS for the next look. Asking again replaces the last request.
 	static func schedule() {
+		guard !LiteHost.isActive else { return }
 		guard _isOn else {
 			BGTaskScheduler.shared.cancel(taskRequestWithIdentifier: _taskID)
 			return

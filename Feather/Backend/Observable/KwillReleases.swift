@@ -42,7 +42,7 @@ final class KwillReleases: ObservableObject {
 	}
 	
 	func check() async {
-		guard let url = Self._url else { return }
+		guard !LiteHost.isActive, let url = Self._url else { return }
 		_lastCheck = Date()
 		var request = URLRequest(url: url)
 		request.setValue("application/vnd.github+json", forHTTPHeaderField: "Accept")

@@ -1,0 +1,69 @@
+//
+//  LiteSettingsView.swift
+//  Kwill
+//
+
+import NimbleViews
+import SwiftUI
+
+struct LiteSettingsView: View {
+	private static let _source = URL(string: "https://github.com/pawlojr-source/kwill")
+	
+	private var _expiration: String {
+		LiteHost.expiration?.formatted(date: .abbreviated, time: .shortened) ?? .localized("Unknown")
+	}
+	
+	var body: some View {
+		NBNavigationView(.localized("Settings")) {
+			Form {
+				Section {
+					BackupInfoRow(title: .localized("Opens Until"), value: _expiration)
+					Button {
+						LiteHost.open(.sideStore)
+					} label: {
+						Label(.localized("Renew in SideStore"), systemImage: "arrow.clockwise")
+					}
+					NavigationLink {
+						ScrollView {
+							LiteRenewSteps().padding()
+						}
+						.navigationTitle(String.localized("WireGuard"))
+					} label: {
+						Label(.localized("Set Up WireGuard"), systemImage: "checkmark.shield")
+					}
+				} footer: {
+					Text(.localized("Turn on WireGuard or LocalDevVPN first, then refresh Kwill Lite in SideStore. Close Kwill Lite and open it again to come back."))
+				}
+				
+				Section {
+					NavigationLink(destination: AppearanceView()) {
+						Label(.localized("Appearance"), systemImage: "paintbrush")
+					}
+					Button {
+						SetupState.shared.start()
+					} label: {
+						Label(.localized("Run Setup"), systemImage: "sparkles")
+					}
+					Button {
+						LiteHost.open(.liveContainer)
+					} label: {
+						Label(.localized("Open LiveContainer"), systemImage: "shippingbox")
+					}
+				} footer: {
+					Text(.localized("LiveContainer has settings for apps that don't work right."))
+				}
+				
+				Section {
+					BackupInfoRow(title: .localized("Version"), value: LiteHost.version)
+					if let url = Self._source {
+						Link(destination: url) {
+							Label(.localized("Source Code"), systemImage: "safari")
+						}
+					}
+				} footer: {
+					Text(.localized("Apps in Kwill Lite can read each other's files, so only install apps you trust. Built on LiveContainer and SideStore, and not affiliated with either. Licensed under AGPL-3.0."))
+				}
+			}
+		}
+	}
+}

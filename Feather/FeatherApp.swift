@@ -21,10 +21,16 @@ struct FeatherApp: App {
 	var body: some Scene {
 		WindowGroup {
 			ZStack(alignment: .bottom) {
-				VariedTabbarView()
-					.environment(\.managedObjectContext, storage.context)
-					.onOpenURL(perform: _handleURL)
-					.modifier(SetupPresenter())
+				Group {
+					if LiteHost.isActive {
+						LiteRootView()
+					} else {
+						VariedTabbarView()
+							.modifier(SetupPresenter())
+					}
+				}
+				.environment(\.managedObjectContext, storage.context)
+				.onOpenURL(perform: _handleURL)
 				
 				ProgressCardView()
 					.padding(.horizontal, 16)
@@ -65,6 +71,8 @@ struct FeatherApp: App {
 				InstalledAppTracker.shared.backfillFromLibrary()
 				AppUpdater.shared.removeOldKwillCopies()
 				_reportDamagedLibrary()
+				// the rest is about a Kwill that's installed by itself
+				guard !LiteHost.isActive else { return }
 				KwillUpdate.reportResult()
 				Task { await KwillVPN.shared.turnOffLeftover() }
 				Task { await SecretHealth.shared.check() }
@@ -250,7 +258,10 @@ class AppDelegate: NSObject, UIApplicationDelegate {
 		LocalCertificate.syncBackup()
 		BackupStaging.cleanupInterrupted()
 		ResetView.clearWorkCache()
-		UpdateNotifier.register()
+		// LiveContainer's Info.plist has none of Kwill's background tasks
+		if !LiteHost.isActive {
+			UpdateNotifier.register()
+		}
 		return true
 	}
 	

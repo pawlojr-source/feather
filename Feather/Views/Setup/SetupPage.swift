@@ -75,6 +75,44 @@ struct SetupPage<Content: View>: View {
 	}
 }
 
+/// Back, how far along setup is, and a way out
+struct SetupHeader: View {
+	let step: Int
+	let count: Int
+	let onBack: () -> Void
+	let onClose: () -> Void
+	
+	var body: some View {
+		HStack {
+			_button("chevron.left", label: .localized("Back"), action: onBack)
+				.opacity(step == 0 ? 0 : 1)
+				.disabled(step == 0)
+			Spacer()
+			HStack(spacing: 6) {
+				ForEach(0..<count, id: \.self) { index in
+					Capsule()
+						.fill(index <= step ? Color.accentColor : Color.secondary.opacity(0.25))
+						.frame(width: index == step ? 20 : 8, height: 8)
+				}
+			}
+			.accessibilityElement(children: .ignore)
+			.accessibilityLabel(Text(verbatim: .localized("Step %@ of %@", arguments: "\(step + 1)", "\(count)")))
+			Spacer()
+			_button("xmark", label: .localized("Close"), action: onClose)
+		}
+		.padding(.horizontal, 8)
+	}
+	
+	private func _button(_ systemImage: String, label: String, action: @escaping () -> Void) -> some View {
+		Button(action: action) {
+			Image(systemName: systemImage)
+				.font(.body.weight(.semibold))
+				.frame(width: 44, height: 44)
+		}
+		.accessibilityLabel(Text(verbatim: label))
+	}
+}
+
 /// Something to tap during setup
 struct SetupButton: View {
 	let title: String

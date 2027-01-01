@@ -23,6 +23,7 @@ final class BackgroundTaskManager: ObservableObject {
 	private var registeredTasks: Set<String> = []
 	
 	func startTask(for downloadId: String, filename: String) {
+		guard !LiteHost.isActive else { return }
 		let taskIdentifier = "\(baseId).\(downloadId.md5)"
 		
 		if !registeredTasks.contains(taskIdentifier) {

@@ -149,11 +149,14 @@ final class KwillReadiness: ObservableObject {
 	private func _evaluate() {
 		var found: [KwillReadinessIssue] = []
 		
-		if let signing = _signingIssue() {
-			found.append(signing)
-		}
-		if let installation = _installationIssue() {
-			found.append(installation)
+		// LiveContainer does the signing and installing in Kwill Lite
+		if !LiteHost.isActive {
+			if let signing = _signingIssue() {
+				found.append(signing)
+			}
+			if let installation = _installationIssue() {
+				found.append(installation)
+			}
 		}
 		let wasReady = isReady
 		issues = found

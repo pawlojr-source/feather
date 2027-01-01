@@ -87,20 +87,11 @@ enum KwillUpdate {
 	
 	/// Packs the running copy back into an .ipa, so it can be signed again without a file.
 	nonisolated static func packRunningCopy() throws -> URL {
-		let manager = FileManager.default
 		// finished imports are cleaned out of this folder
-		let folder = manager.temporaryDirectory
+		let folder = FileManager.default.temporaryDirectory
 			.appendingPathComponent("FeatherDownloads", isDirectory: true)
 			.appendingPathComponent(UUID().uuidString, isDirectory: true)
-		let payload = folder.appendingPathComponent("Payload", isDirectory: true)
-		try manager.createDirectory(at: payload, withIntermediateDirectories: true)
-		try manager.copyItem(at: Bundle.main.bundleURL, to: payload.appendingPathComponent(Bundle.main.bundleURL.lastPathComponent))
-		let zip = folder.appendingPathComponent("Kwill.zip")
-		try Zip.zipFiles(paths: [payload], zipFilePath: zip, password: nil, compression: .NoCompression, progress: nil)
-		try? manager.removeItem(at: payload)
-		let ipa = folder.appendingPathComponent("Kwill.ipa")
-		try manager.moveItem(at: zip, to: ipa)
-		return ipa
+		return try AppPackager.pack(Bundle.main.bundleURL, into: folder, named: "Kwill")
 	}
 	
 	/// The build inside, or nil when the app isn't Kwill

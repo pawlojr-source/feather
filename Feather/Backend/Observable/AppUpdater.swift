@@ -626,7 +626,10 @@ final class AppUpdater: ObservableObject {
 			return center.activity(forAppUUID: uuid)
 		}()
 		
-		if let imported = Storage.shared.getImported(uuid), KwillUpdate.buildNumber(of: imported) != nil {
+		if LiteHost.isActive {
+			// its Library takes it from here
+			activity.map { center.done($0.id, note: .localized("Ready to install")) }
+		} else if let imported = Storage.shared.getImported(uuid), KwillUpdate.buildNumber(of: imported) != nil {
 			_importedKwill(imported, uuid: uuid, activity: activity)
 		} else if let imported = Storage.shared.getImported(uuid), let match = installedMatch(for: imported) {
 			_askAboutInstalled(uuid, match: match, activity: activity)

@@ -1,0 +1,305 @@
+diff --git a/LiveContainer/LCBootstrap.m b/LiveContainer/LCBootstrap.m
+index 857a6f1..c85076e 100644
+--- a/LiveContainer/LCBootstrap.m
++++ b/LiveContainer/LCBootstrap.m
+@@ -32,6 +32,8 @@ NSString* lcLaunchURL;
+ bool isLiveProcess = false;
+ bool isSharedBundle = false;
+ bool isSideStore = false;
++/// Kwill Lite: the built-in Kwill, which opens unless something else was asked for
++bool isKwill = false;
+ bool sideStoreExist = false;
+ 
+ @implementation NSUserDefaults(LiveContainer)
+@@ -70,6 +72,9 @@ bool sideStoreExist = false;
+ + (bool)isSideStore {
+     return isSideStore;
+ }
+++ (bool)isKwill {
++    return isKwill;
++}
+ + (bool)sideStoreExist {
+     return sideStoreExist;
+ }
+@@ -334,7 +339,8 @@ static NSString* invokeAppMain(NSString *selectedApp, NSString *selectedContaine
+     if([[lcUserDefaults objectForKey:@"LCWaitForDebugger"] boolValue]) {
+         sleep(100);
+     }
+-    if (!LCSharedUtils.certificatePassword && !isSideStore) {
++    // the built-in Kwill is signed along with LiveContainer, so it needs no certificate
++    if (!LCSharedUtils.certificatePassword && !isSideStore && !isKwill) {
+ #if !TARGET_OS_SIMULATOR
+         if(@available(iOS 26.0 ,*))  {
+             return @"JITLess mode is required since iOS 26. Please set it up in settings. \nPlease go to LiveContainer settings -> tap \"Import Certificate from SideStore\" / \"Import Certificate\"";
+@@ -356,7 +362,9 @@ static NSString* invokeAppMain(NSString *selectedApp, NSString *selectedContaine
+     NSURL *appGroupFolder = nil;
+     
+     NSString *bundlePath = 0;
+-    if(!isSideStore) {
++    if(isKwill) {
++        bundlePath = [[NSBundle.mainBundle.bundleURL URLByAppendingPathComponent:@"Frameworks/KwillApp.framework"] path];
++    } else if(!isSideStore) {
+         bundlePath = [NSString stringWithFormat:@"%@/Applications/%@", docPath, selectedApp];
+     } else if (isLiveProcess) {
+         bundlePath = [[NSBundle.mainBundle.bundleURL.URLByDeletingLastPathComponent.URLByDeletingLastPathComponent URLByAppendingPathComponent:@"Frameworks/SideStoreApp.framework"] path];
+@@ -498,7 +506,9 @@ static NSString* invokeAppMain(NSString *selectedApp, NSString *selectedContaine
+         }
+     }
+     
+-    if(isSideStore) {
++    if(isKwill) {
++        newHomePath = [docPath stringByAppendingPathComponent:@"Kwill"];
++    } else if(isSideStore) {
+         if(isLiveProcess) {
+             newHomePath = [lcUserDefaults stringForKey:@"specifiedSideStoreContainerPath"];;
+             [lcUserDefaults removeObjectForKey:@"specifiedSideStoreContainerPath"];
+@@ -595,7 +605,7 @@ static NSString* invokeAppMain(NSString *selectedApp, NSString *selectedContaine
+     if ([guestAppInfo[@"helperProcessesSupport"] boolValue]) {
+         NSExtensionGuestHooksInit(appBundle.bundleURL, [NSURL fileURLWithPath:newHomePath isDirectory:YES]);
+     }
+-    if(!isSideStore) {
++    if(!isSideStore && !isKwill) {
+         SecItemGuestHooksInit();
+         NSFMGuestHooksInit();
+         initDead10ccFix();
+@@ -689,7 +699,7 @@ static NSString* invokeAppMain(NSString *selectedApp, NSString *selectedContaine
+         }
+     }
+     
+-    if(isSideStore) {
++    if(isSideStore || isKwill) {
+         tweakLoaderLoaded = true;
+         dlopen([lcMainBundle.bundlePath stringByAppendingPathComponent:@"Frameworks/TweakLoader.dylib"].UTF8String, RTLD_LAZY|RTLD_GLOBAL);
+     }
+@@ -812,6 +822,7 @@ int LiveContainerMain(int argc, char *argv[]) {
+     // in case some weird apps remove the tmp folder
+     [NSFileManager.defaultManager createDirectoryAtPath:@(getenv("TMPDIR")) withIntermediateDirectories:YES attributes:nil error:nil];
+     
++    BOOL wantsUI = [selectedApp isEqualToString:@"ui"];
+     if([selectedApp isEqualToString:@"ui"]) {
+         selectedApp = nil;
+         [lcUserDefaults removeObjectForKey:@"selected"];
+@@ -832,6 +843,21 @@ int LiveContainerMain(int argc, char *argv[]) {
+         }
+     }
+     
++    if(!isLiveProcess && !isSideStore && !wantsUI
++       && (!selectedApp || [selectedApp isEqualToString:@"builtinKwill"])
++       && [NSFileManager.defaultManager fileExistsAtPath:[lcMainBundle.bundlePath stringByAppendingPathComponent:@"Frameworks/KwillApp.framework"]]) {
++        // Kwill clears this once it's up. If it can't start, LiveContainer's own screen has to stay reachable.
++        NSInteger failedStarts = [lcUserDefaults integerForKey:@"KwillFailedStarts"];
++        if([lcUserDefaults stringForKey:@"error"] || failedStarts >= 2) {
++            [lcUserDefaults removeObjectForKey:@"KwillFailedStarts"];
++        } else {
++            [lcUserDefaults setInteger:failedStarts + 1 forKey:@"KwillFailedStarts"];
++            isKwill = true;
++        }
++        selectedApp = nil;
++        selectedContainer = nil;
++    }
++    
+     if(selectedApp && !isSideStore && !selectedContainer) {
+         selectedContainer = [LCSharedUtils findDefaultContainerWithBundleId:selectedApp];
+     }
+@@ -882,7 +908,7 @@ int LiveContainerMain(int argc, char *argv[]) {
+ 
+     }
+     NSSetUncaughtExceptionHandler(&exceptionHandler);
+-    if (selectedApp || isSideStore) {
++    if (selectedApp || isSideStore || isKwill) {
+         [lcUserDefaults removeObjectForKey:@"selected"];
+         [lcUserDefaults removeObjectForKey:@"selectedContainer"];
+         if(launchUrl) {
+diff --git a/LiveContainer/LCSharedUtils.h b/LiveContainer/LCSharedUtils.h
+index daf7b7b..0369c62 100644
+--- a/LiveContainer/LCSharedUtils.h
++++ b/LiveContainer/LCSharedUtils.h
+@@ -7,6 +7,7 @@
+ + (NSString *)certificatePassword;
+ + (BOOL)launchToGuestAppWithClassicMode:(NSUInteger)classicMode;
+ + (BOOL)launchToGuestAppWithURL:(NSURL *)url;
+++ (void)kwillRelaunchWithApp:(NSString *)selected request:(NSString *)request;
+ + (void)setWebPageUrlForNextLaunch:(NSString*)urlString;
+ + (BOOL)isLCSchemeInUse:(NSString*)lc;
+ + (NSString*)getContainerUsingLCSchemeWithFolderName:(NSString*)folderName;
+diff --git a/LiveContainer/LCSharedUtils.m b/LiveContainer/LCSharedUtils.m
+index 902ea83..4798f01 100644
+--- a/LiveContainer/LCSharedUtils.m
++++ b/LiveContainer/LCSharedUtils.m
+@@ -206,6 +206,25 @@ NSString* FBSOpenApplicationOptionKeyPayloadURL = @"__PayloadURL";
+     return NO;
+ }
+ 
++/// Kwill Lite: restarts into LiveContainer's own screen (`ui`), the built-in SideStore or, without
++/// an app, Kwill. The request is what that screen should do by itself.
+++ (void)kwillRelaunchWithApp:(NSString *)selected request:(NSString *)request {
++    if(selected) {
++        [lcUserDefaults setObject:selected forKey:@"selected"];
++    } else {
++        [lcUserDefaults removeObjectForKey:@"selected"];
++    }
++    [lcUserDefaults removeObjectForKey:@"selectedContainer"];
++    [lcUserDefaults removeObjectForKey:@"launchAppUrlScheme"];
++    if(request) {
++        [lcUserDefaults setObject:request forKey:@"KwillRequest"];
++    } else {
++        [lcUserDefaults removeObjectForKey:@"KwillRequest"];
++    }
++    [lcUserDefaults synchronize];
++    [self launchToGuestAppWithClassicMode:0];
++}
++
+ + (void)setWebPageUrlForNextLaunch:(NSString*) urlString {
+     [lcUserDefaults setObject:urlString forKey:@"webPageToOpen"];
+ }
+diff --git a/LiveContainer/utils.h b/LiveContainer/utils.h
+index 665eeeb..c97424e 100644
+--- a/LiveContainer/utils.h
++++ b/LiveContainer/utils.h
+@@ -47,6 +47,7 @@ static inline void swizzleClassMethod(Class class, SEL originalAction, SEL swizz
+ + (bool)isSharedApp;
+ + (NSString*)lcGuestAppId;
+ + (bool)isSideStore;
+++ (bool)isKwill;
+ + (bool)sideStoreExist;
+ + (NSString*)lcLaunchURL;
+ @end
+diff --git a/LiveContainerSwiftUI/Utilities/LCUtilsExtensions.swift b/LiveContainerSwiftUI/Utilities/LCUtilsExtensions.swift
+index b62065c..ec70ff0 100644
+--- a/LiveContainerSwiftUI/Utilities/LCUtilsExtensions.swift
++++ b/LiveContainerSwiftUI/Utilities/LCUtilsExtensions.swift
+@@ -518,6 +518,28 @@ extension LCUtils {
+         }
+     }
+     
++    // MARK: Kwill Lite
++    
++    /// Set while Kwill is waiting for this screen to do something
++    private(set) static var isWorkingForKwill = false
++    
++    /// Takes what Kwill asked for, as a link this screen already understands.
++    static func takeKwillRequest() -> URL? {
++        guard let request = UserDefaults.standard.string(forKey: "KwillRequest") else { return nil }
++        UserDefaults.standard.removeObject(forKey: "KwillRequest")
++        guard let url = URL(string: request) else { return nil }
++        isWorkingForKwill = url.host == "install"
++        return url
++    }
++    
++    /// Goes back to Kwill and tells it how an install went.
++    static func finishForKwill(error: String?) {
++        guard isWorkingForKwill else { return }
++        isWorkingForKwill = false
++        UserDefaults.standard.set(error ?? "", forKey: "KwillResult")
++        LCSharedUtils.kwillRelaunch(withApp: nil, request: nil)
++    }
++    
+     static func openSideStore(delegate: LCAppModelDelegate? = nil, urlStr: String? = nil) {
+         let sideStoreApp = LCAppModel(appInfo: BuiltInSideStoreAppInfo.shared, delegate: delegate)
+         
+diff --git a/LiveContainerSwiftUI/Views/AppList/LCAppListOperations.swift b/LiveContainerSwiftUI/Views/AppList/LCAppListOperations.swift
+index 82dc67b..1495e0f 100644
+--- a/LiveContainerSwiftUI/Views/AppList/LCAppListOperations.swift
++++ b/LiveContainerSwiftUI/Views/AppList/LCAppListOperations.swift
+@@ -180,7 +180,14 @@ extension LCAppListViewController {
+                 let path = app.appInfo.relativeBundlePath!
+                 return (path, .destructive, AppReplaceOption(nameOfFolderToInstall: path, appToReplace: app))
+             }
+-            guard let installOptionChosen = await choose(alert, choices: options, cancel: "lc.appList.abortInstallation".loc) else {
++            let installOptionChosen: AppReplaceOption?
++            if LCUtils.isWorkingForKwill {
++                // Kwill already asked
++                installOptionChosen = options.last?.2
++            } else {
++                installOptionChosen = await choose(alert, choices: options, cancel: "lc.appList.abortInstallation".loc)
++            }
++            guard let installOptionChosen else {
+                 try fm.removeItem(at: payloadPath)
+                 return
+             }
+@@ -223,7 +230,8 @@ extension LCAppListViewController {
+         })
+ 
+         // Preserve the option to install an unsigned app.
+-        if let signError {
++        // Kwill shows this itself, once everything below is saved
++        if let signError, !LCUtils.isWorkingForKwill {
+             showError(signSuccess ? "\("lc.appList.signSuccessWithError".loc)\n\n\(signError)" : signError.loc)
+         }
+ 
+@@ -248,6 +256,9 @@ extension LCAppListViewController {
+                 UserDefaults.lcShared().mutableArrayValue(forKey: "LCGuestURLSchemes").addObjects(from: urlSchemes)
+             }
+         }
++        if let signError, LCUtils.isWorkingForKwill, !signSuccess {
++            throw signError.loc
++        }
+     }
+ 
+     func startInstallFromUrl() async {
+@@ -327,7 +338,7 @@ extension LCAppListViewController {
+             return
+         }
+ 
+-        if sharedModel.multiLCStatus == 2 {
++        if sharedModel.multiLCStatus == 2, !LCUtils.isWorkingForKwill {
+             showError("lc.appList.manageInPrimaryTip".loc)
+             return
+         }
+@@ -387,8 +398,13 @@ extension LCAppListViewController {
+ 
+             do {
+                 try await installIpaFile(installUrl)
++                LCUtils.finishForKwill(error: nil)
+             } catch {
+-                showError(error.localizedDescription)
++                if LCUtils.isWorkingForKwill {
++                    LCUtils.finishForKwill(error: error.localizedDescription)
++                } else {
++                    showError(error.localizedDescription)
++                }
+             }
+ 
+             do {
+diff --git a/LiveContainerSwiftUI/Views/LCTabView.swift b/LiveContainerSwiftUI/Views/LCTabView.swift
+index b5a048b..4250502 100644
+--- a/LiveContainerSwiftUI/Views/LCTabView.swift
++++ b/LiveContainerSwiftUI/Views/LCTabView.swift
+@@ -91,6 +91,11 @@ struct LCTabView: View {
+             checkAndSaveBundleId()
+             checkGetTaskAllow()
+             checkPrivateContainerBookmark()
++            if let request = LCUtils.takeKwillRequest() {
++                // the Apps page has to be there to do the work
++                try? await Task.sleep(nanoseconds: 400_000_000)
++                dispatchURL(url: request)
++            }
+         }
+         .onReceive(pub) { out in
+             if let scene1 = sceneDelegate.window?.windowScene, let scene2 = out.object as? UIWindowScene, scene1 == scene2 {
+diff --git a/TweakLoader/DocumentPicker.m b/TweakLoader/DocumentPicker.m
+index 79c1d99..2fb06b8 100644
+--- a/TweakLoader/DocumentPicker.m
++++ b/TweakLoader/DocumentPicker.m
+@@ -18,7 +18,7 @@ static void NSFMGuestHooksInit() {
+         swizzle(NSURL.class, @selector(startAccessingSecurityScopedResource), @selector(hook_startAccessingSecurityScopedResource));
+         swizzle(UIDocumentPickerViewController.class, @selector(setAllowsMultipleSelection:), @selector(hook_setAllowsMultipleSelection:));
+     }
+-    if ([NSUserDefaults.guestAppInfo[@"fixFilePickerNew"] boolValue] || NSUserDefaults.isSideStore) {
++    if ([NSUserDefaults.guestAppInfo[@"fixFilePickerNew"] boolValue] || NSUserDefaults.isSideStore || NSUserDefaults.isKwill) {
+         swizzle(DOCConfiguration.class, @selector(setHostIdentifier:), @selector(hook_setHostIdentifier:));
+     }
+ 
+diff --git a/TweakLoader/Notification.m b/TweakLoader/Notification.m
+index 05ee995..db8c1c5 100644
+--- a/TweakLoader/Notification.m
++++ b/TweakLoader/Notification.m
+@@ -14,7 +14,7 @@
+ __attribute__((constructor))
+ static void UNHooksInit(void) {
+     if(!NSUserDefaults.lcGuestAppId) return;
+-    if([NSUserDefaults.guestAppInfo[@"fixLocalNotification"] boolValue] || NSUserDefaults.isSideStore) {
++    if([NSUserDefaults.guestAppInfo[@"fixLocalNotification"] boolValue] || NSUserDefaults.isSideStore || NSUserDefaults.isKwill) {
+         [UNUserNotificationCenter.currentNotificationCenter setBundleIdentifier:[NSUserDefaults.lcMainBundle bundleIdentifier]];
+     }
+ }

@@ -136,40 +136,14 @@ struct SetupView: View {
 	}
 	
 	private var _header: some View {
-		HStack {
-			Button {
+		SetupHeader(
+			step: _step.rawValue,
+			count: Step.allCases.count,
+			onBack: {
 				if let previous = Step(rawValue: _step.rawValue - 1) { _go(to: previous) }
-			} label: {
-				Image(systemName: "chevron.left")
-					.font(.body.weight(.semibold))
-					.frame(width: 44, height: 44)
-			}
-			.opacity(_step == .welcome ? 0 : 1)
-			.disabled(_step == .welcome)
-			.accessibilityLabel(Text(.localized("Back")))
-			
-			Spacer()
-			HStack(spacing: 6) {
-				ForEach(Step.allCases, id: \.rawValue) { step in
-					Capsule()
-						.fill(step.rawValue <= _step.rawValue ? Color.accentColor : Color.secondary.opacity(0.25))
-						.frame(width: step == _step ? 20 : 8, height: 8)
-				}
-			}
-			.accessibilityElement(children: .ignore)
-			.accessibilityLabel(Text(verbatim: .localized("Step %@ of %@", arguments: "\(_step.rawValue + 1)", "\(Step.allCases.count)")))
-			Spacer()
-			
-			Button {
-				SetupState.shared.close(isFinished: _step == .done)
-			} label: {
-				Image(systemName: "xmark")
-					.font(.body.weight(.semibold))
-					.frame(width: 44, height: 44)
-			}
-			.accessibilityLabel(Text(.localized("Close")))
-		}
-		.padding(.horizontal, 8)
+			},
+			onClose: { SetupState.shared.close(isFinished: _step == .done) }
+		)
 	}
 	
 	private func _go(to step: Step) {
