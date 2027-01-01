@@ -1,4 +1,5 @@
 name: Build Kwill (macCI)
+run-name: ${{ inputs.app }}
 
 # Main Kwill build, on a paid macCI runner. The timeout limits the cost.
 # Saved work is only kept from the default branch.
@@ -8,8 +9,8 @@ on:
       app:
         description: Which app to build
         type: choice
-        options: [kwill, lite]
-        default: kwill
+        options: [Kwill Pro, Kwill Lite]
+        default: Kwill Pro
 
 jobs:
   build:
@@ -39,26 +40,26 @@ jobs:
           make iphoneos DERIVED_DATA=
           VERSION=$(sed -n 's/^FEATHER_PROJECT_VERSION=//p' Feather.xcconfig | tr -d '[:space:]')
           test -n "$VERSION"
-          echo "VERSION=$VERSION" >> "$GITHUB_ENV"
+          echo "ARTIFACT=Kwill-Pro-$VERSION" >> "$GITHUB_ENV"
           mkdir upload
-          if [ "${{ inputs.app }}" = lite ]; then
+          if [ "${{ inputs.app }}" = "Kwill Lite" ]; then
             exit 0
           fi
           for ipa in packages/*.ipa; do
-            mv "$ipa" "upload/$(basename "$ipa" .ipa)-$VERSION.ipa"
+            mv "$ipa" "upload/$(basename "$ipa" .ipa)-Pro-$VERSION.ipa"
           done
 
       - name: Build Kwill Lite
-        if: inputs.app == 'lite'
+        if: inputs.app == 'Kwill Lite'
         env:
           TMPDIR: ${{ runner.temp }}
         run: |
-          echo "VERSION=Lite-$(tr -d '[:space:]' < Lite/VERSION)" >> "$GITHUB_ENV"
+          echo "ARTIFACT=Kwill-Lite-$(tr -d '[:space:]' < Lite/VERSION)" >> "$GITHUB_ENV"
           Lite/build.sh
 
       - name: Upload IPA artifact
         uses: actions/upload-artifact@v4
         with:
-          name: Kwill-${{ env.VERSION }}
+          name: ${{ env.ARTIFACT }}
           path: upload/*
           if-no-files-found: error
