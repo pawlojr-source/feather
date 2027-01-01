@@ -29,7 +29,6 @@ struct LibraryView: View {
 	@State private var _isAwaitingImport = false
 	@State private var _isDownloadingPresenting = false
 	@State private var _alertDownloadString: String = "" // for _isDownloadingPresenting
-	@State private var _updateCheckRotation = 0.0
 	@State private var _isUpdateCheckCompleteVisible = false
 	
 	// MARK: Selection State
@@ -40,6 +39,7 @@ struct LibraryView: View {
 	@AppStorage("Kwill.librarySort") private var _sort: Sort = .newest
 	
 	@State private var _searchText = ""
+	@State private var _isSearching = false
 	@State private var _selectedScope: Scope = .all
 	
 	
@@ -120,9 +120,14 @@ struct LibraryView: View {
 		animation: .snappy
 	) private var _sources: FetchedResults<AltSource>
 	
+	/// What's listed, when it isn't everything
+	private var _title: String {
+		_selectedScope == .all ? .localized("Library") : _selectedScope.displayName
+	}
+	
 	// MARK: Body
 	var body: some View {
-		NBNavigationView(.localized("Library")) {
+		NBNavigationView(_title, displayMode: .inline) {
 			Group {
 				if _isGrid {
 					ScrollView {
@@ -137,11 +142,9 @@ struct LibraryView: View {
 					}
 				}
 			}
-			.searchable(text: $_searchText, placement: .platform())
-			.compatSearchScopes($_selectedScope) {
-				ForEach(Scope.allCases, id: \.displayName) { scope in
-					Text(scope.displayName).tag(scope)
-				}
+			.refreshable {
+				// its own task, because redrawing the list would cancel this one
+				await Task { await _checkForUpdates() }.value
 			}
 			.scrollDismissesKeyboard(.interactively)
 			.overlay {
@@ -149,58 +152,7 @@ struct LibraryView: View {
 					_emptyMessage
 				}
 			}
-			.toolbar {
-				ToolbarItem(placement: .topBarLeading) {
-					EditButton()
-				}
-				
-				if _editMode.isEditing {
-					NBToolbarButton(
-						.localized("Delete"),
-						systemImage: "trash",
-						isDisabled: _selectedAppUUIDs.isEmpty
-					) {
-						_bulkDeleteSelectedApps()
-					}
-				} else {
-					ToolbarItem(placement: .topBarTrailing) {
-						Button {
-							Task {
-								await _checkForUpdates()
-							}
-						} label: {
-							Image(systemName: _isUpdateCheckCompleteVisible ? "checkmark.circle.fill" : "arrow.triangle.2.circlepath")
-								.rotationEffect(.degrees(_updateCheckRotation))
-								.animation(
-									updateManager.isChecking
-										? .linear(duration: 0.8).repeatForever(autoreverses: false)
-										: .default,
-									value: _updateCheckRotation
-								)
-						}
-						.disabled(updateManager.isChecking)
-						.accessibilityLabel(.localized("Check for Updates"))
-					}
-					
-					NBToolbarMenu(
-						.localized("Sort and Filter"),
-						systemImage: "line.3.horizontal.decrease",
-						style: .icon,
-						placement: .topBarTrailing
-					) {
-						_viewOptions()
-					}
-					
-					NBToolbarMenu(
-						.localized("Import"),
-						systemImage: "plus",
-						style: .icon,
-						placement: .topBarTrailing
-					) {
-						_importActions()
-					}
-				}
-			}
+			.toolbar { _toolbarContent }
 			.environment(\.editMode, $_editMode)
 			.modifier(WiFiBanner(isReady: _readiness.isReady))
 			.safeAreaInset(edge: .top, spacing: 0) {
@@ -350,6 +302,51 @@ extension LibraryView {
 		}
 	}
 	
+	@ToolbarContentBuilder
+	private var _toolbarContent: some ToolbarContent {
+		if _isSearching {
+			SearchToolbar(text: $_searchText, isSearching: $_isSearching)
+		} else if _editMode.isEditing {
+			NBToolbarButton(
+				.localized("Done"),
+				systemImage: "checkmark",
+				placement: .topBarLeading
+			) {
+				withAnimation { _editMode = .inactive }
+			}
+			NBToolbarButton(
+				.localized("Delete"),
+				systemImage: "trash",
+				placement: .topBarTrailing,
+				isDisabled: _selectedAppUUIDs.isEmpty
+			) {
+				_bulkDeleteSelectedApps()
+			}
+		} else {
+			ToolbarItem(placement: .topBarLeading) {
+				Menu {
+					_viewOptions()
+				} label: {
+					if updateManager.isChecking {
+						ProgressView()
+					} else {
+						Image(systemName: _isUpdateCheckCompleteVisible ? "checkmark" : "ellipsis")
+					}
+				}
+				.accessibilityLabel(Text(.localized("Library Options")))
+			}
+			SearchButton(isSearching: $_isSearching)
+			NBToolbarMenu(
+				.localized("Import"),
+				systemImage: "plus",
+				style: .icon,
+				placement: .topBarTrailing
+			) {
+				_importActions()
+			}
+		}
+	}
+	
 	@ViewBuilder
 	private func _sections() -> some View {
 		let hero = _hero
@@ -467,15 +464,31 @@ extension LibraryView {
 	
 	@ViewBuilder
 	private func _viewOptions() -> some View {
+		Button(String.localized("Select"), systemImage: "checkmark.circle") {
+			withAnimation { _editMode = .active }
+		}
+		Button(String.localized("Check for Updates"), systemImage: "arrow.triangle.2.circlepath") {
+			Task { await _checkForUpdates() }
+		}
+		.disabled(updateManager.isChecking)
+		Divider()
+		Picker(String.localized("Show"), selection: $_selectedScope) {
+			ForEach(Scope.allCases, id: \.self) { scope in
+				Text(verbatim: scope.displayName).tag(scope)
+			}
+		}
+		.pickerStyle(.menu)
 		Picker(String.localized("Layout"), selection: $_isGrid) {
 			Label(String.localized("List"), systemImage: "list.bullet").tag(false)
 			Label(String.localized("Grid"), systemImage: "square.grid.2x2").tag(true)
 		}
+		.pickerStyle(.menu)
 		Picker(String.localized("Sort By"), selection: $_sort) {
 			ForEach(Sort.allCases, id: \.self) { sort in
 				Text(verbatim: sort.title).tag(sort)
 			}
 		}
+		.pickerStyle(.menu)
 		Divider()
 		Button(String.localized("Renew Apps"), systemImage: "arrow.clockwise") {
 			Task { @MainActor in
@@ -599,15 +612,7 @@ extension LibraryView {
 	private func _handleUpdateCheckStateChange(_ isChecking: Bool) {
 		if isChecking {
 			_isUpdateCheckCompleteVisible = false
-			_updateCheckRotation = 0
-			withAnimation(.linear(duration: 0.8).repeatForever(autoreverses: false)) {
-				_updateCheckRotation = 360
-			}
 		} else {
-			withAnimation(.none) {
-				_updateCheckRotation = 0
-			}
-			
 			_isUpdateCheckCompleteVisible = true
 			Task { @MainActor in
 				try? await Task.sleep(nanoseconds: 900_000_000)

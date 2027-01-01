@@ -40,6 +40,7 @@ struct SourceAppsView: View {
 	@State var isLoading = true
 	@State var hasLoadedOnce = false
 	@State private var _searchText = ""
+	@State private var _isSearching = false
 
 	private var _navigationTitle: String {
 		if let developer {
@@ -97,7 +98,7 @@ struct SourceAppsView: View {
 			}
 		}
 		.navigationTitle(_navigationTitle)
-		.searchable(text: $_searchText, placement: .platform())
+		.navigationBarTitleDisplayMode(.inline)
 		.toolbarTitleMenu {
 			if
 				let _sourceContexts,
@@ -178,7 +179,9 @@ struct SourceAppsView: View {
 	
 	@ToolbarContentBuilder
 	private var _toolbarContent: some ToolbarContent {
-		if _isEditing {
+		if _isSearching {
+			SearchToolbar(text: $_searchText, isSearching: $_isSearching)
+		} else if _isEditing {
 			NBToolbarButton(
 				.localized("Delete"),
 				systemImage: "trash",
@@ -189,6 +192,7 @@ struct SourceAppsView: View {
 				_delete(_selected, asksFirst: true)
 			}
 		} else {
+			SearchButton(isSearching: $_isSearching)
 			if developer != nil {
 				NBToolbarButton(
 					.localized("Add Projects"),
@@ -208,7 +212,7 @@ struct SourceAppsView: View {
 				_sortActions()
 			}
 		}
-		if developer != nil, _sourceContexts?.isEmpty == false {
+		if developer != nil, !_isSearching, _sourceContexts?.isEmpty == false {
 			ToolbarItem(placement: .topBarTrailing) {
 				EditToggle(isEditing: $_isEditing)
 			}

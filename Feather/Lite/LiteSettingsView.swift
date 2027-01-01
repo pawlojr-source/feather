@@ -14,7 +14,7 @@ struct LiteSettingsView: View {
 	}
 	
 	var body: some View {
-		NBNavigationView(.localized("Settings")) {
+		NBNavigationView(.localized("Settings"), displayMode: .inline) {
 			Form {
 				Section {
 					BackupInfoRow(title: .localized("Opens Until"), value: _expiration)

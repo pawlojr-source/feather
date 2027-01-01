@@ -15,6 +15,7 @@ struct LiteLibraryView: View {
 	@State private var _isPicking = false
 	@State private var _isPreparing = false
 	@State private var _searchText = ""
+	@State private var _isSearching = false
 	
 	@FetchRequest(
 		entity: Imported.entity(),
@@ -35,7 +36,7 @@ struct LiteLibraryView: View {
 	}
 	
 	var body: some View {
-		NBNavigationView(.localized("Library")) {
+		NBNavigationView(.localized("Library"), displayMode: .inline) {
 			List {
 				let incoming = _center.incoming(forTV: false)
 				if !incoming.isEmpty {
@@ -66,16 +67,19 @@ struct LiteLibraryView: View {
 					}
 				}
 			}
-			.searchable(text: $_searchText, placement: .platform())
 			.refreshable { _apps.refresh() }
 			.toolbar {
-				ToolbarItem(placement: .topBarTrailing) {
-					Button {
+				if _isSearching {
+					SearchToolbar(text: $_searchText, isSearching: $_isSearching)
+				} else {
+					SearchButton(isSearching: $_isSearching)
+					NBToolbarButton(
+						.localized("Import"),
+						systemImage: "plus",
+						placement: .topBarTrailing
+					) {
 						_isPicking = true
-					} label: {
-						Image(systemName: "plus")
 					}
-					.accessibilityLabel(Text(.localized("Import")))
 				}
 			}
 			.sheet(isPresented: $_isPicking) {

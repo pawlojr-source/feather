@@ -48,7 +48,7 @@ struct SettingsView: View {
 
 	// MARK: Body
 	var body: some View {
-		NBNavigationView(.localized("Settings")) {
+		NBNavigationView(.localized("Settings"), displayMode: .inline) {
 			Form {
 				NBSection(.localized("Features")) {
 					NavigationLink(destination: InstallationView()) {

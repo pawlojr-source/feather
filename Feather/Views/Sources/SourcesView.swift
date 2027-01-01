@@ -19,6 +19,7 @@ struct SourcesView: View {
 	@State private var _isEditing = false
 	@State private var _selected: Set<AltSource> = []
 	@State private var _searchText = ""
+	@State private var _isSearching = false
 	
 	@AppStorage(PinnedSources.key) private var _pins = PinnedSources()
 	
@@ -39,7 +40,7 @@ struct SourcesView: View {
 	
 	// MARK: Body
 	var body: some View {
-		NBNavigationView(.localized("Sources")) {
+		NBNavigationView(.localized("Sources"), displayMode: .inline) {
 			NBListAdaptable {
 				if !_filteredSources.isEmpty, !_isEditing {
 					Section {
@@ -77,10 +78,11 @@ struct SourcesView: View {
 					}
 				}
 			}
-			.searchable(text: $_searchText, placement: .platform())
 			.overlay {
 				if _filteredSources.isEmpty {
-					if #available(iOS 17, *) {
+					if #available(iOS 17, *), !_searchText.isEmpty {
+						ContentUnavailableView.search(text: _searchText)
+					} else if #available(iOS 17, *) {
 						ContentUnavailableView {
 							Label(.localized("No Sources"), systemImage: "globe.desk.fill")
 						} description: {
@@ -128,12 +130,16 @@ struct SourcesView: View {
 	
 	@ToolbarContentBuilder
 	private var _toolbarContent: some ToolbarContent {
-		if !_sources.isEmpty {
-			ToolbarItem(placement: .topBarLeading) {
-				EditToggle(isEditing: $_isEditing)
+		if _isSearching {
+			SearchToolbar(text: $_searchText, isSearching: $_isSearching)
+		} else if _isEditing {
+			NBToolbarButton(
+				.localized("Done"),
+				systemImage: "checkmark",
+				placement: .topBarLeading
+			) {
+				withAnimation { _isEditing = false }
 			}
-		}
-		if _isEditing {
 			NBToolbarButton(
 				.localized("Delete"),
 				systemImage: "trash",
@@ -144,6 +150,21 @@ struct SourcesView: View {
 				_confirmDelete()
 			}
 		} else {
+			if !_sources.isEmpty {
+				NBToolbarMenu(
+					.localized("Source Options"),
+					systemImage: "ellipsis",
+					placement: .topBarLeading
+				) {
+					Button(String.localized("Select"), systemImage: "checkmark.circle") {
+						withAnimation { _isEditing = true }
+					}
+					Button(String.localized("Refresh"), systemImage: "arrow.clockwise") {
+						Task { await viewModel.fetchSources(_sources, refresh: true) }
+					}
+				}
+				SearchButton(isSearching: $_isSearching)
+			}
 			NBToolbarButton(
 				.localized("Add Source"),
 				systemImage: "plus",

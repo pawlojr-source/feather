@@ -33,7 +33,7 @@ struct TVView: View {
 	}
 	
 	var body: some View {
-		NBNavigationView(.localized("TV")) {
+		NBNavigationView(.localized("TV"), displayMode: .inline) {
 			List {
 				_devices
 				if !_manager.devices.isEmpty, !_account.isLinked {

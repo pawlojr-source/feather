@@ -35,6 +35,7 @@ struct GitHubFoldersView: View {
 	@State private var _isEditing = false
 	@State private var _selected: Set<String> = []
 	@State private var _searchText = ""
+	@State private var _isSearching = false
 	
 	private var _developers: [GitHubDeveloper] {
 		let shown = _projects.filter { _searchText.isEmpty || $0.id.localizedCaseInsensitiveContains(_searchText) }
@@ -79,9 +80,11 @@ struct GitHubFoldersView: View {
 			}
 		}
 		.navigationTitle(Text(verbatim: "GitHub"))
-		.searchable(text: $_searchText, placement: .platform())
+		.navigationBarTitleDisplayMode(.inline)
 		.toolbar {
-			if _isEditing {
+			if _isSearching {
+				SearchToolbar(text: $_searchText, isSearching: $_isSearching)
+			} else if _isEditing {
 				NBToolbarButton(
 					.localized("Delete"),
 					systemImage: "trash",
@@ -92,6 +95,7 @@ struct GitHubFoldersView: View {
 					_confirmDelete()
 				}
 			} else {
+				SearchButton(isSearching: $_isSearching)
 				NBToolbarButton(
 					.localized("Add Projects"),
 					systemImage: "plus",
@@ -101,8 +105,10 @@ struct GitHubFoldersView: View {
 					_isAdding = true
 				}
 			}
-			ToolbarItem(placement: .topBarTrailing) {
-				EditToggle(isEditing: $_isEditing)
+			if !_isSearching {
+				ToolbarItem(placement: .topBarTrailing) {
+					EditToggle(isEditing: $_isEditing)
+				}
 			}
 		}
 		.refreshable {
