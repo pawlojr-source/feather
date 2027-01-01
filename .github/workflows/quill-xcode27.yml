@@ -54,10 +54,18 @@ jobs:
           TMPDIR: ${{ runner.temp }}
         run: Lite/build.sh
 
+      - name: Check the .ipa
+        run: |
+          for ipa in upload/*.ipa; do
+            unzip -tq "$ipa"
+            stat -f '%N: %z bytes' "$ipa"
+            shasum -a 256 "$ipa"
+          done
+
       - name: Upload the .ipa
         uses: actions/upload-artifact@v7
         with:
           path: upload/*.ipa
-          # iOS can't always open GitHub's zip around another zip, so it's uploaded as it is
+          # some of GitHub's zips wouldn't open on an iPhone, so it's uploaded as it is
           archive: false
           if-no-files-found: error
