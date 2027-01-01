@@ -65,16 +65,19 @@ actor GitHubSource {
 	
 	// MARK: Projects
 	
-	private static let _key = "Kwill.githubProjects"
+	static let projectsKey = "Kwill.githubProjects"
 	
 	static var projects: [Project] {
 		get {
-			UserDefaults.standard.data(forKey: _key)
-				.flatMap { try? JSONDecoder().decode([Project].self, from: $0) } ?? []
+			decoded(UserDefaults.standard.data(forKey: projectsKey))
 		}
 		set {
-			UserDefaults.standard.set(try? JSONEncoder().encode(newValue), forKey: _key)
+			UserDefaults.standard.set(try? JSONEncoder().encode(newValue), forKey: projectsKey)
 		}
+	}
+	
+	static func decoded(_ data: Data?) -> [Project] {
+		data.flatMap { try? JSONDecoder().decode([Project].self, from: $0) } ?? []
 	}
 	
 	/// Reads the project out of any link to it
@@ -481,7 +484,7 @@ enum SourceLink {
 		var errorDescription: String? {
 			switch self {
 			case .noList: .localized("There's no app list at that link.")
-			case .duplicate: .localized("Repository already added.")
+			case .duplicate: .localized("You already have that source.")
 			}
 		}
 	}

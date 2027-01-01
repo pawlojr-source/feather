@@ -98,7 +98,9 @@ extension Storage {
 	func deleteSource(for source: AltSource) {
 		if source.identifier == GitHubSource.identifier {
 			GitHubSource.projects = []
+			PinnedSources.forgetDevelopers()
 		}
+		PinnedSources.forget(source.identifier)
 		context.delete(source)
 		saveContext()
 	}

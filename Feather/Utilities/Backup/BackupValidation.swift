@@ -10,6 +10,7 @@ enum BackupSettingsPolicy {
 	static let allowedKeys: [String] = [
 		"signing_options",
 		"Kwill.githubProjects",
+		"Kwill.pinnedSources",
 		"Feather.userInterfaceStyle",
 		"Feather.shouldTintIcons",
 		"Feather.shouldChangeIconsBasedOffStyle",

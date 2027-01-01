@@ -251,6 +251,7 @@ struct SourceAppsView: View {
 				if developer != nil {
 					repository.apps.removeAll { app in !projects.contains { $0.owns(app) } }
 					guard !repository.apps.isEmpty else { return nil }
+					repository.apps.sort { $0.currentName.localizedStandardCompare($1.currentName) == .orderedAscending }
 				}
 				return SourceRepositoryContext(sourceURL: source.sourceURL, repository: repository)
 			}
@@ -290,7 +291,7 @@ struct SourceAppsView: View {
 					.foregroundColor(.orange)
 				Text(verbatim: _missing.count == 1
 					? .localized("Couldn't check %@", arguments: _missing[0].name)
-					: .localized("Couldn't check %@ projects", arguments: "\(_missing.count)"))
+					: .localized("Couldn't check %@ sources", arguments: "\(_missing.count)"))
 					.lineLimit(1)
 				Spacer(minLength: 0)
 				Image(systemName: "chevron.down")

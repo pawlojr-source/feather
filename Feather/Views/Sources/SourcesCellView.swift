@@ -15,9 +15,16 @@ struct SourcesCellView: View {
 	
 	var source: AltSource
 	
-	private var _projectCount: String {
-		let count = GitHubSource.projects.count
-		return count == 1 ? .localized("1 project") : .localized("%@ projects", arguments: "\(count)")
+	// watched, so the count follows along when projects are added or removed
+	@AppStorage(GitHubSource.projectsKey) private var _githubProjects: Data?
+	@AppStorage(PinnedSources.key) private var _pins = PinnedSources()
+	
+	init(source: AltSource) {
+		self.source = source
+	}
+	
+	private var _githubCount: String {
+		GitHubDeveloper.countText(GitHubSource.decoded(_githubProjects).count)
 	}
 	
 	// MARK: Body
@@ -25,11 +32,14 @@ struct SourcesCellView: View {
 		let isRegular = horizontalSizeClass != .compact
 		let isGitHub = source.identifier == GitHubSource.identifier
 		
-		FRIconCellView(
-			title: source.name ?? .localized("Unknown"),
-			subtitle: isGitHub ? _projectCount : source.sourceURL?.absoluteString ?? "",
-			iconUrl: isGitHub ? GitHubSource.iconURL : source.iconURL
-		)
+		HStack {
+			FRIconCellView(
+				title: source.name ?? .localized("Unknown"),
+				subtitle: isGitHub ? _githubCount : source.sourceURL?.absoluteString ?? "",
+				iconUrl: isGitHub ? GitHubSource.iconURL : source.iconURL
+			)
+			PinMarker(isPinned: _pins.contains(source.identifier))
+		}
 		.padding(isRegular ? 12 : 0)
 		.background(
 			isRegular
@@ -37,11 +47,16 @@ struct SourcesCellView: View {
 				.fill(Color(.quaternarySystemFill))
 				: nil
 		)
+		.swipeActions(edge: .leading, allowsFullSwipe: true) {
+			PinButton(id: source.identifier)
+				.tint(.orange)
+		}
 		.swipeActions {
 			_actions(for: source)
 			_contextActions(for: source)
 		}
 		.contextMenu {
+			PinButton(id: source.identifier)
 			_contextActions(for: source)
 			Divider()
 			_actions(for: source)

@@ -20,8 +20,10 @@ struct SourcesView: View {
 	@State private var _selected: Set<AltSource> = []
 	@State private var _searchText = ""
 	
+	@AppStorage(PinnedSources.key) private var _pins = PinnedSources()
+	
 	private var _filteredSources: [AltSource] {
-		_sources.filter { source in
+		_pins.sorted(Array(_sources)).filter { source in
 			_searchText.isEmpty ||
 			source.name?.localizedCaseInsensitiveContains(_searchText) == true ||
 			(source.identifier == GitHubSource.identifier &&
@@ -42,13 +44,13 @@ struct SourcesView: View {
 				if !_filteredSources.isEmpty, !_isEditing {
 					Section {
 						NavigationLink {
-							SourceAppsView(object: Array(_sources), viewModel: viewModel)
+							SourceAppsView(object: _pins.sorted(Array(_sources)), viewModel: viewModel)
 						} label: {
 							let isRegular = horizontalSizeClass != .compact
 							HStack(spacing: 18) {
 								Image("Repositories").appIconStyle()
 								NBTitleWithSubtitleView(
-									title: .localized("All Repositories"),
+									title: .localized("All Sources"),
 									subtitle: .localized("See all apps from your sources")
 								)
 							}
@@ -66,7 +68,7 @@ struct SourcesView: View {
 				
 				if !_filteredSources.isEmpty {
 					NBSection(
-						.localized("Repositories"),
+						.localized("Your Sources"),
 						secondary: _filteredSources.count.description
 					) {
 						ForEach(_filteredSources) { source in
@@ -80,9 +82,9 @@ struct SourcesView: View {
 				if _filteredSources.isEmpty {
 					if #available(iOS 17, *) {
 						ContentUnavailableView {
-							Label(.localized("No Repositories"), systemImage: "globe.desk.fill")
+							Label(.localized("No Sources"), systemImage: "globe.desk.fill")
 						} description: {
-							Text(.localized("Get started by adding your first repository."))
+							Text(.localized("Get started by adding your first source."))
 						} actions: {
 							Button {
 								_isAddingPresenting = true

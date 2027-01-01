@@ -12,8 +12,13 @@ struct GitHubDeveloper: Identifiable {
 	var projects: [GitHubSource.Project] = []
 	
 	var id: String { name.lowercased() }
+	var pinID: String { PinnedSources.developerID(name) }
 	var link: String { "https://github.com/\(name)" }
 	var avatarURL: URL { URL(string: "\(link).png") ?? GitHubSource.iconURL }
+	
+	static func countText(_ count: Int) -> String {
+		count == 1 ? .localized("1 source") : .localized("%@ sources", arguments: "\(count)")
+	}
 }
 
 // MARK: - Developers
@@ -24,6 +29,7 @@ struct GitHubFoldersView: View {
 	let source: AltSource
 	@ObservedObject var viewModel: SourcesViewModel
 	
+	@AppStorage(PinnedSources.key) private var _pins = PinnedSources()
 	@State private var _projects = GitHubSource.projects
 	@State private var _isAdding = false
 	@State private var _isEditing = false
@@ -32,10 +38,10 @@ struct GitHubFoldersView: View {
 	
 	private var _developers: [GitHubDeveloper] {
 		let shown = _projects.filter { _searchText.isEmpty || $0.id.localizedCaseInsensitiveContains(_searchText) }
-		return Dictionary(grouping: shown) { $0.owner.lowercased() }
+		let developers = Dictionary(grouping: shown) { $0.owner.lowercased() }
 			.values
 			.map { GitHubDeveloper(name: $0[0].owner, projects: $0) }
-			.sorted { $0.id < $1.id }
+		return _pins.sorted(developers, id: { $0.pinID }, name: { $0.name })
 	}
 	
 	// MARK: Body
@@ -54,10 +60,15 @@ struct GitHubFoldersView: View {
 					} label: {
 						_label(developer)
 					}
+					.swipeActions(edge: .leading, allowsFullSwipe: true) {
+						PinButton(id: developer.pinID)
+							.tint(.orange)
+					}
 					.swipeActions {
 						_deleteButton(developer)
 					}
 					.contextMenu {
+						PinButton(id: developer.pinID)
 						Button(.localized("Open on GitHub"), systemImage: "safari") {
 							UIApplication.open(developer.link)
 						}
@@ -117,14 +128,17 @@ struct GitHubFoldersView: View {
 	}
 	
 	private func _label(_ developer: GitHubDeveloper) -> some View {
-		FRIconCellView(
-			title: developer.name,
-			subtitle: developer.projects.count == 1
-				? developer.projects[0].name
-				: .localized("%@ projects", arguments: "\(developer.projects.count)"),
-			iconUrl: developer.avatarURL,
-			isCircle: true
-		)
+		HStack {
+			FRIconCellView(
+				title: developer.name,
+				subtitle: developer.projects.count == 1
+					? developer.projects[0].name
+					: GitHubDeveloper.countText(developer.projects.count),
+				iconUrl: developer.avatarURL,
+				isCircle: true
+			)
+			PinMarker(isPinned: _pins.contains(developer.pinID))
+		}
 	}
 	
 	private func _deleteButton(_ developer: GitHubDeveloper) -> some View {

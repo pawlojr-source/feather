@@ -16,6 +16,7 @@ struct ExtendedTabbarView: View {
 	@Environment(\.horizontalSizeClass) var horizontalSizeClass
 	@AppStorage("Feather.tabCustomization") var customization = TabViewCustomization()
 	@StateObject var viewModel = SourcesViewModel.shared
+	@AppStorage(PinnedSources.key) private var _pins = PinnedSources()
 	
 	@State private var _isAddingPresenting = false
 	@State private var _selection = TabEnum.start.rawValue
@@ -45,13 +46,13 @@ struct ExtendedTabbarView: View {
 			}
 			
 			TabSection("Sources") {
-				Tab(String.localized("All Repositories"), systemImage: "globe.desk", value: "repositories") {
+				Tab(String.localized("All Sources"), systemImage: "globe.desk", value: "repositories") {
 					NavigationStack {
-						SourceAppsView(object: Array(_sources), viewModel: viewModel)
+						SourceAppsView(object: _pins.sorted(Array(_sources)), viewModel: viewModel)
 					}
 				}
 				
-				ForEach(_sources, id: \.identifier) { source in
+				ForEach(_pins.sorted(Array(_sources)), id: \.identifier) { source in
 					Tab(value: "source.\(source.identifier ?? "")") {
 						NavigationStack {
 							if source.identifier == GitHubSource.identifier {
@@ -64,6 +65,7 @@ struct ExtendedTabbarView: View {
 						_icon(source.name ?? .localized("Unknown"), iconUrl: source.identifier == GitHubSource.identifier ? GitHubSource.iconURL : source.iconURL)
 					}
 					.swipeActions {
+						PinButton(id: source.identifier)
 						Button(.localized("Delete"), systemImage: "trash", role: .destructive) {
 							Storage.shared.deleteSource(for: source)
 						}

@@ -42,6 +42,7 @@ final class SourcesViewModel: ObservableObject {
 	func removeProjects(_ projects: [GitHubSource.Project], from source: AltSource) {
 		let ids = Set(projects.map(\.id))
 		GitHubSource.projects.removeAll { ids.contains($0.id) }
+		PinnedSources.forgetDevelopers(besides: GitHubSource.projects)
 		sources[source]?.apps.removeAll { app in projects.contains { $0.owns(app) } }
 	}
 	
