@@ -19,6 +19,7 @@ struct DeveloperAccountView: View {
 	@State private var _certificate: DeveloperAccount.Certificate?
 	@State private var _certificateMessage: String?
 	@State private var _prefix = ""
+	@State private var _profileKind: DeveloperAccount.Kind = .adHoc
 	
 	@State private var _isWorking = false
 	@State private var _isImporting = false
@@ -197,13 +198,17 @@ struct DeveloperAccountView: View {
 	}
 	
 	private var _wildcard: String? {
-		let text = _trimmed(_prefix)
-		return DeveloperAccount.wildcard(for: text.contains(".") ? text : "\(text).*")
+		DeveloperAccount.pattern(from: _trimmed(_prefix))
 	}
 	
 	private var _profileSection: some View {
 		Section {
-			TextField(String.localized("Identifier, such as com.example.app"), text: $_prefix)
+			Picker(String.localized("Type"), selection: $_profileKind) {
+				ForEach(DeveloperAccount.Kind.allCases) { kind in
+					Text(verbatim: kind.title).tag(kind)
+				}
+			}
+			TextField(String.localized("Identifier, such as com.example.*"), text: $_prefix)
 				.textInputAutocapitalization(.never)
 				.autocorrectionDisabled()
 				.keyboardType(.URL)
@@ -304,10 +309,11 @@ extension DeveloperAccountView {
 	}
 
 	private func _createProfile(_ wildcard: String) {
+		let kind = _profileKind
 		_run(failure: .localized("Couldn't Add the Profile")) {
-			let isFound = try await _account.addExistingProfile(for: "\(wildcard.dropLast())app", pattern: wildcard)
+			let isFound = try await _account.addExistingProfile(for: "\(wildcard.dropLast())app", pattern: wildcard, kind: kind)
 			if !isFound {
-				try await _account.createProfile(for: wildcard)
+				try await _account.createProfile(for: wildcard, kind: kind)
 			}
 			_prefix = ""
 			UIAlertController.showAlertWithOk(

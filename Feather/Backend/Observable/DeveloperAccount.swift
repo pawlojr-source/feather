@@ -41,6 +41,7 @@ final class DeveloperAccount: ObservableObject {
 	enum Failure: LocalizedError {
 		case notLinked
 		case noCertificate
+		case noneOfKind(Kind)
 		case notOnAccount
 		case noDevices
 		case badIdentifier(String)
@@ -55,6 +56,8 @@ final class DeveloperAccount: ObservableObject {
 				.localized("Link your developer account in Settings first.")
 			case .noCertificate:
 				.localized("None of your .p12 files belong to this account. Create a certificate first.")
+			case .noneOfKind(let kind):
+				.localized("This needs a certificate of the type %@, and Kwill doesn't have one from this account. Tap Create New Certificate and choose that type.", arguments: kind.title)
 			case .notOnAccount:
 				.localized("This .p12 isn't on the linked account, or its certificate has expired or been revoked.")
 			case .noDevices:
@@ -173,13 +176,15 @@ final class DeveloperAccount: ObservableObject {
 	// MARK: Certificates
 	
 	/// The .p12 to make profiles with: any in Kwill that's on the account, lasting longest first.
-	func certificate() async throws -> Certificate {
+	func certificate(_ kind: Kind? = nil) async throws -> Certificate {
 		let matches = _matches(
 			SavedP12.all().map { (url: $0.url, password: $0.password) },
 			on: try await _api().list("certificates")
-		)
-		guard let best = matches.max(by: { $0.expiration < $1.expiration }) else {
-			throw Failure.noCertificate
+		).filter { kind == nil || $0.isDistribution == (kind == .adHoc) }
+		// most apps are better off with Ad Hoc, which doesn't need Developer Mode
+		let usual = matches.contains(where: \.isDistribution) ? matches.filter(\.isDistribution) : matches
+		guard let best = usual.max(by: { $0.expiration < $1.expiration }) else {
+			throw kind.map { Failure.noneOfKind($0) } ?? Failure.noCertificate
 		}
 		return best
 	}
@@ -337,17 +342,32 @@ final class DeveloperAccount: ObservableObject {
 		return "\(first).*"
 	}
 	
+	/// What to make a profile for, from what someone typed. A wildcard is kept as it is, such
+	/// as "abc.def.*", and anything else becomes the widest one that covers it.
+	nonisolated static func pattern(from text: String) -> String? {
+		guard text.contains("*") else {
+			return wildcard(for: text.contains(".") ? text : "\(text).*")
+		}
+		guard text.hasSuffix(".*") else { return nil }
+		let parts = text.dropLast(2).split(separator: ".", omittingEmptySubsequences: false)
+		let isValid = parts.allSatisfy { part in
+			!part.isEmpty && part.allSatisfy { $0.isASCII && ($0.isLetter || $0.isNumber || $0 == "-") }
+		}
+		return isValid ? text : nil
+	}
+	
 	/// Looks for a profile on the account that covers an app and works with a .p12 in Kwill,
 	/// and adds it to Kwill's certificates. Changes nothing on the account.
 	/// - Parameter pattern: Only accept a profile for exactly this App ID
+	/// - Parameter kind: Only accept this kind of profile
 	/// - Returns: Whether there was one
-	func addExistingProfile(for bundleID: String, pattern: String? = nil) async throws -> Bool {
+	func addExistingProfile(for bundleID: String, pattern: String? = nil, kind: Kind? = nil) async throws -> Bool {
 		let api = try _api()
 		let certificates = _matches(
 			SavedP12.all().map { (url: $0.url, password: $0.password) },
 			on: try await api.list("certificates")
-		)
-		guard !certificates.isEmpty else { throw Failure.noCertificate }
+		).filter { kind == nil || $0.isDistribution == (kind == .adHoc) }
+		guard !certificates.isEmpty else { throw kind.map { Failure.noneOfKind($0) } ?? Failure.noCertificate }
 		
 		// Kwill runs here, so this device is one of these
 		let own = Bundle.main.url(forResource: "embedded", withExtension: "mobileprovision")
@@ -483,8 +503,8 @@ final class DeveloperAccount: ObservableObject {
 	}
 	
 	/// Makes a profile for a wildcard such as "abc.*" and adds it to Kwill's certificates.
-	func createProfile(for wildcard: String) async throws {
-		try await _makeProfile(for: wildcard, with: try await self.certificate())
+	func createProfile(for wildcard: String, kind: Kind? = nil) async throws {
+		try await _makeProfile(for: wildcard, with: try await self.certificate(kind))
 	}
 	
 	private func _makeProfile(
@@ -568,14 +588,15 @@ final class DeveloperAccount: ObservableObject {
 		else {
 			throw Failure.badIdentifier(pair.nickname ?? "")
 		}
-		let certificate = try await self.certificate()
+		let kind: Kind = profile.isDevelopment ? .development : .adHoc
+		let certificate = try await self.certificate(kind)
 		// a device added since then is a reason of its own
 		let covered = Set((profile.ProvisionedDevices ?? []).map { $0.lowercased() })
 		let isMissingDevice = try await devices().contains { $0.status == .ready && !covered.contains($0.udid.lowercased()) }
 		if !isMissingDevice, let end = pair.expiration, certificate.expiration < end.addingTimeInterval(86400) {
 			throw Failure.certificateEnding(certificate.expiration)
 		}
-		try await createProfile(for: pattern)
+		try await createProfile(for: pattern, kind: kind)
 	}
 	
 	private func _add(_ content: Data, name: String, with certificate: Certificate) async throws {
