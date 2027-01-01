@@ -80,6 +80,8 @@ enum AppProtection {
 		let notice = UIAlertController(title: .localized("Deleting %@…", arguments: name), message: nil, preferredStyle: .alert)
 		UIApplication.topViewController()?.present(notice, animated: true)
 		Task { @MainActor in
+			// an alert that's still appearing can't be dismissed
+			try? await Task.sleep(nanoseconds: 600_000_000)
 			var problem: String?
 			do {
 				try await _connect()
