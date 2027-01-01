@@ -14,7 +14,7 @@ enum ArchiveSafety {
 		
 		var errorDescription: String? {
 			switch self {
-			case .damaged: .localized("That file is damaged.")
+			case .damaged: .localized("That file is incomplete or damaged. If you just downloaded it, make sure it finished, then try again.")
 			case .escapes: .localized("That file tries to write outside its own folder, so Kwill didn't open it.")
 			}
 		}

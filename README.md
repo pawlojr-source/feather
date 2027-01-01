@@ -208,7 +208,9 @@ Kwill can install apps on an Apple TV that's on the same Wi-Fi. You don't need a
 3. Tap **+** and import an `.ipa` made for Apple TV. iPhone apps don't work on it, so look for **tvOS** in the file name.
 4. Tap **Install** and keep Kwill open until it's done.
 
-The first time, Kwill asks to add the TV to your developer account. Apple sometimes takes up to 3 days to approve a new device.
+**Kwill is also a remote.** Tap the remote button at the top of the **TV** tab. It pairs separately, so your TV shows one more code the first time.
+
+The first time you install something, Kwill asks to add the TV to your developer account. Apple sometimes takes up to 3 days to approve a new device.
 
 ## Backups
 
@@ -274,6 +276,7 @@ Thank you to the developers and contributors whose open-source work made Kwill p
 
 - [Feather](https://github.com/claration/Feather) by claration, Asami and contributors: the app Kwill is based on
 - [idevice](https://github.com/jkcoxson/idevice) by jkcoxson: pairing and installing
+- [pyatv](https://github.com/postlund/pyatv) by postlund: how the Apple TV remote works
 - [Zsign](https://github.com/zhlynn/zsign) by zhlynn: app signing
 - [LocalDevVPN](https://github.com/jkcoxson/LocalDevVPN) by the SideStore Team: the built-in VPN is based on it
 - [AltSourceKit](https://github.com/llsc12) by Lakhan Lothiyi: AltStore source support

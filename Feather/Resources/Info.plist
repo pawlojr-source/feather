@@ -133,9 +133,10 @@
 		<string>_remotepairing-pairable-host._tcp</string>
 		<string>_remotepairing-manual-pairing._tcp</string>
 		<string>_remotepairing._tcp</string>
+		<string>_companion-link._tcp</string>
 	</array>
 	<key>NSLocalNetworkUsageDescription</key>
-	<string>Kwill uses this to pair with this device and your Apple TV, so it can install apps.</string>
+	<string>Kwill uses this to pair with this device and your Apple TV, so it can install apps and work as a remote.</string>
 	<key>UIBackgroundModes</key>
 	<array>
 		<string>audio</string>

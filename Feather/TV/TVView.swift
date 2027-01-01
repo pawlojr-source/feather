@@ -14,6 +14,7 @@ struct TVView: View {
 	@ObservedObject private var _account = DeveloperAccount.shared
 	
 	@State private var _isPairing = false
+	@State private var _remoteDevice: TVDevice?
 	@State private var _isPicking = false
 	@State private var _isAskingForLink = false
 	@State private var _link = ""
@@ -40,19 +41,13 @@ struct TVView: View {
 				_library
 			}
 			.toolbar {
-				NBToolbarMenu(
-					.localized("Import"),
-					systemImage: "plus",
-					style: .icon,
-					placement: .topBarTrailing
-				) {
-					Button(.localized("Import from Files"), systemImage: "folder") {
-						_isPicking = true
-					}
-					Button(.localized("Import from URL"), systemImage: "globe") {
-						_isAskingForLink = true
-					}
+				ToolbarItemGroup(placement: .topBarTrailing) {
+					_remoteButton
+					_importMenu
 				}
+			}
+			.fullScreenCover(item: $_remoteDevice) { device in
+				TVRemoteView(device: device)
 			}
 			.sheet(isPresented: $_isPairing) {
 				TVPairView()
@@ -81,6 +76,48 @@ struct TVView: View {
 		}
 	}
 	
+	// MARK: Buttons
+	
+	@ViewBuilder
+	private var _remoteButton: some View {
+		let icon = Image(systemName: "av.remote")
+		if _manager.devices.count > 1 {
+			Menu {
+				ForEach(_manager.devices) { device in
+					Button(device.name, systemImage: "appletv") { _remoteDevice = device }
+				}
+			} label: {
+				icon
+			}
+			.accessibilityLabel(Text(.localized("Remote")))
+		} else {
+			Button {
+				if let device = _manager.devices.first {
+					_remoteDevice = device
+				} else {
+					_isPairing = true
+				}
+			} label: {
+				icon
+			}
+			.accessibilityLabel(Text(.localized("Remote")))
+		}
+	}
+	
+	private var _importMenu: some View {
+		Menu {
+			Button(.localized("Import from Files"), systemImage: "folder") {
+				_isPicking = true
+			}
+			Button(.localized("Import from URL"), systemImage: "globe") {
+				_isAskingForLink = true
+			}
+		} label: {
+			Image(systemName: "plus")
+		}
+		.accessibilityLabel(Text(.localized("Import")))
+	}
+	
 	// MARK: Apple TVs
 	
 	private var _devices: some View {
@@ -100,11 +137,14 @@ struct TVView: View {
 					}
 				}
 				.swipeActions {
-					// not a destructive one, because that hides the row before anything is confirmed
-					Button(String.localized("Remove"), systemImage: "trash") {
-						_remove(device)
+					// an install that's under way needs the pairing
+					if !_manager.isWorking {
+						// not a destructive one, because that hides the row before anything is confirmed
+						Button(String.localized("Remove"), systemImage: "trash") {
+							_remove(device)
+						}
+						.tint(.red)
 					}
-					.tint(.red)
 				}
 			}
 			Button {

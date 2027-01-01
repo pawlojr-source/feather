@@ -56,12 +56,29 @@ final class TVFinder: NSObject, ObservableObject {
 	
 	/// Where a paired TV takes apps
 	static func addresses(of device: TVDevice) async throws -> [Data] {
-		let finder = TVFinder(type: AppleTVConnection.serviceType)
+		try await _service(of: device, type: AppleTVConnection.serviceType) { device.matches($0) }.addresses
+	}
+	
+	/// Where a TV listens for remotes. It goes by its name there, but so can a HomePod.
+	static func remoteService(of device: TVDevice) async throws -> Service {
+		try await _service(of: device, type: CompanionLink.serviceType) { service in
+			let model = service.txt.first { $0.key.lowercased() == "rpmd" }?.value
+			guard model?.hasPrefix("AppleTV") != false else { return false }
+			return device.matches(service) || service.id == device.name
+		}
+	}
+	
+	private static func _service(
+		of device: TVDevice,
+		type: String,
+		where isMatch: (Service) -> Bool
+	) async throws -> Service {
+		let finder = TVFinder(type: type)
 		finder.start()
 		defer { finder.stop() }
 		for _ in 0..<50 {
-			if let service = finder.found.first(where: { device.matches($0) }) {
-				return service.addresses
+			if let service = finder.found.first(where: isMatch) {
+				return service
 			}
 			if let problem = finder.problem {
 				throw TVError.message(problem)
@@ -145,6 +162,18 @@ extension TVFinder: NetServiceBrowserDelegate, NetServiceDelegate {
 		let code = errorDict[NetService.errorCode]?.intValue ?? 0
 		MainActor.assumeIsolated {
 			self.problem = .localized("Kwill can't look for your Apple TV. Join Wi-Fi, and allow Local Network for Kwill in the Settings app. (%@)", arguments: "\(code)")
+		}
+	}
+	
+	nonisolated func netService(_ sender: NetService, didNotResolve errorDict: [String: NSNumber]) {
+		MainActor.assumeIsolated {
+			// it's still being announced, so it's worth another try
+			guard self._services.contains(sender) else { return }
+			Task { @MainActor in
+				try? await Task.sleep(nanoseconds: 1_000_000_000)
+				guard self._services.contains(sender) else { return }
+				sender.resolve(withTimeout: 10)
+			}
 		}
 	}
 	

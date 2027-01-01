@@ -73,6 +73,7 @@ final class TVManager: ObservableObject {
 	func remove(_ device: TVDevice) {
 		_saved.devices.removeAll { $0.udid == device.udid }
 		try? FileManager.default.removeItem(at: device.pairingFile)
+		device.remoteKeys = nil
 		try? _save()
 	}
 	
@@ -121,6 +122,8 @@ final class TVManager: ObservableObject {
 			
 			do {
 				let end = try await _install(bundle, identifier: identifier, on: device)
+				// forget apps that were deleted since
+				_saved.installed = _saved.installed.filter { Storage.shared.getImported($0.key) != nil }
 				_saved.installed[uuid] = Installed(deviceName: device.name, end: end)
 				try? _save()
 				job = nil

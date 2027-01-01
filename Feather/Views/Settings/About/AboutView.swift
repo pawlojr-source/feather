@@ -33,6 +33,7 @@ struct AboutView: View {
 	private let _credits: [CreditsModel] = [
 		.init(name: "Feather", desc: .localized("Original app · claration, Asami"), github: "claration/Feather"),
 		.init(name: "idevice", desc: .localized("Installing · jkcoxson"), github: "jkcoxson/idevice"),
+		.init(name: "pyatv", desc: .localized("Apple TV remote · postlund"), github: "postlund/pyatv"),
 		.init(name: "zsign", desc: .localized("Signing · zhlynn"), github: "zhlynn/zsign"),
 		.init(name: "LocalDevVPN", desc: .localized("Built-in VPN · SideStore Team"), github: "jkcoxson/LocalDevVPN"),
 		.init(name: "Lakhan Lothiyi", desc: .localized("AltStore Repositories"), github: "llsc12"),

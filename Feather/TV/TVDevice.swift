@@ -27,6 +27,24 @@ struct TVDevice: Codable, Identifiable, Equatable {
 		Self.folder.appendingPathComponent("\(udid).plist")
 	}
 	
+	private var _remoteFile: URL {
+		Self.folder.appendingPathComponent("\(udid).remote.json")
+	}
+	
+	/// From pairing the remote, which the TV keeps apart from installing
+	var remoteKeys: CompanionLink.Keys? {
+		get {
+			(try? Data(contentsOf: _remoteFile)).flatMap { try? JSONDecoder().decode(CompanionLink.Keys.self, from: $0) }
+		}
+		nonmutating set {
+			if let newValue, let data = try? JSONEncoder().encode(newValue) {
+				try? data.write(to: _remoteFile, options: [.atomic, .completeFileProtection])
+			} else {
+				try? FileManager.default.removeItem(at: _remoteFile)
+			}
+		}
+	}
+	
 	/// Whether an announcement on the network came from this TV
 	func matches(_ service: TVFinder.Service) -> Bool {
 		if
