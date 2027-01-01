@@ -24,6 +24,7 @@ struct FeatherApp: App {
 				VariedTabbarView()
 					.environment(\.managedObjectContext, storage.context)
 					.onOpenURL(perform: _handleURL)
+					.modifier(SetupPresenter())
 				
 				ProgressCardView()
 					.padding(.horizontal, 16)

@@ -19,7 +19,7 @@ final class KwillReleases: ObservableObject {
 	@Published private(set) var newer: Release?
 	private var _lastCheck = Date.distantPast
 	
-	private static let _url = URL(string: "https://api.github.com/repos/pawlojr-source/kwill/releases?per_page=5")
+	private static let _url = URL(string: "https://api.github.com/repos/pawlojr-source/kwill/releases?per_page=20")
 	
 	private struct Answer: Decodable {
 		struct Asset: Decodable {
@@ -55,7 +55,11 @@ final class KwillReleases: ObservableObject {
 		}
 		
 		for answer in answers where !answer.draft && !answer.prerelease {
-			guard let asset = answer.assets.first(where: { $0.name.lowercased().hasSuffix(".ipa") }) else { continue }
+			// Kwill Lite is published from the same place, and it's a different app
+			guard let asset = answer.assets.first(where: {
+				let name = $0.name.lowercased()
+				return name.hasPrefix("kwill") && name.hasSuffix(".ipa") && !name.contains("lite")
+			}) else { continue }
 			let tag = answer.tag_name
 			let version = tag.first?.lowercased() == "v" ? String(tag.dropFirst()) : tag
 			let isNewer = InstalledAppTracker.compare(version, to: Bundle.main.version) == .newer

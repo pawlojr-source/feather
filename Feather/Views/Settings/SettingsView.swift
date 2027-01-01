@@ -13,7 +13,6 @@ import UIKit
 struct SettingsView: View {
 	@ObservedObject private var _readiness = KwillReadiness.shared
 	@AppStorage(AppProtection.key) private var _protectsInstalled = true
-	@AppStorage(UpdateNotifier.enabledKey) private var _notifiesUpdates = false
 		
 	private var _signingIssue: KwillReadinessIssue? {
 		_readiness.issues.first(where: { $0.kind == .signing })
@@ -87,12 +86,7 @@ struct SettingsView: View {
 					Toggle(isOn: $_protectsInstalled) {
 						Label(.localized("Protect Installed Apps"), systemImage: "lock.shield")
 					}
-					Toggle(isOn: $_notifiesUpdates) {
-						Label(.localized("Update Notifications"), systemImage: "bell.badge")
-					}
-					.onChange(of: _notifiesUpdates) { isOn in
-						_setNotifications(isOn)
-					}
+					UpdateNotificationToggle()
 				} footer: {
 					Text(.localized("Protected apps can't be deleted from Kwill while they're installed. iOS decides when Kwill looks for updates, about once a day, and not if you swipe Kwill closed."))
 				}
@@ -103,6 +97,11 @@ struct SettingsView: View {
 					}
 					NavigationLink(destination: BackupRestoreView()) {
 						Label(.localized("Backup & Restore"), systemImage: "externaldrive")
+					}
+					Button {
+						SetupState.shared.start()
+					} label: {
+						Label(.localized("Run Setup"), systemImage: "sparkles")
 					}
 					NavigationLink(destination: ResetView()) {
 						Label(.localized("Reset"), systemImage: "trash")
@@ -132,16 +131,6 @@ struct SettingsView: View {
 
 // MARK: - View extension
 extension SettingsView {
-	private func _setNotifications(_ isOn: Bool) {
-		Task { @MainActor in
-			if isOn, !(await UpdateNotifier.turnOn()) {
-				_notifiesUpdates = false
-				return
-			}
-			UpdateNotifier.schedule()
-		}
-	}
-	
 	/// Kwill is a fork, so say so and link to the original
 	private func _attribution() -> some View {
 		Section {

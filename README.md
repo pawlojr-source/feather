@@ -51,6 +51,8 @@ It's an independent, modified version of [Feather](https://github.com/claration/
 
 ## Getting started
 
+Kwill walks you through this the first time you open it. To do it later, go to **Settings > Run Setup**. Here are the same steps in more detail.
+
 ### 1. Give Kwill a certificate
 
 Pick one of these.

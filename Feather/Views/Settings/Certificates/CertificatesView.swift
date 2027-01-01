@@ -12,7 +12,6 @@ import NimbleViews
 
 // MARK: - View
 struct CertificatesView: View {
-	@AppStorage(ExpiryReminders.enabledKey) private var _expiryReminders: Bool = false
 	
 	@State private var _isAddingPresenting = false
 	@State private var _isRenamingPresenting = false
@@ -140,29 +139,12 @@ struct CertificatesView: View {
 // MARK: - View extension
 extension CertificatesView {
 	private var _remindersToggle: some View {
-		Toggle(String.localized("Expiry Reminders"), systemImage: "bell", isOn: $_expiryReminders)
-			.onChange(of: _expiryReminders) { isOn in
-				_updateReminders(isOn)
-			}
+		ExpiryReminderToggle()
 			.padding()
 			.background(
 				RoundedRectangle(cornerRadius: 20)
 					.fill(Color(uiColor: .quaternarySystemFill))
 			)
-	}
-	
-	private func _updateReminders(_ isOn: Bool) {
-		Task { @MainActor in
-			if isOn, !(await ExpiryReminders.requestPermission()) {
-				_expiryReminders = false
-				UIAlertController.showAlertWithOk(
-					title: String.localized("Notifications Are Off"),
-					message: String.localized("Allow notifications for Kwill in the Settings app, then turn this on again.")
-				)
-				return
-			}
-			ExpiryReminders.refresh()
-		}
 	}
 	
 	@ViewBuilder
