@@ -483,8 +483,8 @@ final class AppUpdater: ObservableObject {
 						sign(with: made, keepsVPN: true)
 					} catch {
 						self.busy.remove(job.uuid)
-						center.failed(activity.id, message: error.localizedDescription) { [weak self] in
-							self?._retrySign(uuid: uuid, job: job, didSearch: true)
+						center.failed(activity.id, message: error.localizedDescription) {
+							self._retrySign(uuid: uuid, job: job, didSearch: true)
 						}
 					}
 				}
@@ -1046,12 +1046,14 @@ final class AppUpdater: ObservableObject {
 			options.appIdentifier = job.identifier
 		}
 		
+		let needsDevelopment = AppCheck.needsDevelopment(imported)
 		guard
 			let identifier = options.appIdentifier ?? imported.identifier,
 			let certificate = _certificate(
 				for: identifier,
 				remembered: memory.certificateUUID,
-				replacing: job.isSigned ? Storage.shared.getSigned(job.uuid) : nil
+				replacing: job.isSigned ? Storage.shared.getSigned(job.uuid) : nil,
+				onlyDevelopment: needsDevelopment
 			)
 		else {
 			if
@@ -1061,7 +1063,10 @@ final class AppUpdater: ObservableObject {
 			{
 				// there may be a profile for it on the developer account
 				Task { @MainActor in
-					_ = try? await DeveloperAccount.shared.addExistingProfile(for: identifier)
+					_ = try? await DeveloperAccount.shared.addExistingProfile(
+						for: identifier,
+						kind: needsDevelopment ? .development : nil
+					)
 					self._sign(imported, uuid: uuid, for: job, activity: activity, didSearch: true)
 				}
 				return
@@ -1071,7 +1076,9 @@ final class AppUpdater: ObservableObject {
 				uuid,
 				for: job,
 				activity: activity,
-				message: .localized("None of your certificates cover this app, or they've expired. Pick one to finish signing it.")
+				message: needsDevelopment
+					? .localized("This app needs a Development certificate and profile. Open it in the Library to set that up.")
+					: .localized("None of your certificates cover this app, or they've expired. Pick one to finish signing it.")
 			)
 			return
 		}
@@ -1151,11 +1158,11 @@ final class AppUpdater: ObservableObject {
 					AppActivityCenter.shared.failed(
 						activity.id,
 						message: message ?? String.localized("Signing failed.")
-					) { [weak self] in
+					) {
 						if let retry = job.retry {
 							retry()
 						} else {
-							self?._retrySign(uuid: uuid, job: job, didSearch: true)
+							self._retrySign(uuid: uuid, job: job, didSearch: true)
 						}
 					}
 					return
@@ -1201,12 +1208,18 @@ final class AppUpdater: ObservableObject {
 	
 	/// The certificate picked last time, then the one the installed copy has, then another
 	/// from the same team, because iOS only installs over an app from the same team.
-	private func _certificate(for identifier: String, remembered: String?, replacing old: Signed?) -> CertificatePair? {
+	private func _certificate(
+		for identifier: String,
+		remembered: String?,
+		replacing old: Signed?,
+		onlyDevelopment: Bool
+	) -> CertificatePair? {
 		let certificates = Storage.shared.getAllCertificates()
 		for uuid in [remembered, old?.certificate?.uuid].compactMap({ $0 }) {
 			if
 				let match = certificates.first(where: { $0.uuid == uuid }),
-				ProfileMatcher.problem(with: match, for: identifier) == nil
+				ProfileMatcher.problem(with: match, for: identifier) == nil,
+				!onlyDevelopment || Storage.shared.getProvisionFileDecoded(for: match)?.isDevelopment == true
 			{
 				return match
 			}
@@ -1215,13 +1228,14 @@ final class AppUpdater: ObservableObject {
 			let sameTeam = certificates.filter {
 				Storage.shared.getProvisionFileDecoded(for: $0)?.TeamIdentifier == team
 			}
-			if let index = ProfileMatcher.bestIndex(in: sameTeam, for: identifier) {
+			if let index = ProfileMatcher.bestIndex(in: sameTeam, for: identifier, onlyDevelopment: onlyDevelopment) {
 				return sameTeam[index]
 			}
 		}
 		return ProfileMatcher.bestIndex(
 			in: certificates,
-			for: identifier
+			for: identifier,
+			onlyDevelopment: onlyDevelopment
 		).map { certificates[$0] }
 	}
 	

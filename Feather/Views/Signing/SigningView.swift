@@ -281,14 +281,13 @@ extension SigningView {
 					Label(problem, systemImage: "exclamationmark.triangle.fill")
 						.font(.footnote)
 						.foregroundColor(.orange)
-					_accountRows()
 				}
 			} else {
 				Text(.localized("No Certificate"))
 					.font(.footnote)
 					.foregroundColor(.disabled())
-				_accountRows()
 			}
+			_accountRows()
 		}
 	}
 	
@@ -298,7 +297,7 @@ extension SigningView {
 			_account.isLinked,
 			_temporaryOptions.signingOption == .default,
 			let identifier = _temporaryOptions.appIdentifier ?? app.identifier,
-			ProfileMatcher.bestIndex(in: Array(certificates), for: identifier) == nil
+			_bestIndex(for: identifier, onlyDevelopment: _needsDevelopment) == nil
 		else {
 			return nil
 		}
@@ -317,7 +316,9 @@ extension SigningView {
 					ProgressView()
 				}
 			case .needsP12:
-				Text(verbatim: .localized("Your developer account is linked, but Kwill needs a .p12 from it to sign with."))
+				Text(verbatim: _needsDevelopment
+					? .localized("This app needs a Development certificate. Import one, or create one and choose that type.")
+					: .localized("Your developer account is linked, but Kwill needs a .p12 from it to sign with."))
 					.font(.footnote)
 					.foregroundColor(.secondary)
 				Button(String.localized("Import .p12"), systemImage: "square.and.arrow.down") {
@@ -539,7 +540,7 @@ extension SigningView {
 					_didChooseCertificate = false
 				}
 				try await _account.createProfiles(for: parts, signedWith: _selectedCert())
-			} catch DeveloperAccount.Failure.noCertificate {
+			} catch DeveloperAccount.Failure.noCertificate, DeveloperAccount.Failure.noneOfKind(_) {
 				_lookup = .needsP12
 				_isCreatingCertificate = true
 			} catch {
@@ -571,16 +572,10 @@ extension SigningView {
 		ProfileMatcher.bestIndex(in: Array(certificates), for: identifier, onlyDevelopment: onlyDevelopment)
 	}
 	
-	/// Kwill Lite and LiveContainer don't work with any other kind
-	private var _needsDevelopment: Bool {
-		guard
-			let url = Storage.shared.getAppDirectory(for: app),
-			let info = NSDictionary(contentsOf: url.appendingPathComponent("Info.plist")) as? [String: Any]
-		else {
-			return false
-		}
-		return AppCheck.runsOtherApps(info)
-	}
+	private var _needsDevelopment: Bool { AppCheck.needsDevelopment(app) }
+	
+	/// Nil leaves the choice to Kwill
+	private var _profileKind: DeveloperAccount.Kind? { _needsDevelopment ? .development : nil }
 	
 	/// Fills in what was used the last time this app was signed
 	private func _restore(_ memory: SigningMemory) {
@@ -611,14 +606,14 @@ extension SigningView {
 			// the identifier can still change while the screen opens
 			try await Task.sleep(nanoseconds: 300_000_000)
 			_didChooseCertificate = false
-			let isFound = try await _account.addExistingProfile(for: identifier)
+			let isFound = try await _account.addExistingProfile(for: identifier, kind: _profileKind)
 			if isFound {
 				// this ends here once the new certificate shows up and covers the app
 				try await Task.sleep(nanoseconds: 2_000_000_000)
 			}
 			guard !Task.isCancelled else { return }
 			_lookup = .notFound
-		} catch DeveloperAccount.Failure.noCertificate {
+		} catch DeveloperAccount.Failure.noCertificate, DeveloperAccount.Failure.noneOfKind(_) {
 			_lookup = .needsP12
 		} catch {
 			guard !Task.isCancelled else { return }
@@ -644,9 +639,9 @@ extension SigningView {
 			do {
 				// the new one is picked once it shows up in the list
 				_didChooseCertificate = false
-				try await _account.createProfile(for: wildcard)
+				try await _account.createProfile(for: wildcard, kind: _profileKind)
 				_isCreatingProfile = false
-			} catch DeveloperAccount.Failure.noCertificate {
+			} catch DeveloperAccount.Failure.noCertificate, DeveloperAccount.Failure.noneOfKind(_) {
 				_isCreatingProfile = false
 				_lookup = .needsP12
 			} catch {

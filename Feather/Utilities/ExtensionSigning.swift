@@ -223,6 +223,17 @@ struct AppCheck {
 		return check
 	}
 	
+	/// Whether an app only works when it's signed for development
+	static func needsDevelopment(_ app: AppInfoPresentable) -> Bool {
+		guard
+			let url = Storage.shared.getAppDirectory(for: app),
+			let info = NSDictionary(contentsOf: url.appendingPathComponent("Info.plist")) as? [String: Any]
+		else {
+			return false
+		}
+		return runsOtherApps(info)
+	}
+	
 	/// LiveContainer, and Kwill Lite, which is built on it
 	static func runsOtherApps(_ info: [String: Any]) -> Bool {
 		let types = info["CFBundleURLTypes"] as? [[String: Any]] ?? []

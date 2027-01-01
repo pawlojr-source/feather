@@ -12,7 +12,6 @@ import NimbleViews
 
 // MARK: - View
 struct CertificatesView: View {
-	
 	@State private var _isAddingPresenting = false
 	@State private var _isRenamingPresenting = false
 	@State private var _isSelectedInfoPresenting: CertificatePair?

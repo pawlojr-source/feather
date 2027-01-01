@@ -1,7 +1,7 @@
 
-// MARK: Quill
+// MARK: Kwill
 //
-// Added by Quill (https://github.com/pawlojr-source/kwill) when it builds this
+// Added by Kwill (https://github.com/pawlojr-source/kwill) when it builds this
 // library. iOS doesn't let apps send their own multicast traffic, so the function
 // above can't be found by the iPhone it runs on. This one leaves announcing the
 // host to the app, which uses Bonjour for it, and only runs the pairing itself.
@@ -17,7 +17,7 @@
 /// * `ready_callback` - called once with the port, the Bonjour service name and the
 ///   TXT record as `key=value` lines. Announce `_remotepairing-pairable-host._tcp` then.
 /// * `status_callback` - called with 1 when the iPhone connects, 2 when it wants the
-///   code, and 3 with a reason when an attempt ends and Quill waits for another
+///   code, and 3 with a reason when an attempt ends and Kwill waits for another
 /// * `context` - passed back to both callbacks, which run on this thread's runtime
 /// * `cancel` - a token from `pairable_host_cancel_new`, or NULL
 /// * `out_pairing_file` - receives the pairing file on success
@@ -26,6 +26,7 @@
 /// `name` must be a valid null-terminated string, `cancel` a live token or NULL, and
 /// `out_pairing_file` valid and non-null. `context` must outlive the call.
 #[unsafe(no_mangle)]
+// Kwill's old name, because the library the app downloads was built with it
 pub unsafe extern "C" fn quill_pairable_host_accept(
     name: *const c_char,
     code: *const c_char,
@@ -79,7 +80,7 @@ pub unsafe extern "C" fn quill_pairable_host_accept(
 
         let mut pairing_file = RpPairingFile::generate(&name);
         let mut host_info = PairableHostInfo::generate(&name, "Mac17,7");
-        host_info.quill_code = Some(code);
+        host_info.kwill_code = Some(code);
         let txt = host_info
             .mdns_txt_records(&pairing_file.identifier)
             .into_iter()

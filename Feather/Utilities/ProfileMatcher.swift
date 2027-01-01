@@ -34,13 +34,15 @@ extension Certificate {
 enum ProfileMatcher {
 	/// The index of the certificate that fits a bundle ID best.
 	///
-	/// The closest App ID wins, then the one that lasts longest.
+	/// One made for exactly this app wins. Between wildcards, Ad Hoc goes first, because apps
+	/// signed for development need Developer Mode. Then the closest, then the longest lasting.
+	/// - Parameter onlyDevelopment: For apps that don't work with any other kind
 	static func bestIndex(
 		in certificates: [CertificatePair],
 		for bundleID: String,
 		onlyDevelopment: Bool = false
 	) -> Int? {
-		let candidates = certificates.enumerated().compactMap { index, pair -> (index: Int, length: Int, end: Date)? in
+		let candidates = certificates.enumerated().compactMap { index, pair -> (index: Int, isExact: Bool, isAdHoc: Bool, length: Int, end: Date)? in
 			guard
 				!pair.revoked,
 				let profile = Storage.shared.getProvisionFileDecoded(for: pair),
@@ -52,10 +54,12 @@ enum ProfileMatcher {
 				return nil
 			}
 			let isExact = !pattern.hasSuffix("*")
-			return (index, isExact ? Int.max : pattern.count, profile.ExpirationDate)
+			return (index, isExact, !profile.isDevelopment, pattern.count, profile.ExpirationDate)
 		}
 		
 		return candidates.max { a, b in
+			if a.isExact != b.isExact { return b.isExact }
+			if a.isAdHoc != b.isAdHoc { return b.isAdHoc }
 			if a.length != b.length { return a.length < b.length }
 			return a.end < b.end
 		}?.index

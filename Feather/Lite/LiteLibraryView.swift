@@ -52,7 +52,9 @@ struct LiteLibraryView: View {
 				}
 				if _waiting.isEmpty, _installed.isEmpty {
 					Section {
-						Text(.localized("Tap + to import an app, or find one in Sources."))
+						Text(verbatim: _searchText.isEmpty
+							? .localized("Tap + to import an app, or find one in Sources.")
+							: .localized("No Results"))
 							.foregroundColor(.secondary)
 					}
 				}

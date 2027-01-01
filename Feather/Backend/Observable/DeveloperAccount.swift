@@ -397,7 +397,8 @@ final class DeveloperAccount: ObservableObject {
 				content: content,
 				uuid: profile.UUID,
 				name: resource.string("name") ?? profile.Name,
-				closeness: appID.hasSuffix("*") ? appID.count : Int.max,
+				rank: (appID.hasSuffix("*") ? 0 : 2) + (profile.isDevelopment ? 0 : 1),
+				closeness: appID.count,
 				sharedDevices: shared,
 				expiration: profile.ExpirationDate,
 				certificate: certificate
@@ -406,7 +407,7 @@ final class DeveloperAccount: ObservableObject {
 		
 		// most likely to include this device, then the closest App ID, then the longest lasting
 		guard let best = candidates.max(by: {
-			($0.sharedDevices, $0.closeness, $0.expiration) < ($1.sharedDevices, $1.closeness, $1.expiration)
+			($0.sharedDevices, $0.rank, $0.closeness, $0.expiration) < ($1.sharedDevices, $1.rank, $1.closeness, $1.expiration)
 		}) else {
 			return false
 		}
@@ -424,6 +425,8 @@ final class DeveloperAccount: ObservableObject {
 		let content: Data
 		let uuid: String
 		let name: String
+		/// An exact App ID first, then Ad Hoc, the same way certificates are picked
+		let rank: Int
 		let closeness: Int
 		let sharedDevices: Int
 		let expiration: Date
@@ -473,7 +476,11 @@ final class DeveloperAccount: ObservableObject {
 		for part in parts {
 			// the account may already have the right one
 			if !_hasProfile(for: part, with: certificate) {
-				_ = try? await addExistingProfile(for: part.bundleID, pattern: part.bundleID)
+				_ = try? await addExistingProfile(
+					for: part.bundleID,
+					pattern: part.bundleID,
+					kind: certificate.isDistribution ? .adHoc : .development
+				)
 			}
 			guard !_hasProfile(for: part, with: certificate) else { continue }
 			

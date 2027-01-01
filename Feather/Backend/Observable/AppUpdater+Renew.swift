@@ -17,6 +17,7 @@ extension AppUpdater {
 		let identifier: String
 		let team: [String]
 		let expiration: Date
+		let needsDevelopment: Bool
 	}
 	
 	// MARK: Asking
@@ -112,7 +113,8 @@ extension AppUpdater {
 			name: app.name ?? identifier,
 			identifier: identifier,
 			team: profile.TeamIdentifier,
-			expiration: profile.ExpirationDate
+			expiration: profile.ExpirationDate,
+			needsDevelopment: AppCheck.needsDevelopment(app)
 		)
 	}
 	
@@ -121,7 +123,11 @@ extension AppUpdater {
 		let certificates = Storage.shared.getAllCertificates().filter {
 			Storage.shared.getProvisionFileDecoded(for: $0)?.TeamIdentifier == candidate.team
 		}
-		return ProfileMatcher.bestIndex(in: certificates, for: candidate.identifier).map { certificates[$0] }
+		return ProfileMatcher.bestIndex(
+			in: certificates,
+			for: candidate.identifier,
+			onlyDevelopment: candidate.needsDevelopment
+		).map { certificates[$0] }
 	}
 	
 	private func _longerCertificate(for candidate: Candidate) -> CertificatePair? {
@@ -183,9 +189,12 @@ extension AppUpdater {
 	}
 	
 	private func _profileToRenew(for candidate: Candidate) -> CertificatePair? {
-		Storage.shared.getAllCertificates().first {
+		// the one in use now, or else one that already ran out
+		_certificate(for: candidate) ?? Storage.shared.getAllCertificates().first {
 			guard !$0.revoked, let profile = Storage.shared.getProvisionFileDecoded(for: $0) else { return false }
-			return profile.TeamIdentifier == candidate.team && profile.covers(candidate.identifier) == true
+			return profile.TeamIdentifier == candidate.team
+				&& profile.covers(candidate.identifier) == true
+				&& (!candidate.needsDevelopment || profile.isDevelopment)
 		}
 	}
 	
