@@ -33,6 +33,7 @@ struct DeveloperAccountView: View {
 			if _account.isLinked {
 				_certificateSection
 				_profileSection
+				_devicesSection
 				_unlinkSection
 			} else {
 				_stepsSection
@@ -143,7 +144,7 @@ struct DeveloperAccountView: View {
 			.disabledAppearance(_privateKey == nil || _trimmed(_keyID).isEmpty || _trimmed(_issuerID).isEmpty)
 			.disabled(_privateKey == nil || _trimmed(_keyID).isEmpty || _trimmed(_issuerID).isEmpty)
 		} footer: {
-			Text(verbatim: .localized("The key is kept on this device and only used to talk to Apple. Kwill adds certificates, identifiers and profiles when you ask it to, and never removes anything from your account."))
+			Text(verbatim: .localized("The key is kept on this device and only used to talk to Apple. Kwill adds certificates, identifiers, devices and profiles when you ask it to, and never removes anything from your account."))
 		}
 	}
 	
@@ -220,6 +221,14 @@ struct DeveloperAccountView: View {
 			Text(verbatim: .localized("Profile"))
 		} footer: {
 			Text(verbatim: .localized("Kwill uses a matching profile from your account if there is one. When you sign an app that nothing covers, it does this by itself and asks before making a new one. New profiles include every iPhone and iPad registered on the account."))
+		}
+	}
+	
+	private var _devicesSection: some View {
+		Section {
+			NavigationLink(destination: DevicesView()) {
+				Label(.localized("Devices"), systemImage: "ipad.and.iphone")
+			}
 		}
 	}
 	

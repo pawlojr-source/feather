@@ -15,7 +15,7 @@ public enum DeviceConnectionError: LocalizedError {
 	public var errorDescription: String? {
 		switch self {
 		case .vpnUnreachable:
-			"Kwill can't reach this iPhone through a VPN. Turn on your local VPN app and try again."
+			"Kwill can't reach this iPhone through a VPN. Turn on your local VPN and try again."
 		case .pairingMissing:
 			"This iPhone isn't paired with Kwill yet. Finish setup in Settings, Installation."
 		case .pairingUnreadable:

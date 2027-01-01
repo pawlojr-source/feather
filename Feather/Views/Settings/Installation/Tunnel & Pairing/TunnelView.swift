@@ -11,10 +11,12 @@ import IDeviceSwift
 
 // MARK: - View
 struct TunnelView: View {
+	let onUseServer: () -> Void
+	
 	@State private var _isImportingPairingPresenting = false
 	
 	@State var doesHavePairingFile = false
-	@State private var isLocalDevVpnAvailable = false
+	@State private var _hasLocalDevVPN = false
 	
 	// MARK: Body
 	var body: some View {
@@ -60,18 +62,19 @@ struct TunnelView: View {
 				Button(.localized("Pairing File Guide"), systemImage: "questionmark.circle") {
 					UIApplication.open("https://github.com/claration/Impactor#pairing-file")
 				}
-				if KwillVPN.isAvailable {
-					Text(.localized("Kwill turns on its own local VPN while it installs. It only connects your iPhone to itself."))
-						.font(.footnote)
-						.foregroundColor(.secondary)
-				} else if isLocalDevVpnAvailable {
-					Button(.localized("Connect to LocalDevVPN"), systemImage: "link") {
-						UIApplication.open("localdevvpn://enable?scheme=kwill")
+				HStack {
+					Label(.localized("Local VPN"), systemImage: "network")
+					Spacer()
+					if KwillVPN.isAvailable {
+						Text(.localized("Built In"))
+							.foregroundColor(.secondary)
 					}
-				} else {
-					Text(.localized("Requires a local VPN app, such as LocalDevVPN, turned on while installing. It only connects your iPhone to itself."))
-						.font(.footnote)
-						.foregroundColor(.secondary)
+					VPNHelpButton(onUseServer: onUseServer)
+				}
+				if !KwillVPN.isAvailable, _hasLocalDevVPN {
+					Button(.localized("Connect to LocalDevVPN"), systemImage: "link") {
+						LocalVPN.openApp()
+					}
 				}
 			}
 		}
@@ -88,11 +91,7 @@ struct TunnelView: View {
 		}
 		.onAppear {
 			doesHavePairingFile = FileManager.default.fileExists(atPath: HeartbeatManager.importedPairingFile())
-			if let url = URL(string: "localdevvpn://") {
-				isLocalDevVpnAvailable = UIApplication.shared.canOpenURL(url)
-			} else {
-				isLocalDevVpnAvailable = false
-			}
+			_hasLocalDevVPN = LocalVPN.hasApp
 		}
 	}
 	

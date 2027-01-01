@@ -97,6 +97,9 @@ private struct ProgressCardBody: View {
 						.buttonStyle(.bordered)
 						.controlSize(.mini)
 					}
+					if activity.needsVPN {
+						VPNHelpButton(onUseServer: _serverSwitch)
+					}
 				}
 			case .downloading:
 				Button {
@@ -169,6 +172,12 @@ private struct ProgressCardBody: View {
 					}
 				}
 		)
+	}
+	
+	/// Kwill can't replace itself with Server, so there's no switch for that
+	private var _serverSwitch: (() -> Void)? {
+		guard !activity.updatesKwill, let uuid = activity.appUUID else { return nil }
+		return { InstallCoordinator.shared.switchToServer(uuid: uuid) }
 	}
 	
 	// MARK: Stage line

@@ -70,6 +70,8 @@ final class AppActivity: ObservableObject, Identifiable {
 	var onClear: (() -> Void)?
 	/// A second way out, offered beside Try Again when it makes sense
 	@Published var secondary: (title: String, action: () -> Void)?
+	/// It's waiting for a VPN, so the card offers help with that
+	@Published var needsVPN = false
 	
 	init(
 		id: String,
@@ -343,6 +345,11 @@ final class AppActivityCenter: ObservableObject {
 	/// The install part of the story began.
 	func installing(_ id: String) {
 		guard let activity = activity(for: id) else { return }
+		if activity.needsVPN {
+			// its way out was about the VPN too
+			activity.needsVPN = false
+			activity.secondary = nil
+		}
 		activity.stage = .installing
 		activity.progress = nil
 		activity.progressNote = .localized("Packaging the app")
@@ -426,6 +433,7 @@ final class AppActivityCenter: ObservableObject {
 	func needsYou(_ id: String, message: String, onContinue: @escaping () -> Void) {
 		guard let activity = activity(for: id), !activity.isSettled else { return }
 		activity.onContinue = onContinue
+		activity.needsVPN = false
 		activity.stage = .needsYou(message)
 		activity.progress = nil
 		activity.progressNote = nil

@@ -228,15 +228,25 @@ final class InstallCoordinator: ObservableObject {
 		let center = AppActivityCenter.shared
 		center.needsYou(
 			activity.id,
-			message: problem ?? .localized("Turn on your local VPN app and Kwill will continue.")
+			message: problem ?? (LocalVPN.isAnyOn
+				? .localized("The VPN that's on isn't a local VPN. Turn on LocalDevVPN and Kwill will continue.")
+				: .localized("Turn on your local VPN and Kwill will continue."))
 		) { [weak self] in
 			self?.retryInstall(uuid: uuid)
 		}
 		center.releaseSignTurn(activity.id)
 		
-		// another VPN app is only the answer when Kwill has none of its own
-		if !KwillVPN.isAvailable, let url = URL(string: "localdevvpn://enable?scheme=kwill"), UIApplication.shared.canOpenURL(url) {
-			activity.secondary = (title: .localized("Turn On VPN"), action: { UIApplication.shared.open(url) })
+		// another VPN is only the answer when Kwill has none of its own
+		if !KwillVPN.isAvailable {
+			activity.needsVPN = true
+			if LocalVPN.hasApp {
+				activity.secondary = (title: .localized("Turn On VPN"), action: { LocalVPN.openApp() })
+			} else if !activity.updatesKwill {
+				activity.secondary = (
+					title: .localized("Use Server Instead"),
+					action: { [weak self] in self?.switchToServer(uuid: uuid) }
+				)
+			}
 		}
 		
 		// picks up by itself once the VPN is on; Continue still works in the meantime
@@ -918,6 +928,30 @@ final class InstallCoordinator: ObservableObject {
 				}
 			)
 		}
+	}
+	
+	/// Installs the same app with Server, which needs no VPN. Semi Local works without any
+	/// setup, so it fills in when Fully Local isn't ready.
+	func switchToServer(uuid: String) {
+		guard !KwillReadiness.shared.isFullyLocalReady else {
+			_useServer(0, uuid: uuid)
+			return
+		}
+		UIAlertController.showAlertWithCancel(
+			title: .localized("Use Semi Local?"),
+			message: .localized("It works without any setup. A website, api.palera.in, sees the name, ID and version of each app you install, but not the app itself. You can switch to Fully Local in Settings."),
+			actions: [
+				UIAlertAction(title: .localized("Use Semi Local"), style: .default) { [weak self] _ in
+					Task { @MainActor in self?._useServer(1, uuid: uuid) }
+				}
+			]
+		)
+	}
+	
+	private func _useServer(_ type: Int, uuid: String) {
+		UserDefaults.standard.set(0, forKey: "Feather.installationMethod")
+		UserDefaults.standard.set(type, forKey: "Feather.serverMethod")
+		retryInstall(uuid: uuid)
 	}
 	
 	/// Try Again after an install went wrong, or Continue once setup is done. The

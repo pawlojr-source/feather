@@ -46,6 +46,8 @@ final class DeveloperAccount: ObservableObject {
 		case badIdentifier(String)
 		case identifierTaken(String)
 		case certificateEnding(Date)
+		case deviceExists(String)
+		case deviceDisabled(String)
 		
 		var errorDescription: String? {
 			switch self {
@@ -56,11 +58,15 @@ final class DeveloperAccount: ObservableObject {
 			case .notOnAccount:
 				.localized("This .p12 isn't on the linked account, or its certificate has expired or been revoked.")
 			case .noDevices:
-				.localized("There are no iPhones or iPads on this account. Register this one on Apple's developer site first.")
+				.localized("There are no iPhones or iPads on this account. Add this one under Devices on the Developer Account page first.")
 			case .badIdentifier(let identifier):
 				.localized("Kwill can't make a wildcard for %@.", arguments: identifier)
 			case .identifierTaken(let identifier):
 				.localized("Apple says %@ already belongs to someone else. Change the app's identifier to one of your own, then try again.", arguments: identifier)
+			case .deviceExists(let name):
+				.localized("This device is already on your account as “%@”.", arguments: name)
+			case .deviceDisabled(let name):
+				.localized("This device is on your account as “%@”, but it's turned off. Turn it back on at developer.apple.com.", arguments: name)
 			case .certificateEnding(let date):
 				.localized(
 					"The certificate itself runs out on %@, so a new profile wouldn't last any longer. Create a new certificate first.",
@@ -253,6 +259,67 @@ final class DeveloperAccount: ObservableObject {
 		try SecretStore.save(Data(password.utf8), as: Self._passwordName)
 		_syncBackup(Self._p12URL, as: Self._p12Name)
 		KwillReadiness.shared.refresh()
+	}
+	
+	// MARK: Devices
+	
+	/// An iPhone or iPad registered on the account
+	struct Device: Identifiable {
+		enum Status {
+			case ready
+			case disabled
+			/// Apple can take a few days before a new one works
+			case processing
+		}
+		
+		let id: String
+		let name: String
+		let model: String?
+		let udid: String
+		let status: Status
+		
+		init(_ resource: DeveloperAPI.Resource) {
+			id = resource.id
+			name = resource.string("name") ?? .localized("Unknown")
+			model = resource.string("model")
+			udid = resource.string("udid") ?? ""
+			status = switch resource.string("status") ?? "" {
+			case "ENABLED": .ready
+			case "DISABLED": .disabled
+			default: .processing
+			}
+		}
+	}
+	
+	func devices() async throws -> [Device] {
+		try await _api().list("devices", ["filter[platform]": "IOS"])
+			.filter { ["IPHONE", "IPAD", "IPOD"].contains($0.string("deviceClass") ?? "IPHONE") }
+			.map(Device.init)
+			.sorted { $0.name.localizedCaseInsensitiveCompare($1.name) == .orderedAscending }
+	}
+	
+	/// Registers a device. Apple counts it until the membership renews, even if it's turned off.
+	func addDevice(named name: String, udid: String) async throws -> Device {
+		if let known = try await devices().first(where: { $0.udid.lowercased() == udid.lowercased() }) {
+			throw known.status == .disabled ? Failure.deviceDisabled(known.name) : Failure.deviceExists(known.name)
+		}
+		return Device(try await _api().create(
+			"devices",
+			attributes: ["name": name, "platform": "IOS", "udid": udid]
+		))
+	}
+	
+	/// The UDID in some text the way Apple writes it, or nil when there isn't one. Newer
+	/// devices have 8 and 16 characters with a dash between, older ones have 40.
+	nonisolated static func udid(from text: String) -> String? {
+		let clean = text.filter { !$0.isWhitespace }
+		func matches(_ pattern: String) -> Bool {
+			clean.range(of: pattern, options: .regularExpression) != nil
+		}
+		if matches("^[0-9A-Fa-f]{40}$") { return clean.lowercased() }
+		guard matches("^[0-9A-Fa-f]{8}-?[0-9A-Fa-f]{16}$") else { return nil }
+		let digits = clean.replacingOccurrences(of: "-", with: "").uppercased()
+		return "\(digits.prefix(8))-\(digits.suffix(16))"
 	}
 	
 	// MARK: Profiles
@@ -496,12 +563,16 @@ final class DeveloperAccount: ObservableObject {
 	/// Makes a fresh profile for the same apps an existing one covers.
 	func renew(_ pair: CertificatePair) async throws {
 		guard
-			let pattern = Storage.shared.getProvisionFileDecoded(for: pair)?.appIDPattern
+			let profile = Storage.shared.getProvisionFileDecoded(for: pair),
+			let pattern = profile.appIDPattern
 		else {
 			throw Failure.badIdentifier(pair.nickname ?? "")
 		}
 		let certificate = try await self.certificate()
-		if let end = pair.expiration, certificate.expiration < end.addingTimeInterval(86400) {
+		// a device added since then is a reason of its own
+		let covered = Set((profile.ProvisionedDevices ?? []).map { $0.lowercased() })
+		let isMissingDevice = try await devices().contains { $0.status == .ready && !covered.contains($0.udid.lowercased()) }
+		if !isMissingDevice, let end = pair.expiration, certificate.expiration < end.addingTimeInterval(86400) {
 			throw Failure.certificateEnding(certificate.expiration)
 		}
 		try await createProfile(for: pattern)

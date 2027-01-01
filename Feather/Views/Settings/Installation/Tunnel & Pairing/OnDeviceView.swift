@@ -12,6 +12,8 @@ import IDeviceSwift
 /// Setup for the On-Device method: a VPN that leads back to this iPhone, and a pairing
 /// Kwill makes itself.
 struct OnDeviceView: View {
+	let onUseServer: () -> Void
+	
 	@ObservedObject private var _pairing = OnDevicePairing.shared
 	@ObservedObject private var _vpn = KwillVPN.shared
 	@State private var _isReachable: Bool?
@@ -23,20 +25,23 @@ struct OnDeviceView: View {
 	var body: some View {
 		Group {
 			Section {
-				LocalSetupRow(
-					number: 1,
-					title: KwillVPN.isAvailable ? .localized("Allow Kwill's VPN") : .localized("Connect Your VPN"),
-					state: _isReachable == true || _vpn.isAllowed ? .done : .current,
-					isWorking: _isChecking,
-					detail: _vpnDetail
-				) {
-					if KwillVPN.isAvailable {
-						_testVPN()
-					} else if _hasLocalDevVPN {
-						UIApplication.open("localdevvpn://enable?scheme=kwill")
-					} else {
-						_check()
+				HStack(spacing: 8) {
+					LocalSetupRow(
+						number: 1,
+						title: KwillVPN.isAvailable ? .localized("Allow Kwill's VPN") : .localized("Connect a Local VPN"),
+						state: _isReachable == true || _vpn.isAllowed ? .done : .current,
+						isWorking: _isChecking,
+						detail: _vpnDetail
+					) {
+						if KwillVPN.isAvailable {
+							_testVPN()
+						} else if _hasLocalDevVPN {
+							LocalVPN.openApp()
+						} else {
+							_check()
+						}
 					}
+					VPNHelpButton(onUseServer: onUseServer)
 				}
 				
 				LocalSetupRow(
@@ -80,7 +85,7 @@ struct OnDeviceView: View {
 		}
 		.onAppear {
 			_pairing.refresh()
-			_hasLocalDevVPN = URL(string: "localdevvpn://").map { UIApplication.shared.canOpenURL($0) } ?? false
+			_hasLocalDevVPN = LocalVPN.hasApp
 			_check()
 		}
 		.onReceive(NotificationCenter.default.publisher(for: UIApplication.didBecomeActiveNotification)) { _ in
@@ -94,7 +99,7 @@ struct OnDeviceView: View {
 		}
 		return _hasLocalDevVPN
 			? .localized("Tap to turn on LocalDevVPN.")
-			: .localized("Turn on your local VPN app, then tap to check again.")
+			: .localized("Turn it on, then tap to check again. Tap the info button if you don't have one.")
 	}
 	
 	private func _testVPN() {

@@ -62,13 +62,19 @@ struct KwillUpdateView: View {
 					}
 				}
 				.disabled(_blocker != nil || _isOpening || _wifi.blocksInstalls)
+				if !KwillVPN.isAvailable {
+					HStack {
+						Text(.localized("Turn on your local VPN first."))
+							.font(.footnote)
+							.foregroundColor(.secondary)
+						Spacer()
+						VPNHelpButton()
+					}
+				}
 			} footer: {
 				Text(.localized("Pick a new Kwill .ipa, or the .zip GitHub gives you. Kwill checks it, offers a backup, then signs and installs it over this one."))
 				if _wifi.blocksInstalls {
 					Text(.localized("Connect to Wi-Fi to update. iOS needs it for this kind of install."))
-				}
-				if !KwillVPN.isAvailable {
-					Text(.localized("Turn on your local VPN app first."))
 				}
 			}
 		}

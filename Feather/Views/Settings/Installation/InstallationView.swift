@@ -33,10 +33,16 @@ struct InstallationView: View {
 		)
 	}
 	
+	private func _useServer() {
+		WorkGuard.whenIdle {
+			_installationMethod = 0
+		}
+	}
+	
 	private var _vpnNote: String {
 		KwillVPN.isAvailable
 			? .localized("Kwill turns its own VPN on while it installs. It only connects your iPhone to itself.")
-			: .localized("Requires a local VPN app, such as LocalDevVPN, turned on while installing. It only connects your iPhone to itself.")
+			: .localized("It needs a local VPN while it installs. Tap the info button below to learn more.")
 	}
 	
 	private var _explanation: String {
@@ -85,9 +91,9 @@ struct InstallationView: View {
 			if _installationMethod == 0 {
 				ServerView()
 			} else if _installationMethod == 1 {
-				TunnelView()
+				TunnelView(onUseServer: { _useServer() })
 			} else {
-				OnDeviceView()
+				OnDeviceView(onUseServer: { _useServer() })
 			}
 			Section {
 				NavigationLink(destination: InstallLogsView()) {
