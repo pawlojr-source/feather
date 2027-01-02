@@ -68,6 +68,12 @@ struct StoreApp: Identifiable, Hashable, Decodable, Sendable {
 		hasher.combine(id)
 	}
 	
+	/// The size a list needs, which loads much faster than the full one
+	var smallIcon: URL? {
+		guard let icon else { return nil }
+		return URL(string: icon.absoluteString.replacingOccurrences(of: "512x512", with: "180x180")) ?? icon
+	}
+	
 	/// Whether this device's iOS is new enough
 	var isSupported: Bool {
 		guard let minimumOS else { return true }
@@ -105,7 +111,7 @@ enum StoreRegion {
 	/// means these. Between them they have almost everything.
 	static var major: [String] {
 		var seen: Set<String> = []
-		return [home, "us", "ph", "gb", "jp", "br", "in"].filter { seen.insert($0).inserted }
+		return [home, "us", "ph", "gb", "jp", "in"].filter { seen.insert($0).inserted }
 	}
 	
 	static func name(_ code: String) -> String {
@@ -120,11 +126,14 @@ enum StoreService {
 	enum Failure: LocalizedError {
 		case busy
 		case unreachable
+		/// Apple answered, but not with apps
+		case refused(Int)
 		
 		var errorDescription: String? {
 			switch self {
 			case .busy: .localized("Apple limits how often apps can search. Wait a minute, then try again.")
 			case .unreachable: .localized("Kwill couldn't reach the App Store. Check your internet connection.")
+			case .refused(let code): .localized("The App Store gave an error (%@). Try again in a moment.", arguments: "\(code)")
 			}
 		}
 	}
@@ -140,7 +149,7 @@ enum StoreService {
 	
 	private static let _session: URLSession = {
 		let configuration = URLSessionConfiguration.ephemeral
-		configuration.timeoutIntervalForRequest = 15
+		configuration.timeoutIntervalForRequest = 20
 		configuration.httpShouldSetCookies = false
 		return URLSession(configuration: configuration)
 	}()
@@ -190,12 +199,13 @@ enum StoreService {
 			try Task.checkCancellation()
 			throw Failure.unreachable
 		}
-		switch (response as? HTTPURLResponse)?.statusCode {
+		let code = (response as? HTTPURLResponse)?.statusCode ?? 0
+		switch code {
 		case 200: break
 		case 403, 429: throw Failure.busy
-		default: throw Failure.unreachable
+		default: throw Failure.refused(code)
 		}
-		guard let decoded = try? JSONDecoder().decode(Response.self, from: data) else { throw Failure.unreachable }
+		guard let decoded = try? JSONDecoder().decode(Response.self, from: data) else { throw Failure.refused(code) }
 		return decoded.results.compactMap(\.app)
 	}
 }

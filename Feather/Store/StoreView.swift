@@ -133,12 +133,34 @@ struct StoreView: View {
 			.padding(.vertical, 24)
 			.listRowSeparator(.hidden)
 		} else {
+			if !_search.missing.isEmpty {
+				_missing
+			}
 			ForEach(_search.results) { result in
 				NavigationLink(destination: StoreAppView(result: result)) {
-					StoreRow(icon: result.app.icon, name: result.app.name, seller: result.app.seller, note: _place(result))
+					StoreRow(icon: result.app.smallIcon, name: result.app.name, seller: result.app.seller, note: _place(result))
 				}
 			}
 		}
+	}
+	
+	/// An app that's only in one of these would be missing without a word
+	private var _missing: some View {
+		VStack(alignment: .leading, spacing: 6) {
+			Text(verbatim: .localized("No answer from %@", arguments: _search.missing.map { StoreRegion.name($0) }.joined(separator: ", ")))
+				.font(.subheadline.weight(.semibold))
+			if let reason = _search.missingReason {
+				Text(verbatim: reason)
+					.font(.footnote)
+					.foregroundColor(.secondary)
+			}
+			Button(String.localized("Try Again")) {
+				_search.search(_search.term ?? _text, in: _current)
+			}
+			.font(.subheadline)
+			.buttonStyle(.borderless)
+		}
+		.padding(.vertical, 4)
 	}
 	
 	/// Only worth saying when it can't be had from here
@@ -172,7 +194,7 @@ struct StoreView: View {
 				ForEach(newer) { item in
 					NavigationLink(destination: StoreAppView(result: item.listing)) {
 						StoreRow(
-							icon: item.listing.app.icon,
+							icon: item.listing.app.smallIcon,
 							name: item.listing.app.name,
 							seller: "\(item.version) → \(item.listing.app.version)",
 							note: nil
