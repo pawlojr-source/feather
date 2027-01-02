@@ -35,12 +35,6 @@ class OptionsManager: ObservableObject {
 		}
 	}
 	
-	/// Resets options to default
-	func resetToDefaults() {
-		options = Options.defaultOptions
-		saveOptions()
-	}
-
 	/// Reloads options after a restore changes the stored data.
 	func reload() {
 		guard

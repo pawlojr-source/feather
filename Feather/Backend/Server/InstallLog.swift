@@ -23,7 +23,6 @@ final class InstallLog: @unchecked Sendable {
 	private var _isSecure = true
 	private var _wasPaused = false
 	private var _startupError: String?
-	private var _conclusion: String?
 	private var _lastBeat: Date?
 	private var _heartbeat: DispatchSourceTimer?
 	
@@ -81,14 +80,6 @@ final class InstallLog: @unchecked Sendable {
 		_add("Server failed to start: \(text)", nil)
 	}
 	
-	/// Sets the result directly, for checks that aren't installs
-	func conclude(_ text: String) {
-		_lock.lock()
-		defer { _lock.unlock() }
-		_conclusion = text
-		_save()
-	}
-	
 	func connected(_ id: Int, from address: String) {
 		_add("Connection \(id): opened from \(address)", .connected)
 	}
@@ -126,9 +117,6 @@ final class InstallLog: @unchecked Sendable {
 	}
 	
 	private var _verdict: String {
-		if let _conclusion {
-			return _conclusion
-		}
 		if let _startupError {
 			return "Kwill's server didn't start: \(_startupError)"
 		}
