@@ -86,6 +86,7 @@ enum UpdateNotifier {
 			localApps: storage.getAllSigned().map { $0 as AppInfoPresentable } + storage.getAllImported().map { $0 as AppInfoPresentable }
 		)
 		await KwillReleases.shared.check()
+		await StoreUpdates.shared.check()
 		guard !Task.isCancelled else { return }
 		
 		var found: [String: String] = [:]
@@ -95,6 +96,9 @@ enum UpdateNotifier {
 		if let release = KwillReleases.shared.newer {
 			found["kwill|\(release.version)"] = "\(Bundle.main.name) \(release.version)"
 		}
+		
+		let store = StoreUpdates.shared.news
+		found.merge(store) { current, _ in current }
 		
 		// each version is only worth one notification
 		let told = UserDefaults.standard.stringArray(forKey: _toldKey) ?? []
@@ -106,8 +110,9 @@ enum UpdateNotifier {
 		content.title = names.count == 1
 			? .localized("%@ Is Available", arguments: names[0])
 			: .localized("%@ Updates Available", arguments: "\(names.count)")
+		let isFromStore = new.keys.allSatisfy { store[$0] != nil }
 		content.body = names.count == 1
-			? .localized("Open Kwill to update it.")
+			? (isFromStore ? .localized("The App Store has a new version.") : .localized("Open Kwill to update it."))
 			: names.joined(separator: ", ")
 		content.sound = .default
 		do {

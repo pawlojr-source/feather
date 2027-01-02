@@ -635,6 +635,9 @@ final class AppUpdater: ObservableObject {
 			activity.map { center.done($0.id, note: .localized("Imported. It's in the TV tab.")) }
 		} else if let imported = Storage.shared.getImported(uuid), KwillUpdate.buildNumber(of: imported) != nil {
 			_importedKwill(imported, uuid: uuid, activity: activity)
+		} else if let imported = Storage.shared.getImported(uuid), AppStoreCopy.isLocked(imported) {
+			// installed as it is, so there's nothing to sign
+			activity.map { center.done($0.id, note: .localized("Ready to install")) }
 		} else if let imported = Storage.shared.getImported(uuid), let match = installedMatch(for: imported) {
 			_askAboutInstalled(uuid, match: match, activity: activity)
 		} else if let existing = duplicate(of: uuid) {
@@ -648,7 +651,7 @@ final class AppUpdater: ObservableObject {
 	func asksAbout(_ importedUUID: String) -> Bool {
 		guard let imported = Storage.shared.getImported(importedUUID) else { return false }
 		// the TV tab takes it from there
-		if TVApp.isTV(imported) { return true }
+		if TVApp.isTV(imported) || AppStoreCopy.isLocked(imported) { return true }
 		if KwillUpdate.buildNumber(of: imported) != nil { return KwillUpdate.blocker == nil }
 		return installedMatch(for: imported) != nil || duplicate(of: importedUUID) != nil
 	}
@@ -727,7 +730,8 @@ final class AppUpdater: ObservableObject {
 				// one update at a time
 				return busy.contains(uuid) ? nil : match(uuid, version: copy.version ?? "")
 			}
-			if let record = tracker.installedRecord(for: identifier), !record.version.isEmpty {
+			// an App Store copy can't be updated with a signed one
+			if !tracker.isAsIs(identifier), let record = tracker.installedRecord(for: identifier), !record.version.isEmpty {
 				return match(nil, version: record.version)
 			}
 		}
@@ -789,7 +793,7 @@ final class AppUpdater: ObservableObject {
 	/// Updates the installed app with this one, from a tap in the Library.
 	/// - Returns: Whether there was something to update
 	func installOver(_ app: AppInfoPresentable) -> Bool {
-		guard let uuid = app.uuid, !app.isSigned, !WorkGuard.isUsing(uuid) else { return false }
+		guard let uuid = app.uuid, !app.isSigned, !AppStoreCopy.isLocked(app), !WorkGuard.isUsing(uuid) else { return false }
 		var activity = AppActivityCenter.shared.activity(forAppUUID: uuid)
 		if activity?.isSettled == true {
 			activity = nil

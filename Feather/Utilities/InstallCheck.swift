@@ -8,7 +8,7 @@ import Foundation
 /// Looks for things that would make iOS refuse an app, before the install starts.
 enum InstallCheck {
 	/// Plain descriptions of anything wrong. Don't call this on the main thread.
-	static func problems(appURL: URL?, usesFullyLocal: Bool) -> (problems: [String], needsSetup: Bool) {
+	static func problems(appURL: URL?, usesFullyLocal: Bool, isAppStoreCopy: Bool = false) -> (problems: [String], needsSetup: Bool) {
 		var problems: [String] = []
 		var needsSetup = false
 		
@@ -37,6 +37,13 @@ enum InstallCheck {
 		
 		if let minimum = info["MinimumOSVersion"] as? String, !_isSupported(minimum) {
 			problems.append(.localized("This app needs iOS %@ or later.", arguments: minimum))
+		}
+		
+		if isAppStoreCopy {
+			if !AppStoreCopy.hasLicense(appURL) {
+				problems.append(.localized("This copy is missing its license, so iOS won't open it. Download it again with your own Apple Account."))
+			}
+			return (problems, needsSetup)
 		}
 		
 		let profileURL = appURL.appendingPathComponent("embedded.mobileprovision")

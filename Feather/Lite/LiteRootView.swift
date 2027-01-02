@@ -19,6 +19,9 @@ struct LiteRootView: View {
 			SourcesView()
 				.tabItem { Label(.localized("Sources"), systemImage: "globe.desk") }
 				.tag(TabEnum.sources.rawValue)
+			StoreView()
+				.tabItem { Label(.localized("Store"), systemImage: "bag") }
+				.tag(TabEnum.store.rawValue)
 			LiteSettingsView()
 				.tabItem { Label(.localized("Settings"), systemImage: "gearshape.2") }
 				.tag(TabEnum.settings.rawValue)

@@ -39,6 +39,10 @@ final class InstalledAppTracker: ObservableObject {
 	private var _lastResign = Date.distantPast
 	/// Apps that didn't launch when asked, so they're treated as not installed
 	private var _failedToOpen: Set<String> = []
+	/// App Store copies have to stay as they are, so they can't carry a marker. These are
+	/// the ones Kwill installed, by identifier, until one doesn't open.
+	private var _asIs = UserDefaults.standard.dictionary(forKey: InstalledAppTracker._asIsKey) as? [String: String] ?? [:]
+	private static let _asIsKey = "Kwill.installedAsIs"
 	
 	private init() {
 		_observer = NotificationCenter.default.addObserver(
@@ -73,6 +77,7 @@ final class InstalledAppTracker: ObservableObject {
 				return
 			}
 			_failedToOpen.insert(uuid)
+			forgetAsIs(identifier)
 			revision += 1
 		}
 	}
@@ -94,7 +99,33 @@ final class InstalledAppTracker: ObservableObject {
 	
 	func isInstalled(uuid: String?) -> Bool {
 		guard let uuid, !_failedToOpen.contains(uuid) else { return false }
-		return UTType(Self.typeIdentifier(for: uuid)) != nil
+		return _asIs.values.contains(uuid) || UTType(Self.typeIdentifier(for: uuid)) != nil
+	}
+	
+	// MARK: App Store copies
+	
+	func rememberAsIs(uuid: String?, bundleID: String?) {
+		guard let uuid, let bundleID, !bundleID.isEmpty else { return }
+		_asIs[bundleID.lowercased()] = uuid
+		UserDefaults.standard.set(_asIs, forKey: Self._asIsKey)
+		revision += 1
+	}
+	
+	/// It was deleted, or replaced by a signed copy.
+	func forgetAsIs(_ bundleID: String?) {
+		guard let bundleID, _asIs.removeValue(forKey: bundleID.lowercased()) != nil else { return }
+		UserDefaults.standard.set(_asIs, forKey: Self._asIsKey)
+		revision += 1
+	}
+	
+	func isAsIs(_ bundleID: String?) -> Bool {
+		bundleID.map { _asIs[$0.lowercased()] != nil } ?? false
+	}
+	
+	/// How an App Store copy relates to the one that's installed. Signed copies don't count,
+	/// because it can't replace them.
+	func asIsRelation(bundleID: String?, version: String?) -> VersionRelation {
+		isAsIs(bundleID) ? relation(bundleID: bundleID, version: version) : .notInstalled
 	}
 	
 	static func typeIdentifier(for uuid: String) -> String {

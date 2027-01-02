@@ -62,6 +62,13 @@ extension LibraryInfoView {
 			if let date = app.date {
 				_infoCell(.localized("Date Added"), desc: date.formatted())
 			}
+			
+			if AppStoreCopy.isLocked(app) {
+				_infoCell(.localized("Kind"), desc: .localized("App Store Copy"))
+				if let account = AppStoreCopy.account(of: app) {
+					_infoCell(.localized("Downloaded By"), desc: account)
+				}
+			}
 		}
 	}
 	

@@ -23,6 +23,8 @@ enum ReadyToInstall {
 	
 	static func check(_ app: AppInfoPresentable) -> Bool {
 		guard !app.isSigned, let uuid = app.uuid else { return false }
+		// these are never signed by Kwill
+		if AppStoreCopy.isLocked(app) { return true }
 		if let known = _expirations[uuid] { return known > Date() }
 		// still being imported, so look again later
 		guard let url = Storage.shared.getAppDirectory(for: app) else { return false }

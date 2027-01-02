@@ -89,8 +89,9 @@ struct SettingsView: View {
 					}
 					UpdateNotificationToggle()
 						.tileLabel(.red)
+					StoreCheckToggle()
 				} footer: {
-					Text(.localized("Protected apps can't be deleted from Kwill while they're installed. iOS decides when Kwill looks for updates, about once a day, and not if you swipe Kwill closed."))
+					Text(.localized("Protected apps can't be deleted from Kwill while they're installed. iOS decides when Kwill looks for updates, about once a day, and not if you swipe Kwill closed. Checking the App Store sends Apple the IDs of apps that have no source."))
 				}
 				
 				NBSection(.localized("Misc")) {

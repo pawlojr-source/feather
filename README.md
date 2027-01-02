@@ -228,6 +228,7 @@ Kwill only connects to:
 
 - **Apple**, to check certificates and, if you link an account, to make certificates and profiles.
 - **The sources, links and GitHub projects you add**, and the suggested ones on the Add Source page, to find and download apps.
+- **The App Store's public search**, when you use Store. It hears what you search for. To tell you about newer versions, it also gets the IDs of apps that have no source, which you can turn off in Settings.
 - **GitHub**, for pictures and for notices about problems with new iOS versions.
 - **api.palera.in**, only if you choose Semi Local. It sees the name, ID and version of each app you install.
 

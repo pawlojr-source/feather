@@ -49,3 +49,19 @@ struct UpdateNotificationToggle: View {
 		}
 	}
 }
+
+/// Compares apps that came from no source with the App Store.
+struct StoreCheckToggle: View {
+	@AppStorage(StoreUpdates.enabledKey) private var _isOn = true
+	
+	var body: some View {
+		Toggle(isOn: $_isOn) {
+			Label(.localized("Check the App Store"), systemImage: "bag.fill")
+				.tileLabel(.cyan)
+		}
+		.onChange(of: _isOn) { isOn in
+			guard isOn else { return }
+			Task { await StoreUpdates.shared.check() }
+		}
+	}
+}

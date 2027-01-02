@@ -18,6 +18,7 @@ struct LibraryCellView: View {
 	@ObservedObject private var _updater = AppUpdater.shared
 	@ObservedObject private var _activityCenter = AppActivityCenter.shared
 	@ObservedObject private var _wifi = WiFiStatus.shared
+	@ObservedObject private var _storeUpdates = StoreUpdates.shared
 	
 	var certInfo: Date.ExpirationInfo? {
 		Storage.shared.getCertificate(from: app)?.expiration?.expirationInfo()
@@ -46,6 +47,7 @@ struct LibraryCellView: View {
 	@State private var _tint: IconTint?
 	@State private var _isChoosingVersion = false
 	@State private var _isPickingUpdate = false
+	@State private var _shownListing: StoreResult?
 	
 	// MARK: Selections
 	private var _isSelected: Bool {
@@ -106,6 +108,16 @@ struct LibraryCellView: View {
 		}
 		.sheet(isPresented: $_isChoosingVersion) {
 			AppVersionsView(app: app)
+		}
+		.sheet(item: $_shownListing) { listing in
+			NBNavigationView("", displayMode: .inline) {
+				StoreAppView(result: listing)
+					.toolbar {
+						NBToolbarButton(.localized("Close"), systemImage: "xmark", placement: .topBarLeading) {
+							_shownListing = nil
+						}
+					}
+			}
 		}
 		.sheet(isPresented: $_isPickingUpdate) {
 			FileImporterRepresentableView(
@@ -268,7 +280,42 @@ struct LibraryCellView: View {
 		return false
 	}
 	
+	/// How it relates to what's installed
+	private var _relation: InstalledAppTracker.VersionRelation {
+		AppStoreCopy.isLocked(app)
+			? installTracker.asIsRelation(bundleID: app.identifier, version: app.version)
+			: installTracker.relation(bundleID: app.identifier, version: app.version)
+	}
+	
+	/// App Store copies go in as they are. There's no signing them.
+	private func _appStoreAction() {
+		switch _relation {
+		case .same:
+			if let id = app.identifier { installTracker.open(identifier: id, uuid: app.uuid) }
+		case .older:
+			guard _canInstall() else { return }
+			UIAlertController.showAlert(
+				title: .localized("This Is Older Than What You Have"),
+				message: .localized("Going back can cause problems with the app's data."),
+				style: .alert,
+				actions: [
+					UIAlertAction(title: .localized("Continue"), style: .default) { _ in
+						Task { @MainActor in AppStoreCopy.install(app) }
+					},
+					UIAlertAction(title: .localized("Cancel"), style: .cancel)
+				]
+			)
+		default:
+			guard _canInstall() else { return }
+			AppStoreCopy.install(app)
+		}
+	}
+	
 	private func _importedAction() {
+		if AppStoreCopy.isLocked(app) {
+			_appStoreAction()
+			return
+		}
 		if let activity = _activity, activity.isSigning {
 			// Autopilot is already on it; opening the signing screen would sign twice
 			UIAlertController.showAlertWithOk(
@@ -390,7 +437,13 @@ struct LibraryCellView: View {
 	}
 	
 	private var _desc: String {
-		let version = app.version ?? String.localized("Unknown")
+		var version = app.version ?? String.localized("Unknown")
+		if let newer = _storeUpdates.newer(than: app) {
+			version += " · " + String.localized("%@ is out", arguments: newer.app.version)
+		}
+		if AppStoreCopy.isLocked(app) {
+			return version + " · " + String.localized("App Store Copy")
+		}
 		// Installed lists these too, but there's no signed copy to renew or reinstall from
 		guard
 			!app.isSigned,
@@ -468,6 +521,11 @@ extension LibraryCellView {
 			}
 			.disabled(_isUpdating || _wifi.blocksInstalls)
 		}
+		if let newer = _storeUpdates.newer(than: app) {
+			Button(.localized("See What's New"), systemImage: "bag") {
+				_shownListing = newer
+			}
+		}
 		if Storage.shared.sourceMetadata(for: app)?.sourceRepositoryURL != nil {
 			Button(.localized("Versions"), systemImage: "clock.arrow.circlepath") {
 				_isChoosingVersion = true
@@ -498,6 +556,17 @@ extension LibraryCellView {
 			Button(.localized("Export"), systemImage: "square.and.arrow.up") {
 				exportingApp = AnyApp(base: app)
 			}
+		} else if AppStoreCopy.isLocked(app) {
+			let isInstalled = _relation == .same
+			if isInstalled, let id = app.identifier {
+				Button(.localized("Open"), systemImage: "app.badge.checkmark") {
+					installTracker.open(identifier: id, uuid: app.uuid)
+				}
+			}
+			Button(isInstalled ? .localized("Reinstall") : .localized("Install"), systemImage: "square.and.arrow.down") {
+				AppStoreCopy.install(app)
+			}
+			.disabled(_wifi.blocksInstalls || _isBeingInstalled)
 		} else {
 			let relation = installTracker.relation(bundleID: app.identifier, version: app.version)
 			if relation == .same, let id = app.identifier {
@@ -598,8 +667,7 @@ extension LibraryCellView {
 	}
 	
 	private var _importedTitle: String {
-		let relation = installTracker.relation(bundleID: app.identifier, version: app.version)
-		switch relation {
+		switch _relation {
 		case .same: return .localized("Open")
 		case .newer: return .localized("Update")
 		case .older, .unknown: return .localized("Install")

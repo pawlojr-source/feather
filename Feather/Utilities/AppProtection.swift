@@ -19,6 +19,8 @@ enum AppProtection {
 	
 	static func covers(_ app: AppInfoPresentable) -> Bool {
 		if KwillUpdate.isRunning(app.uuid) { return true }
+		// an installed App Store copy doesn't need anything from Kwill
+		if AppStoreCopy.isLocked(app) { return false }
 		// a Kwill that was only imported isn't the one that's running
 		guard _isOn, app.isSigned || app.identifier != KwillUpdate.ownID else { return false }
 		let tracker = InstalledAppTracker.shared
@@ -86,6 +88,7 @@ enum AppProtection {
 			do {
 				try await _connect()
 				try await InstallationAppProxy.deleteApp(for: identifier)
+				InstalledAppTracker.shared.forgetAsIs(identifier)
 			} catch {
 				problem = error.localizedDescription
 			}

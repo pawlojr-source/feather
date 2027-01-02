@@ -152,6 +152,7 @@ struct LibraryView: View {
 					_emptyMessage
 				}
 			}
+			.task { await StoreUpdates.shared.checkIfDue() }
 			.toolbar { _toolbarContent }
 			.environment(\.editMode, $_editMode)
 			.modifier(WiFiBanner(isReady: _readiness.isReady))
@@ -385,6 +386,9 @@ extension LibraryView {
 			else {
 				return false
 			}
+			if AppStoreCopy.isLocked(app) {
+				return _installTracker.asIsRelation(bundleID: app.identifier, version: app.version) == .same
+			}
 			return _installTracker.relation(bundleID: app.identifier, version: app.version) == .same
 		}
 	}
@@ -601,12 +605,14 @@ extension LibraryView {
 	
 	private func _checkForUpdates() async {
 		async let kwill: Void = KwillReleases.shared.check()
+		async let store: Void = StoreUpdates.shared.check()
 		let localApps = _signedApps.map { $0 as AppInfoPresentable } + _importedApps.map { $0 as AppInfoPresentable }
 		await updateManager.checkForUpdates(
 			sources: Array(_sources),
 			localApps: localApps
 		)
 		await kwill
+		await store
 	}
 	
 	private func _handleUpdateCheckStateChange(_ isChecking: Bool) {

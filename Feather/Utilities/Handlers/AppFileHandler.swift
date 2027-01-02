@@ -97,10 +97,36 @@ final class AppFileHandler: NSObject, @unchecked Sendable {
 		guard _fileManager.fileExists(atPath: payloadURL.path) else {
 			throw ImportedFileHandlerError.payloadNotFound
 		}
+		let keepsOriginal = try _keepsOriginal(payloadURL)
 		
 		try _fileManager.moveItem(at: payloadURL, to: destinationURL)
+		if keepsOriginal {
+			do {
+				try _fileManager.moveItem(at: _ipa, to: destinationURL.appendingPathComponent(AppStoreCopy.fileName))
+			} catch {
+				try? _fileManager.removeItem(at: destinationURL)
+				throw error
+			}
+			// only used to say whose copy it is
+			try? _fileManager.moveItem(
+				at: _uniqueWorkDir.appendingPathComponent(AppStoreCopy.detailsName),
+				to: destinationURL.appendingPathComponent(AppStoreCopy.detailsName)
+			)
+		}
 		
 		try? _fileManager.removeItem(at: _uniqueWorkDir)
+	}
+	
+	/// App Store copies are installed from the very file they came as, so it has to stay.
+	private func _keepsOriginal(_ payload: URL) throws -> Bool {
+		let bundle = _fileManager.getPath(in: payload, for: "app")
+		let isLocked = bundle.map { AppStoreCopy.isLocked($0) } ?? false
+		if !isLocked, _download?.id.hasPrefix(AppActivityCenter.storePrefix) == true {
+			throw ImportedFileHandlerError.notFromAppStore
+		}
+		guard isLocked, !LiteHost.isActive, let bundle else { return false }
+		let info = NSDictionary(contentsOf: bundle.appendingPathComponent("Info.plist")) as? [String: Any] ?? [:]
+		return !TVApp.isTV(info)
 	}
 	
 	func addToDatabase() async throws {
@@ -146,8 +172,14 @@ final class AppFileHandler: NSObject, @unchecked Sendable {
 
 private enum ImportedFileHandlerError: LocalizedError {
 	case payloadNotFound
+	case notFromAppStore
 	
 	var errorDescription: String? {
-		.localized("That file isn't an app Kwill can read.")
+		switch self {
+		case .payloadNotFound:
+			.localized("That file isn't an app Kwill can read.")
+		case .notFromAppStore:
+			.localized("This copy was changed after it left the App Store, so iOS won't install it as it is. Use one that your own Apple Account downloaded.")
+		}
 	}
 }

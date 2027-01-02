@@ -42,6 +42,12 @@ struct LiteSettingsView: View {
 				}
 				
 				Section {
+					StoreCheckToggle()
+				} footer: {
+					Text(.localized("Says when the App Store has a newer version of an app. This sends Apple the IDs of apps that have no source."))
+				}
+				
+				Section {
 					NavigationLink(destination: AppearanceView()) {
 						Label(.localized("Appearance"), systemImage: "paintbrush.fill")
 							.tileLabel(.pink)

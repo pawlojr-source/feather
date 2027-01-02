@@ -15,6 +15,7 @@ extension Notification.Name {
 
 enum TabEnum: String, CaseIterable, Hashable {
 	case sources
+	case store
 	case library
 	case tv
 	case settings
@@ -23,6 +24,7 @@ enum TabEnum: String, CaseIterable, Hashable {
 	var title: String {
 		switch self {
 		case .sources:     	return .localized("Sources")
+		case .store: 		return .localized("Store")
 		case .library: 		return .localized("Library")
 		case .tv:			return .localized("TV")
 		case .settings: 	return .localized("Settings")
@@ -33,6 +35,7 @@ enum TabEnum: String, CaseIterable, Hashable {
 	var icon: String {
 		switch self {
 		case .sources: 		return "globe.desk"
+		case .store: 		return "bag"
 		case .library: 		return "square.grid.2x2"
 		case .tv: 			return "appletv"
 		case .settings: 	return "gearshape.2"
@@ -44,6 +47,7 @@ enum TabEnum: String, CaseIterable, Hashable {
 	static func view(for tab: TabEnum) -> some View {
 		switch tab {
 		case .sources: SourcesView()
+		case .store: StoreView()
 		case .library: LibraryView()
 		case .tv: TVView()
 		case .settings: SettingsView()
@@ -60,7 +64,7 @@ enum TabEnum: String, CaseIterable, Hashable {
 	
 	static var defaultTabs: [TabEnum] {
 		// Kwill Lite can't install on an Apple TV
-		LiteHost.isActive ? [.sources, .library, .settings] : [.sources, .library, .tv, .settings]
+		LiteHost.isActive ? [.sources, .store, .library, .settings] : [.sources, .store, .library, .tv, .settings]
 	}
 	
 	static var customizableTabs: [TabEnum] {

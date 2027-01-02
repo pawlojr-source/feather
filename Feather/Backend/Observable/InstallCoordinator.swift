@@ -70,6 +70,8 @@ final class InstallCoordinator: ObservableObject {
 		let uuid: String?
 		let identifier: String?
 		let version: String?
+		/// Installed from the file it came as
+		let isAsIs: Bool
 	}
 	
 	/// Whether an install is under way that needs Kwill kept awake
@@ -144,6 +146,14 @@ final class InstallCoordinator: ObservableObject {
 			return
 		}
 		
+		let isAsIs = AppStoreCopy.isLocked(app)
+		guard !isAsIs || _isDirect else {
+			center.remove(activity.id)
+			// says which method it needs
+			AppStoreCopy.install(app)
+			return
+		}
+		
 		guard KwillReadiness.snapshotInstallReady else {
 			let uuid = app.uuid ?? ""
 			center.needsYou(
@@ -174,7 +184,7 @@ final class InstallCoordinator: ObservableObject {
 				}
 			}
 			let (problems, needsSetup) = await Task.detached {
-				InstallCheck.problems(appURL: appURL, usesFullyLocal: usesFullyLocal)
+				InstallCheck.problems(appURL: appURL, usesFullyLocal: usesFullyLocal, isAppStoreCopy: isAsIs)
 			}.value
 			
 			// cancelled during the check
@@ -419,7 +429,18 @@ final class InstallCoordinator: ObservableObject {
 		}
 		
 		let appUUID = app.uuid ?? ""
-		let snapshot = _AppSnapshot(uuid: app.uuid, identifier: app.identifier, version: app.version)
+		let isAsIs = AppStoreCopy.isLocked(app)
+		let original = isAsIs ? AppStoreCopy.original(of: app) : nil
+		guard !isAsIs || original != nil else {
+			_fail(
+				activity,
+				attempt: nil,
+				appUUID: appUUID,
+				message: .localized("Kwill needs the original file to install an App Store copy. Import it again.")
+			)
+			return
+		}
+		let snapshot = _AppSnapshot(uuid: app.uuid, identifier: app.identifier, version: app.version, isAsIs: isAsIs)
 		let isIdevice = _isDirect
 		let viewModel = InstallerStatusViewModel(isIdevice: isIdevice)
 		
@@ -474,9 +495,15 @@ final class InstallCoordinator: ObservableObject {
 		
 		Task { @MainActor in
 			do {
-				let handler = ArchiveHandler(app: app, viewModel: viewModel)
-				let packageUrl = try await handler.archive(compressed: false)
-				attempt.package = packageUrl
+				let packageUrl: URL
+				if let original {
+					// the Library's own file, so the attempt mustn't clean it up
+					packageUrl = original
+				} else {
+					let handler = ArchiveHandler(app: app, viewModel: viewModel)
+					packageUrl = try await handler.archive(compressed: false)
+					attempt.package = packageUrl
+				}
 				attempt.isPackaged = true
 				attempt.lastMovement = Date()
 				if attempt.isCancelled {
@@ -584,6 +611,11 @@ final class InstallCoordinator: ObservableObject {
 			attempt.poll?.cancel()
 			attempt.watchdog?.cancel()
 			attempt.installer?.log.installed()
+			if snapshot.isAsIs {
+				InstalledAppTracker.shared.rememberAsIs(uuid: snapshot.uuid, bundleID: snapshot.identifier)
+			} else {
+				InstalledAppTracker.shared.forgetAsIs(snapshot.identifier)
+			}
 			InstalledAppTracker.shared.rememberInstalled(
 				uuid: snapshot.uuid,
 				bundleID: snapshot.identifier,

@@ -12,6 +12,7 @@ import SwiftUI
 struct LiteLibraryView: View {
 	@ObservedObject private var _apps = LiteApps.shared
 	@ObservedObject private var _center = AppActivityCenter.shared
+	@ObservedObject private var _storeUpdates = StoreUpdates.shared
 	@State private var _isPicking = false
 	@State private var _isPreparing = false
 	@State private var _searchText = ""
@@ -67,7 +68,12 @@ struct LiteLibraryView: View {
 					}
 				}
 			}
-			.refreshable { _apps.refresh() }
+			.refreshable {
+				_apps.refresh()
+				// its own task, because redrawing the list would cancel this one
+				await Task { await _storeUpdates.check() }.value
+			}
+			.task { await _storeUpdates.checkIfDue() }
 			.toolbar {
 				if _isSearching {
 					SearchToolbar(text: $_searchText, isSearching: $_isSearching)
@@ -134,7 +140,7 @@ struct LiteLibraryView: View {
 	private func _installedRow(_ app: LiteApp) -> some View {
 		HStack(spacing: 16) {
 			LiteIconView(url: app.url)
-			_labels(app.name, app.version)
+			_labels(app.name, _version(of: app))
 			Button {
 				_whenReady { LiteHost.run(app) }
 			} label: {
@@ -149,6 +155,11 @@ struct LiteLibraryView: View {
 			}
 			.tint(.red)
 		}
+	}
+	
+	private func _version(of app: LiteApp) -> String {
+		guard let newer = _storeUpdates.newer(than: app.version, of: app.identifier) else { return app.version }
+		return app.version + " · " + String.localized("%@ is out", arguments: newer.app.version)
 	}
 	
 	private func _labels(_ name: String, _ version: String) -> some View {
@@ -198,6 +209,13 @@ struct LiteLibraryView: View {
 	}
 	
 	private func _install(_ app: Imported, over current: LiteApp?) {
+		guard !AppStoreCopy.isLocked(app) else {
+			UIAlertController.showAlertWithOk(
+				title: .localized("Still Locked by the App Store"),
+				message: .localized("App Store copies can't run inside Kwill Lite. Get this app from the App Store instead.")
+			)
+			return
+		}
 		_whenReady {
 			guard let current, InstalledAppTracker.compare(app.version ?? "", to: current.version) == .older else {
 				_start(app)
