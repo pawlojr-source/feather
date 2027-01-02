@@ -396,6 +396,11 @@ extension DownloadManager: URLSessionDownloadDelegate {
 			}
 			return
 		}
+		let id = dl.id
+		Task.detached(priority: .userInitiated) {
+			guard let preview = IPAPreview.read(url) else { return }
+			await AppActivityCenter.shared.describe(id: id, as: preview)
+		}
 		FR.handlePackageFile(url, download: dl) { err in
 			if let err {
 				if err is KwillNotReadyError {

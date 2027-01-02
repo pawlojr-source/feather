@@ -125,9 +125,8 @@ struct LibraryView: View {
 		_selectedScope == .all ? .localized("Library") : _selectedScope.displayName
 	}
 	
-	// MARK: Body
-	var body: some View {
-		NBNavigationView(_title, displayMode: .inline) {
+	private var _content: some View {
+		ScrollViewReader { scroller in
 			Group {
 				if _isGrid {
 					ScrollView {
@@ -142,6 +141,22 @@ struct LibraryView: View {
 					}
 				}
 			}
+			// it may be further down than what's on screen
+			.onChange(of: _activityCenter.incoming(forTV: false).last?.id) { id in
+				guard let id else { return }
+				Task { @MainActor in
+					// the row has to be there first
+					try? await Task.sleep(nanoseconds: 250_000_000)
+					withAnimation { scroller.scrollTo(id) }
+				}
+			}
+		}
+	}
+	
+	// MARK: Body
+	var body: some View {
+		NBNavigationView(_title, displayMode: .inline) {
+			_content
 			.refreshable {
 				// its own task, because redrawing the list would cancel this one
 				await Task { await _checkForUpdates() }.value
@@ -291,16 +306,6 @@ extension LibraryView {
 				}
 			}
 		}
-		let incoming = _activityCenter.incoming(forTV: false)
-		if !incoming.isEmpty {
-			if _isGrid {
-				ForEach(incoming) { IncomingRowView(activity: $0) }
-			} else {
-				Section {
-					ForEach(incoming) { IncomingRowView(activity: $0) }
-				}
-			}
-		}
 	}
 	
 	@ToolbarContentBuilder
@@ -364,9 +369,13 @@ extension LibraryView {
 				apps: _filteredSignedApps.filter { !_installTracker.isInstalled(uuid: $0.uuid) }
 			)
 		}
-		if _selectedScope != .signed {
+		let incoming = _activityCenter.incoming(forTV: false)
+		if _selectedScope == .signed {
+			// still worth seeing, whatever is being shown
+			_section(.localized("Imported"), apps: [Imported](), incoming: incoming)
+		} else {
 			let installed = _selectedScope == .all ? Set(_installedImports.compactMap(\.uuid)) : []
-			_section(.localized("Imported"), apps: _filteredImportedApps.filter { !installed.contains($0.uuid ?? "") })
+			_section(.localized("Imported"), apps: _filteredImportedApps.filter { !installed.contains($0.uuid ?? "") }, incoming: incoming)
 		}
 	}
 	
@@ -394,8 +403,8 @@ extension LibraryView {
 	}
 	
 	@ViewBuilder
-	private func _section<T: NSManagedObject & AppInfoPresentable>(_ title: String, apps: [T], imported: [Imported] = [], includesKwill: Bool = false) -> some View {
-		if !apps.isEmpty || !imported.isEmpty || includesKwill {
+	private func _section<T: NSManagedObject & AppInfoPresentable>(_ title: String, apps: [T], imported: [Imported] = [], incoming: [AppActivity] = [], includesKwill: Bool = false) -> some View {
+		if !apps.isEmpty || !imported.isEmpty || !incoming.isEmpty || includesKwill {
 			if _isGrid {
 				VStack(alignment: .leading, spacing: 14) {
 					Text(verbatim: title)
@@ -404,15 +413,17 @@ extension LibraryView {
 						if includesKwill {
 							KwillCellView(isGrid: true)
 						}
+						ForEach(incoming) { IncomingTileView(activity: $0) }
 						_cells(apps)
 						_cells(imported)
 					}
 				}
 			} else {
-				NBSection(title, secondary: (apps.count + imported.count + (includesKwill ? 1 : 0)).description) {
+				NBSection(title, secondary: (apps.count + imported.count + incoming.count + (includesKwill ? 1 : 0)).description) {
 					if includesKwill {
 						KwillCellView()
 					}
+					ForEach(incoming) { IncomingRowView(activity: $0) }
 					_cells(apps)
 					_cells(imported)
 				}

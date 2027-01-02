@@ -205,7 +205,7 @@ final class StoreSearch: ObservableObject {
 		if whole == wanted { return 0 }
 		if whole.hasPrefix(wanted) { return 1 }
 		if whole.contains(wanted) { return 2 }
-		let others = name + _words(app.seller)
+		let others = name + _words(app.developer) + _words(app.seller)
 		let missing = Set(words).filter { word in !others.contains { $0.hasPrefix(word) } }.count
 		if missing == 0 { return 3 }
 		return missing == Set(words).count ? _noMatch : _partMatch + missing

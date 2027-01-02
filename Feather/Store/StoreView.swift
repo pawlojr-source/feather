@@ -138,7 +138,7 @@ struct StoreView: View {
 			}
 			ForEach(_search.results) { result in
 				NavigationLink(destination: StoreAppView(result: result)) {
-					StoreRow(icon: result.app.smallIcon, name: result.app.name, seller: result.app.seller, note: _place(result))
+					StoreRow(icon: result.app.smallIcon, name: result.app.name, seller: result.app.developer, note: _place(result))
 				}
 			}
 		}

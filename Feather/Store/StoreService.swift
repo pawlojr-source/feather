@@ -10,6 +10,9 @@ struct StoreApp: Identifiable, Hashable, Decodable, Sendable {
 	let id: Int
 	let bundleID: String
 	let name: String
+	/// The name people know
+	let developer: String
+	/// The company behind it, which can be called something else
 	let seller: String
 	let version: String
 	let updated: Date?
@@ -45,7 +48,8 @@ struct StoreApp: Identifiable, Hashable, Decodable, Sendable {
 		name = try values.decode(String.self, forKey: .trackName)
 		version = try values.decode(String.self, forKey: .version)
 		
-		seller = text(.sellerName) ?? text(.artistName) ?? ""
+		developer = text(.artistName) ?? text(.sellerName) ?? ""
+		seller = text(.sellerName) ?? ""
 		updated = text(.currentVersionReleaseDate).flatMap { ISO8601DateFormatter().date(from: $0) }
 		minimumOS = text(.minimumOsVersion)
 		size = text(.fileSizeBytes).flatMap { Int64($0) }

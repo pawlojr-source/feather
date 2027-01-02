@@ -15,6 +15,7 @@ struct LiteLibraryView: View {
 	@ObservedObject private var _storeUpdates = StoreUpdates.shared
 	@State private var _isPicking = false
 	@State private var _isPreparing = false
+	@State private var _shownListing: StoreResult?
 	@State private var _searchText = ""
 	@State private var _isSearching = false
 	
@@ -40,13 +41,9 @@ struct LiteLibraryView: View {
 		NBNavigationView(.localized("Library"), displayMode: .inline) {
 			List {
 				let incoming = _center.incoming(forTV: false)
-				if !incoming.isEmpty {
-					Section {
-						ForEach(incoming) { IncomingRowView(activity: $0) }
-					}
-				}
-				if !_waiting.isEmpty {
+				if !_waiting.isEmpty || !incoming.isEmpty {
 					Section(String.localized("Ready to Install")) {
+						ForEach(incoming) { IncomingRowView(activity: $0) }
 						ForEach(_waiting, id: \.uuid) { app in
 							_waitingRow(app)
 						}
@@ -96,6 +93,7 @@ struct LiteLibraryView: View {
 				)
 				.ignoresSafeArea()
 			}
+			.sheet(item: $_shownListing) { _page(of: $0) }
 			.overlay {
 				if _isPreparing {
 					VStack(spacing: 14) {
@@ -112,6 +110,17 @@ struct LiteLibraryView: View {
 				}
 			}
 			.disabled(_isPreparing)
+		}
+	}
+	
+	private func _page(of listing: StoreResult) -> some View {
+		NBNavigationView("", displayMode: .inline) {
+			StoreAppView(result: listing)
+				.toolbar {
+					NBToolbarButton(.localized("Close"), systemImage: "xmark", placement: .topBarLeading) {
+						_shownListing = nil
+					}
+				}
 		}
 	}
 	
@@ -154,6 +163,19 @@ struct LiteLibraryView: View {
 				_delete(app)
 			}
 			.tint(.red)
+		}
+		.contextMenu {
+			Button(String.localized("Open"), systemImage: "arrow.up.forward.app") {
+				_whenReady { LiteHost.run(app) }
+			}
+			if let newer = _storeUpdates.newer(than: app.version, of: app.identifier) {
+				Button(String.localized("See What's New"), systemImage: "bag") {
+					_shownListing = newer
+				}
+			}
+			Button(String.localized("Delete"), systemImage: "trash", role: .destructive) {
+				_delete(app)
+			}
 		}
 	}
 	

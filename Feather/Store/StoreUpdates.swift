@@ -67,7 +67,7 @@ final class StoreUpdates: ObservableObject {
 			id: app.id,
 			bundleID: app.bundleID,
 			name: app.name,
-			seller: app.seller,
+			seller: app.developer,
 			icon: app.icon,
 			region: result.home == .yes ? StoreRegion.home : result.regions.first ?? StoreRegion.home,
 			latest: app.version,

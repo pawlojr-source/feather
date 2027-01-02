@@ -16,6 +16,7 @@ struct StoreAppView: View {
 	@State private var _result: StoreResult
 	@State private var _tint: IconTint?
 	@State private var _isPicking = false
+	@State private var _isShowingHow = false
 	@State private var _shownScreenshot: Screenshot?
 	
 	private struct Screenshot: Identifiable {
@@ -85,6 +86,9 @@ struct StoreAppView: View {
 			}
 		}
 		.task { await _checkHome() }
+		.sheet(isPresented: $_isShowingHow) {
+			StoreHowToView(app: _app, country: _country)
+		}
 		.sheet(isPresented: $_isPicking) {
 			FileImporterRepresentableView(
 				allowedContentTypes: [.ipa, .tipa],
@@ -150,7 +154,7 @@ struct StoreAppView: View {
 			VStack(spacing: 4) {
 				Text(verbatim: _app.name)
 					.font(.title.bold())
-				Text(verbatim: _app.seller)
+				Text(verbatim: _app.developer)
 					.font(.callout)
 					.foregroundColor(Color.primary.opacity(0.7))
 			}
@@ -171,19 +175,30 @@ struct StoreAppView: View {
 		return price
 	}
 	
-	@ViewBuilder
+	/// One that has it
+	private var _country: String {
+		_result.regions.first { $0 != StoreRegion.home } ?? StoreRegion.home
+	}
+	
 	private var _elsewhere: some View {
-		// Kwill Lite keeps apps inside itself, and a locked one can't run in there
-		if !LiteHost.isActive {
-			_button(.localized("Import IPA")) { _isPicking = true }
+		VStack(spacing: 14) {
+			_button(.localized("How to Get This")) { _isShowingHow = true }
+			Text(verbatim: .localized("It's not in the %@ App Store.", arguments: StoreRegion.name(StoreRegion.home)))
+				.font(.footnote)
+				.foregroundColor(Color.primary.opacity(0.7))
+				.multilineTextAlignment(.center)
+			HStack(spacing: 24) {
+				if let page = _app.page {
+					Button(String.localized("Open in App Store")) { UIApplication.shared.open(page) }
+				}
+				// Kwill Lite keeps apps inside itself, and a locked one can't run in there
+				if !LiteHost.isActive {
+					Button(String.localized("I Have the IPA")) { _isPicking = true }
+				}
+			}
+			.font(.subheadline.weight(.medium))
+			.buttonStyle(.borderless)
 		}
-		Text(verbatim: LiteHost.isActive
-			? .localized("This isn't in the %@ App Store. You need an Apple Account from a country that has it.", arguments: StoreRegion.name(StoreRegion.home))
-			: .localized("This isn't in the %@ App Store. If your Apple Account downloaded a copy, Kwill installs it just as it is.", arguments: StoreRegion.name(StoreRegion.home))
-		)
-			.font(.footnote)
-			.foregroundColor(Color.primary.opacity(0.7))
-			.multilineTextAlignment(.center)
 	}
 	
 	private func _button(_ title: String, action: @escaping () -> Void) -> some View {
@@ -259,7 +274,10 @@ struct StoreAppView: View {
 	
 	private var _information: some View {
 		VStack(spacing: 12) {
-			_info(.localized("Developer"), _app.seller)
+			_info(.localized("Developer"), _app.developer)
+			if !_app.seller.isEmpty, _app.seller != _app.developer {
+				_info(.localized("Seller"), _app.seller)
+			}
 			if let category = _app.category {
 				_info(.localized("Category"), category)
 			}

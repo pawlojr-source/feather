@@ -71,16 +71,53 @@ struct DoneCheck: View {
 	}
 }
 
-/// An app that's still on its way into the Library
+/// An app that's still on its way into the Library. Like on the Home Screen, it's already
+/// where it belongs, and its icon lights up once it's there.
 struct IncomingRowView: View {
 	@ObservedObject var activity: AppActivity
 	
 	var body: some View {
 		HStack(spacing: 18) {
-			ActivityIconView(activity: activity, size: 57)
-			ActivityTitleView(activity: activity, title: activity.name)
-			UpdateRing(activity: activity)
+			IncomingIconView(activity: activity)
+			VStack(alignment: .leading, spacing: 2) {
+				Text(verbatim: activity.name)
+					.font(.headline)
+					.foregroundColor(.primary)
+					.lineLimit(1)
+				Text(verbatim: activity.arrivalText)
+					.font(.subheadline)
+					.monospacedDigit()
+					.foregroundColor(.secondary)
+					.lineLimit(1)
+			}
+			.padding(.vertical, 2)
+			.frame(maxWidth: .infinity, alignment: .leading)
 		}
+	}
+}
+
+/// The same in the grid
+struct IncomingTileView: View {
+	@ObservedObject var activity: AppActivity
+	
+	var body: some View {
+		VStack(spacing: 6) {
+			IncomingIconView(activity: activity)
+			Text(verbatim: activity.name)
+				.font(.caption)
+				.lineLimit(1)
+		}
+		.frame(maxWidth: .infinity)
+	}
+}
+
+private struct IncomingIconView: View {
+	@ObservedObject var activity: AppActivity
+	
+	var body: some View {
+		ActivityIconView(activity: activity, size: 57)
+			.opacity(0.35)
+			.overlay { UpdateRing(activity: activity) }
 	}
 }
 

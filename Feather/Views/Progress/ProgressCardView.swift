@@ -342,6 +342,8 @@ struct ActivityIconView: View {
 			}
 		} else if let linkedApp = activity.linkedApp {
 			FRAppIconView(app: linkedApp, size: size)
+		} else if let fileIcon = activity.fileIcon {
+			Image(uiImage: fileIcon).appIconStyle(size: size)
 		} else {
 			Image("App_Unknown").appIconStyle(size: size)
 		}

@@ -6,6 +6,7 @@
 import CoreData
 import Combine
 import NimbleExtensions
+import UIKit
 
 /// One app Kwill is working on, from the moment it starts downloading or importing
 /// until it is signed and installed, or gives up. Its row shows a ring for this, and the
@@ -49,6 +50,8 @@ final class AppActivity: ObservableObject, Identifiable {
 	@Published var appUUID: String?
 	/// A remote icon for apps that came from a source
 	@Published var iconURL: URL?
+	/// The icon from inside the file, until the app is unpacked
+	@Published var fileIcon: UIImage?
 	/// The Library app itself, for icons read from disk
 	@Published var linkedApp: AppInfoPresentable?
 	@Published var progress: Double?
@@ -143,6 +146,13 @@ final class AppActivity: ObservableObject, Identifiable {
 		default:
 			return stepWord
 		}
+	}
+	
+	/// The step of an app that's on its way into the Library
+	var arrivalText: String {
+		guard case .preparing = stage else { return statusText }
+		guard let progress else { return .localized("Adding…") }
+		return String.localized("Adding…") + " \(Int(min(1, max(0, progress)) * 100))%"
 	}
 	
 	/// The step in one word, for badges and lists
@@ -331,7 +341,7 @@ final class AppActivityCenter: ObservableObject {
 		
 		let name = download.sourceProvenance?.sourceAppName
 			// a kept file has its id in front
-			?? download.fileName.replacingOccurrences(of: "\(download.id)-", with: "")
+			?? (download.fileName.replacingOccurrences(of: "\(download.id)-", with: "") as NSString).deletingPathExtension
 		let activity = AppActivity(
 			id: download.id,
 			name: name,
@@ -391,6 +401,13 @@ final class AppActivityCenter: ObservableObject {
 		if let name, !name.isEmpty {
 			activity.name = name
 		}
+	}
+	
+	/// What the file turned out to be. An app that's replacing another keeps that one's name.
+	func describe(id: String, as preview: IPAPreview) {
+		guard let activity = activity(for: id), activity.appUUID == nil, !activity.isKwill else { return }
+		if let name = preview.name { activity.name = name }
+		activity.fileIcon = preview.icon
 	}
 	
 	// MARK: Download and import progress
