@@ -532,10 +532,21 @@ final class InstallCoordinator: ObservableObject {
 					attempt: attempt,
 					appUUID: appUUID,
 					message: attempt.isPackaged
-						? .localized("Kwill couldn't install the app. %@", arguments: Self._describe(error))
+						? .localized("Kwill couldn't install the app. %@", arguments: Self._describeInstall(error))
 						: .localized("Kwill couldn't package the app for installing. %@", arguments: Self._describe(error))
 				)
 			}
+		}
+	}
+	
+	/// Most of the time a connection that stops working does so after an update of iOS.
+	private static func _describeInstall(_ error: Error) -> String {
+		switch error as? DeviceConnectionError {
+		case .refused, .pairingUnreadable:
+			guard SystemChange.brokeInstalls else { return _describe(error) }
+			return .localized("This worked before iOS was updated, and updates can undo the pairing. Pair again in Settings, Installation.")
+		default:
+			return _describe(error)
 		}
 	}
 	
@@ -611,6 +622,7 @@ final class InstallCoordinator: ObservableObject {
 			attempt.poll?.cancel()
 			attempt.watchdog?.cancel()
 			attempt.installer?.log.installed()
+			if attempt.installer == nil { SystemChange.installWorked() }
 			if snapshot.isAsIs {
 				InstalledAppTracker.shared.rememberAsIs(uuid: snapshot.uuid, bundleID: snapshot.identifier)
 			} else {
@@ -935,6 +947,9 @@ final class InstallCoordinator: ObservableObject {
 		var message = message
 		if let notice = CompatibilityNotices.shared.notice(for: .current) {
 			message = notice.message + "\n\n" + message
+		} else {
+			// it may be known already, and then this says so
+			Task { await CompatibilityNotices.shared.refresh(isUrgent: true) }
 		}
 		AppActivityCenter.shared.releaseSignTurn(activity.id)
 		AppActivityCenter.shared.failed(activity.id, message: message) { [weak self] in

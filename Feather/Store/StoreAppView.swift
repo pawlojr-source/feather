@@ -10,24 +10,21 @@ import SwiftUI
 
 /// An App Store app's own page
 struct StoreAppView: View {
-	@Environment(\.dismiss) private var dismiss
 	@Environment(\.colorScheme) private var _colorScheme
-	@ObservedObject private var _updates = StoreUpdates.shared
-	@State private var _result: StoreResult
 	@State private var _tint: IconTint?
-	@State private var _isPicking = false
-	@State private var _isShowingHow = false
 	@State private var _shownScreenshot: Screenshot?
 	
 	private struct Screenshot: Identifiable {
 		let id: Int
 	}
 	
+	let result: StoreResult
+	
 	init(result: StoreResult) {
-		__result = State(initialValue: result)
+		self.result = result
 	}
 	
-	private var _app: StoreApp { _result.app }
+	private var _app: StoreApp { result.app }
 	
 	var body: some View {
 		ScrollView {
@@ -69,79 +66,13 @@ struct StoreAppView: View {
 			.ignoresSafeArea()
 		}
 		.navigationBarTitleDisplayMode(.inline)
-		.toolbar {
-			let isWatching = _updates.isWatching(_app.id)
-			NBToolbarButton(
-				isWatching ? .localized("Stop Watching") : .localized("Watch for Updates"),
-				systemImage: isWatching ? "bell.fill" : "bell",
-				placement: .topBarTrailing
-			) {
-				_toggleWatching(isWatching)
-			}
-		}
 		.task {
-			_updates.looked(at: _app)
 			if let icon = _app.icon {
 				_tint = await IconTint.of(icon)
 			}
 		}
-		.task { await _checkHome() }
-		.sheet(isPresented: $_isShowingHow) {
-			StoreHowToView(app: _app, country: _country)
-		}
-		.sheet(isPresented: $_isPicking) {
-			FileImporterRepresentableView(
-				allowedContentTypes: [.ipa, .tipa],
-				onDocumentsPicked: { urls in
-					if let url = urls.first { _import(url) }
-				}
-			)
-			.ignoresSafeArea()
-		}
 		.fullScreenCover(item: $_shownScreenshot) { shown in
 			ScreenshotPreviewView(screenshotURLs: _app.screenshots, initialIndex: shown.id)
-		}
-	}
-	
-	// MARK: What it does
-	
-	private func _toggleWatching(_ isWatching: Bool) {
-		UIImpactFeedbackGenerator(style: .light).impactOccurred()
-		if isWatching {
-			_updates.stopWatching(_app.id)
-		} else {
-			_updates.watch(_result)
-		}
-	}
-	
-	/// Which button to offer depends on whether this country's store has it.
-	private func _checkHome() async {
-		guard _result.home == .unknown else { return }
-		let home = StoreRegion.home
-		guard let found = try? await StoreService.lookup(ids: [_app.id], in: home) else { return }
-		if let app = found.first {
-			_result.app = app
-			_result.home = .yes
-			if !_result.regions.contains(home) { _result.regions.insert(home, at: 0) }
-		} else {
-			_result.home = .no
-		}
-	}
-	
-	/// Apps from here are only ever installed the way Apple made them, never signed.
-	private func _import(_ url: URL) {
-		guard let download = DownloadManager.shared.startArchive(
-			from: url,
-			id: AppActivityCenter.storePrefix + UUID().uuidString
-		) else {
-			return
-		}
-		NotificationCenter.default.post(name: .kwillShowLibrary, object: nil)
-		try? DownloadManager.shared.importPackage(url: url, dl: download)
-		Task { @MainActor in
-			// the file picker has to be gone first
-			try? await Task.sleep(nanoseconds: 700_000_000)
-			dismiss()
 		}
 	}
 	
@@ -161,49 +92,17 @@ struct StoreAppView: View {
 			.lineLimit(2)
 			.multilineTextAlignment(.center)
 			
-			if _result.home == .no {
-				_elsewhere
-			} else {
-				_button(_getTitle) { StoreProduct.shared.show(_app) }
-			}
+			_button
 		}
 		.frame(maxWidth: .infinity)
 	}
 	
-	private var _getTitle: String {
-		guard _app.price > 0, let price = _app.priceText else { return .localized("Get") }
-		return price
-	}
-	
-	/// One that has it
-	private var _country: String {
-		_result.regions.first { $0 != StoreRegion.home } ?? StoreRegion.home
-	}
-	
-	private var _elsewhere: some View {
-		VStack(spacing: 14) {
-			_button(.localized("How to Get This")) { _isShowingHow = true }
-			Text(verbatim: .localized("It's not in the %@ App Store.", arguments: StoreRegion.name(StoreRegion.home)))
-				.font(.footnote)
-				.foregroundColor(Color.primary.opacity(0.7))
-				.multilineTextAlignment(.center)
-			HStack(spacing: 24) {
-				if let page = _app.page {
-					Button(String.localized("Open in App Store")) { UIApplication.shared.open(page) }
-				}
-				// Kwill Lite keeps apps inside itself, and a locked one can't run in there
-				if !LiteHost.isActive {
-					Button(String.localized("I Have the IPA")) { _isPicking = true }
-				}
-			}
-			.font(.subheadline.weight(.medium))
-			.buttonStyle(.borderless)
-		}
-	}
-	
-	private func _button(_ title: String, action: @escaping () -> Void) -> some View {
-		Button(action: action) {
-			Text(verbatim: title)
+	/// Apple does the installing and updating from there.
+	private var _button: some View {
+		Button {
+			StoreProduct.shared.show(result)
+		} label: {
+			Text(.localized("View in App Store"))
 				.font(.headline)
 				.foregroundColor(Color(.systemBackground))
 				.frame(width: 200, height: 50)
@@ -287,7 +186,6 @@ struct StoreAppView: View {
 			if let minimum = _app.minimumOS {
 				_info(.localized("Needs"), "iOS \(minimum)")
 			}
-			_info(.localized("Found In"), _result.regions.map { StoreRegion.name($0) }.joined(separator: ", "))
 			_info(.localized("Identifier"), _app.bundleID)
 				.copyableText(_app.bundleID)
 		}
@@ -299,5 +197,21 @@ struct StoreAppView: View {
 			LabeledContent(title, value: value)
 			Divider()
 		}
+	}
+}
+
+private struct StoreIcon: View {
+	let url: URL?
+	let size: CGFloat
+	
+	var body: some View {
+		LazyImage(url: url) { state in
+			if let image = state.image {
+				image.appIconStyle(size: size, isCircle: false)
+			} else {
+				Image("App_Unknown").appIconStyle(size: size, isCircle: false)
+			}
+		}
+		.frame(width: size, height: size)
 	}
 }

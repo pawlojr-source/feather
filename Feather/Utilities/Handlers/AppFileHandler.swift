@@ -97,7 +97,7 @@ final class AppFileHandler: NSObject, @unchecked Sendable {
 		guard _fileManager.fileExists(atPath: payloadURL.path) else {
 			throw ImportedFileHandlerError.payloadNotFound
 		}
-		let keepsOriginal = try _keepsOriginal(payloadURL)
+		let keepsOriginal = _keepsOriginal(payloadURL)
 		
 		try _fileManager.moveItem(at: payloadURL, to: destinationURL)
 		if keepsOriginal {
@@ -118,13 +118,14 @@ final class AppFileHandler: NSObject, @unchecked Sendable {
 	}
 	
 	/// App Store copies are installed from the very file they came as, so it has to stay.
-	private func _keepsOriginal(_ payload: URL) throws -> Bool {
-		let bundle = _fileManager.getPath(in: payload, for: "app")
-		let isLocked = bundle.map { AppStoreCopy.isLocked($0) } ?? false
-		if !isLocked, _download?.id.hasPrefix(AppActivityCenter.storePrefix) == true {
-			throw ImportedFileHandlerError.notFromAppStore
+	private func _keepsOriginal(_ payload: URL) -> Bool {
+		guard
+			!LiteHost.isActive,
+			let bundle = _fileManager.getPath(in: payload, for: "app"),
+			AppStoreCopy.isLocked(bundle)
+		else {
+			return false
 		}
-		guard isLocked, !LiteHost.isActive, let bundle else { return false }
 		let info = NSDictionary(contentsOf: bundle.appendingPathComponent("Info.plist")) as? [String: Any] ?? [:]
 		return !TVApp.isTV(info)
 	}
@@ -172,14 +173,8 @@ final class AppFileHandler: NSObject, @unchecked Sendable {
 
 private enum ImportedFileHandlerError: LocalizedError {
 	case payloadNotFound
-	case notFromAppStore
 	
 	var errorDescription: String? {
-		switch self {
-		case .payloadNotFound:
-			.localized("That file isn't an app Kwill can read.")
-		case .notFromAppStore:
-			.localized("This copy was changed after it left the App Store, so iOS won't install it as it is. Use one that your own Apple Account downloaded.")
-		}
+		.localized("That file isn't an app Kwill can read.")
 	}
 }

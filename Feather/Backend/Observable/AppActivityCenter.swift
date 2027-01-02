@@ -290,8 +290,6 @@ final class AppActivityCenter: ObservableObject {
 	
 	/// How the TV tab's imports are told apart
 	static let tvPrefix = "FeatherManualDownload_TV_"
-	/// And the ones from an app's page in the Store
-	nonisolated static let storePrefix = "FeatherManualDownload_Store_"
 	
 	/// What the card should show: the activity the user picked, else the first
 	/// one that needs them.

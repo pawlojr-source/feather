@@ -12,9 +12,11 @@ import UIKit
 final class StoreProduct: NSObject, SKStoreProductViewControllerDelegate {
 	static let shared = StoreProduct()
 	
-	func show(_ app: StoreApp) {
-		// inside LiveContainer, Apple's page doesn't know which app is asking for it
-		guard !LiteHost.isActive else {
+	func show(_ result: StoreResult) {
+		let app = result.app
+		// Inside LiveContainer, Apple's page doesn't know which app is asking for it. It also
+		// can't show apps that only other countries have.
+		guard result.isAtHome, !LiteHost.isActive else {
 			_open(app.page)
 			return
 		}

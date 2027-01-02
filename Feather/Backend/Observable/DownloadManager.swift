@@ -427,10 +427,7 @@ extension DownloadManager: URLSessionDownloadDelegate {
 								self._retryKeptImports()
 								return
 							}
-							// one from the Store still has to be installed as it is
-							let isFromStore = dl.id.hasPrefix(AppActivityCenter.storePrefix)
-							let prefix = isFromStore ? AppActivityCenter.storePrefix : "FeatherManualDownload_"
-							guard let fresh = self.startArchive(from: url, id: prefix + UUID().uuidString) else { return }
+							guard let fresh = self.startArchive(from: url, id: "FeatherManualDownload_\(UUID().uuidString)") else { return }
 							fresh.sourceProvenance = dl.sourceProvenance
 							try? self.importPackage(url: url, dl: fresh)
 						}

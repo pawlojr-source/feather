@@ -1,0 +1,43 @@
+name: Check for a new iOS
+
+# Once a day, looks at Apple's list of releases. It fails on purpose when there's a first
+# beta, a release candidate or a new version of iOS, because GitHub emails about failed
+# runs. A beta comes weeks before everyone gets it, which is the time to test Kwill.
+# What to test is in DeviceLib/COMPATIBILITY.md.
+on:
+  schedule:
+    - cron: '43 20 * * *'
+  workflow_dispatch:
+
+permissions:
+  contents: read
+
+jobs:
+  check:
+    runs-on: ubuntu-latest
+    timeout-minutes: 5
+    steps:
+      - name: Look at Apple's releases
+        run: |
+          curl -fsSL --retry 3 -o releases.rss https://developer.apple.com/news/releases/rss/releases.rss
+          python3 - <<'EOF'
+          import re
+          import xml.etree.ElementTree as ET
+          from datetime import datetime, timedelta, timezone
+          from email.utils import parsedate_tz, mktime_tz
+
+          now = datetime.now(timezone.utc)
+          found = []
+          for item in ET.parse("releases.rss").iter("item"):
+              title = (item.findtext("title") or "").strip()
+              date = parsedate_tz(item.findtext("pubDate") or "")
+              # "iOS 27.4 beta (24D5036h)", "iOS 27.3 RC (24C65)", "iOS 27.3.1 (24C101)"
+              if not date or not re.match(r"iOS [\d.]+( beta( 1)?| RC)? \(", title):
+                  continue
+              # the day it runs on and the one before, as runs can be late
+              if now - datetime.fromtimestamp(mktime_tz(date), timezone.utc) < timedelta(hours=27):
+                  found.append(title)
+          for title in found:
+              print(f"::error title=New from Apple::{title}. Test Kwill with DeviceLib/COMPATIBILITY.md")
+          raise SystemExit(1 if found else 0)
+          EOF

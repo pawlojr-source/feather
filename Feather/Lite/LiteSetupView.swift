@@ -178,8 +178,7 @@ struct LiteRenewSteps: View {
 	}
 }
 
-/// Numbered steps on a card
-struct LiteSteps: View {
+private struct LiteSteps: View {
 	let steps: [String]
 	
 	var body: some View {

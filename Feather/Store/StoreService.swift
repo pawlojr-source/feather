@@ -22,15 +22,13 @@ struct StoreApp: Identifiable, Hashable, Decodable, Sendable {
 	let screenshots: [URL]
 	let notes: String?
 	let details: String?
-	let price: Double
-	let priceText: String?
 	let category: String?
 	let page: URL?
 	
 	private enum CodingKeys: String, CodingKey {
 		case trackId, bundleId, trackName, sellerName, artistName, version, currentVersionReleaseDate
 		case minimumOsVersion, fileSizeBytes, artworkUrl512, artworkUrl100, screenshotUrls, ipadScreenshotUrls
-		case releaseNotes, description, price, formattedPrice, primaryGenreName, trackViewUrl
+		case releaseNotes, description, primaryGenreName, trackViewUrl
 	}
 	
 	init(from decoder: Decoder) throws {
@@ -58,8 +56,6 @@ struct StoreApp: Identifiable, Hashable, Decodable, Sendable {
 		screenshots = phone.isEmpty ? links(.ipadScreenshotUrls) : phone
 		notes = text(.releaseNotes)
 		details = text(.description)
-		price = ((try? values.decodeIfPresent(Double.self, forKey: .price)) ?? nil) ?? 0
-		priceText = text(.formattedPrice)
 		category = text(.primaryGenreName)
 		page = text(.trackViewUrl).flatMap { URL(string: $0) }
 	}
@@ -70,12 +66,6 @@ struct StoreApp: Identifiable, Hashable, Decodable, Sendable {
 	
 	func hash(into hasher: inout Hasher) {
 		hasher.combine(id)
-	}
-	
-	/// The size a list needs, which loads much faster than the full one
-	var smallIcon: URL? {
-		guard let icon else { return nil }
-		return URL(string: icon.absoluteString.replacingOccurrences(of: "512x512", with: "180x180")) ?? icon
 	}
 	
 	/// Whether this device's iOS is new enough
@@ -93,8 +83,6 @@ struct StoreApp: Identifiable, Hashable, Decodable, Sendable {
 
 /// The countries that have an App Store of their own
 enum StoreRegion {
-	static let all = "all"
-	
 	static let codes = """
 		ae af ag ai al am ao ar at au az ba bb be bf bg bh bj bm bn bo br bs bt bw by bz ca cd cg ch ci cl cm cn co cr \
 		cv cy cz de dk dm do dz ec ee eg es fi fj fm fr ga gb gd ge gh gm gr gt gw gy hk hn hr hu id ie il in iq is it \
@@ -111,35 +99,17 @@ enum StoreRegion {
 		return codes.contains(code) ? code : "us"
 	}
 	
-	/// Apple has no worldwide search and limits how often it can be asked, so All Regions
-	/// means these. Between them they have almost everything.
+	/// Where to look for an app this country doesn't have
 	static var major: [String] {
 		var seen: Set<String> = []
-		return [home, "us", "ph", "gb", "jp", "in"].filter { seen.insert($0).inserted }
-	}
-	
-	static func name(_ code: String) -> String {
-		code == all
-			? .localized("All Regions")
-			: Locale.current.localizedString(forRegionCode: code.uppercased()) ?? code.uppercased()
+		return [home, "us", "ph", "gb"].filter { seen.insert($0).inserted }
 	}
 }
 
-/// Apple's public App Store search. It needs no account, and only hears what's looked for.
+/// Apple's public App Store lookup. It needs no account, and only hears which apps.
 enum StoreService {
-	enum Failure: LocalizedError {
-		case busy
+	private enum Failure: Error {
 		case unreachable
-		/// Apple answered, but not with apps
-		case refused(Int)
-		
-		var errorDescription: String? {
-			switch self {
-			case .busy: .localized("Apple limits how often apps can search. Wait a minute, then try again.")
-			case .unreachable: .localized("Kwill couldn't reach the App Store. Check your internet connection.")
-			case .refused(let code): .localized("The App Store gave an error (%@). Try again in a moment.", arguments: "\(code)")
-			}
-		}
 	}
 	
 	private struct Response: Decodable {
@@ -157,19 +127,6 @@ enum StoreService {
 		configuration.httpShouldSetCookies = false
 		return URLSession(configuration: configuration)
 	}()
-	
-	static func search(_ term: String, in region: String) async throws -> [StoreApp] {
-		try await _load("search", [
-			"term": term,
-			"media": "software",
-			"entity": "software",
-			"limit": "25"
-		], region: region)
-	}
-	
-	static func lookup(ids: [Int], in region: String) async throws -> [StoreApp] {
-		try await _lookup("id", ids.map(String.init), region: region)
-	}
 	
 	static func lookup(bundleIDs: [String], in region: String) async throws -> [StoreApp] {
 		try await _lookup("bundleId", bundleIDs, region: region)
@@ -203,30 +160,20 @@ enum StoreService {
 			try Task.checkCancellation()
 			throw Failure.unreachable
 		}
-		let code = (response as? HTTPURLResponse)?.statusCode ?? 0
-		switch code {
-		case 200: break
-		case 403, 429: throw Failure.busy
-		default: throw Failure.refused(code)
+		guard
+			(response as? HTTPURLResponse)?.statusCode == 200,
+			let decoded = try? JSONDecoder().decode(Response.self, from: data)
+		else {
+			throw Failure.unreachable
 		}
-		guard let decoded = try? JSONDecoder().decode(Response.self, from: data) else { throw Failure.refused(code) }
 		return decoded.results.compactMap(\.app)
 	}
 }
 
-/// An app and where it was found
+/// An app, and whether the store of this device's country has it
 struct StoreResult: Identifiable, Hashable, Sendable {
-	enum Home: Sendable {
-		case yes
-		case no
-		/// Apple couldn't be asked
-		case unknown
-	}
-	
-	var app: StoreApp
-	var regions: [String]
-	/// Whether the store of this device's country has it
-	var home: Home
+	let app: StoreApp
+	let isAtHome: Bool
 	
 	var id: Int { app.id }
 }

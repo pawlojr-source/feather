@@ -1,4 +1,4 @@
 [submodule "Zsign"]
 	path = Zsign
 	url = https://github.com/pawlojr-source/zsign
-	branch = kwill
+	branch = smart-signing

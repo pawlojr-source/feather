@@ -64,6 +64,7 @@ final class CompatibilityNotices: ObservableObject {
 	
 	private init() {
 		if let data = UserDefaults.standard.data(forKey: Self._cacheKey) {
+			// iOS or Kwill may have been updated since, so this looks at it again
 			notices = Self._relevant(in: data) ?? []
 		}
 	}
@@ -80,9 +81,11 @@ final class CompatibilityNotices: ObservableObject {
 	// MARK: Checking
 	
 	/// Looks for news a few times a day at most. Without a connection the last answer stays.
-	func refresh() async {
+	/// - Parameter isUrgent: Something just went wrong or iOS was updated, so don't wait for hours
+	func refresh(isUrgent: Bool = false) async {
 		let checked = UserDefaults.standard.object(forKey: Self._checkedKey) as? Date ?? .distantPast
-		guard !_isChecking, abs(checked.timeIntervalSinceNow) > Self._interval else { return }
+		let interval = isUrgent ? 120 : Self._interval
+		guard !_isChecking, abs(checked.timeIntervalSinceNow) > interval else { return }
 		_isChecking = true
 		defer { _isChecking = false }
 		
